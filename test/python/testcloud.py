@@ -10,133 +10,9 @@ import unittest
 from unittest.mock import Mock, patch
 
 from huggingface_hub import hf_hub_download
+from huggingface_hub.utils import EntryNotFoundError, RevisionNotFoundError
 from txtai.cloud import Cloud, HuggingFaceHub, ObjectStorage
 from txtai.embeddings import Embeddings
-
-
-class TestObjectStorage(unittest.TestCase):
-    """
-    Object storage path tests.
-    """
-
-    def testLoadPaths(self):
-        """
-        Test nested object paths and prefix filtering
-        """
-
-        with tempfile.TemporaryDirectory() as directory:
-            cloud = ObjectStorage({"provider": "local", "container": "test", "key": directory, "prefix": "index"})
-            cloud.client = Mock()
-            obj = Mock()
-            obj.name = "index/nested/config.json"
-            container = cloud.client.get_container.return_value
-            container.list_objects.return_value = [obj]
-
-            path = os.path.join(directory, "output")
-            self.assertEqual(cloud.load(path), path)
-            container.list_objects.assert_called_once_with(prefix="index")
-            obj.download.assert_called_once_with(os.path.realpath(os.path.join(path, obj.name)), overwrite_existing=True)
-            self.assertTrue(os.path.isdir(os.path.join(path, "index", "nested")))
-
-    def testInvalidLoadPaths(self):
-        """
-        Test invalid object destinations before filesystem changes
-        """
-
-        with tempfile.TemporaryDirectory() as directory:
-            cloud = ObjectStorage({"provider": "local", "container": "test", "key": directory})
-            cloud.client = Mock()
-            obj = Mock()
-            cloud.client.get_container.return_value.list_objects.return_value = [obj]
-            path = os.path.join(directory, "output")
-            os.makedirs(os.path.join(path, "nested"))
-
-            for name in ["../other/file", os.path.join(directory, "other", "file"), "../output-other/file", ".", "nested"]:
-                with self.subTest(name=name), patch("txtai.cloud.storage.os.makedirs") as makedirs:
-                    obj.name = name
-                    with self.assertRaises(IOError):
-                        cloud.load(path)
-                    makedirs.assert_not_called()
-                    obj.download.assert_not_called()
-
-    def testLoadLink(self):
-        """
-        Test object destinations through a local directory link
-        """
-
-        with tempfile.TemporaryDirectory() as directory:
-            cloud = ObjectStorage({"provider": "local", "container": "test", "key": directory})
-            cloud.client = Mock()
-            obj = Mock()
-            obj.name = "nested/config.json"
-            cloud.client.get_container.return_value.list_objects.return_value = [obj]
-            path = os.path.join(directory, "output")
-            os.makedirs(path)
-            try:
-                os.symlink(directory, os.path.join(path, "nested"), target_is_directory=True)
-            except OSError as e:
-                if getattr(e, "winerror", None) != 1314:
-                    raise
-                self.skipTest("Creating symbolic links requires permission")
-
-            with self.assertRaises(IOError):
-                cloud.load(path)
-            obj.download.assert_not_called()
-
-    def testSaveNested(self):
-        """
-        Test saving and loading an index with files in subdirectories
-        """
-
-        with tempfile.TemporaryDirectory() as directory:
-            cloud = {"provider": "local", "container": "nested", "key": directory}
-
-            # Subindexes are stored in subdirectories of the index directory
-            embeddings = Embeddings(keyword=True, content=True, indexes={"keyword": {"keyword": True}})
-            embeddings.index(["first text", "second text"])
-            embeddings.save(os.path.join(directory, "local"), cloud)
-
-            # Load index from object storage into a new directory
-            embeddings.load(os.path.join(directory, "remote"), cloud)
-            result = embeddings.search("second", 1, index="keyword")
-            embeddings.close()
-
-            self.assertEqual([row["text"] for row in result], ["second text"])
-
-
-class TestHuggingFaceHub(unittest.TestCase):
-    """
-    Hugging Face Hub path tests.
-    """
-
-    @patch("huggingface_hub.hf_hub_download")
-    @patch("huggingface_hub.upload_file")
-    @patch("huggingface_hub.create_repo")
-    def testSaveNested(self, create, upload, download):
-        """
-        Test files in subdirectories are uploaded with their relative paths
-        """
-
-        with tempfile.TemporaryDirectory() as directory:
-            # Attributes file with index files already tracked
-            attributes = os.path.join(directory, ".gitattributes")
-            with open(attributes, "w", encoding="utf-8") as f:
-                f.write("embeddings filter=lfs diff=lfs merge=lfs -text\n")
-
-            create.return_value = None
-            download.return_value = attributes
-
-            # Create index directory with a subindex
-            path = os.path.join(directory, "index")
-            os.makedirs(os.path.join(path, "indexes", "keyword"))
-            for name in ["config.json", os.path.join("indexes", "keyword", "config.json")]:
-                with open(os.path.join(path, name), "w", encoding="utf-8") as f:
-                    f.write("{}")
-
-            HuggingFaceHub({"container": "neuml/test"}).save(path)
-
-            paths = sorted(args.kwargs["path_in_repo"] for args in upload.call_args_list)
-            self.assertEqual(paths, ["config.json", "indexes/keyword/config.json"])
 
 
 class TestCloud(unittest.TestCase):
@@ -187,6 +63,92 @@ class TestCloud(unittest.TestCase):
         # pylint: disable=E1120
         self.runHub("huggingface-hub")
 
+    @patch("huggingface_hub.model_info")
+    @patch("huggingface_hub.get_hf_file_metadata")
+    def testHubMissing(self, metadata, info):
+        """
+        Test huggingface-hub exists with a missing file or revision
+        """
+
+        metadata.side_effect = EntryNotFoundError("missing file")
+        info.side_effect = RevisionNotFoundError("missing revision", response=Mock())
+
+        cloud = HuggingFaceHub({"container": "neuml/txtai-intro", "revision": "missing"})
+        self.assertFalse(cloud.exists("index.tar.gz"))
+        self.assertFalse(cloud.exists())
+
+    @patch("huggingface_hub.hf_hub_download")
+    @patch("huggingface_hub.upload_file")
+    @patch("huggingface_hub.create_repo")
+    def testHubNested(self, create, upload, download):
+        """
+        Test huggingface-hub uploads files in subdirectories with their relative paths
+        """
+
+        with tempfile.TemporaryDirectory() as directory:
+            # Attributes file with index files already tracked
+            attributes = os.path.join(directory, ".gitattributes")
+            with open(attributes, "w", encoding="utf-8") as f:
+                f.write("embeddings filter=lfs diff=lfs merge=lfs -text\n")
+
+            create.return_value = None
+            download.return_value = attributes
+
+            # Create index directory with a subindex
+            path = os.path.join(directory, "index")
+            os.makedirs(os.path.join(path, "indexes", "keyword"))
+            for name in ["config.json", os.path.join("indexes", "keyword", "config.json")]:
+                with open(os.path.join(path, name), "w", encoding="utf-8") as f:
+                    f.write("{}")
+
+            HuggingFaceHub({"container": "neuml/test"}).save(path)
+
+            paths = sorted(args.kwargs["path_in_repo"] for args in upload.call_args_list)
+            self.assertEqual(paths, ["config.json", "indexes/keyword/config.json"])
+
+    @patch("huggingface_hub.hf_hub_download")
+    @patch("huggingface_hub.upload_file")
+    @patch("huggingface_hub.create_repo")
+    def testHubRevision(self, _, upload, download):
+        """
+        Test huggingface-hub lfs-tracking uses the configured revision
+        """
+
+        with tempfile.TemporaryDirectory() as directory:
+            attributes = os.path.join(directory, ".gitattributes")
+            with open(attributes, "w", encoding="utf-8") as f:
+                f.write("*.bin filter=lfs diff=lfs merge=lfs -text\n")
+
+            download.return_value = attributes
+
+            HuggingFaceHub({"container": "neuml/txtai-intro", "revision": "dev"}).save(attributes)
+
+            # Read and update .gitattributes on the configured revision
+            self.assertEqual(download.call_args.kwargs.get("revision"), "dev")
+            for call in upload.call_args_list:
+                self.assertEqual(call.kwargs.get("revision"), "dev")
+
+    def testInvalidLoadPaths(self):
+        """
+        Test invalid object destinations before filesystem changes
+        """
+
+        with tempfile.TemporaryDirectory() as directory:
+            cloud = ObjectStorage({"provider": "local", "container": "test", "key": directory})
+            cloud.client = Mock()
+            obj = Mock()
+            cloud.client.get_container.return_value.list_objects.return_value = [obj]
+            path = os.path.join(directory, "output")
+            os.makedirs(os.path.join(path, "nested"))
+
+            for name in ["../other/file", os.path.join(directory, "other", "file"), "../output-other/file", ".", "nested"]:
+                with self.subTest(name=name), patch("txtai.cloud.storage.os.makedirs") as makedirs:
+                    obj.name = name
+                    with self.assertRaises(IOError):
+                        cloud.load(path)
+                    makedirs.assert_not_called()
+                    obj.download.assert_not_called()
+
     def testInvalidProvider(self):
         """
         Test invalid provider identifier
@@ -200,6 +162,49 @@ class TestCloud(unittest.TestCase):
         with self.assertRaises(ImportError):
             embeddings = Embeddings()
             embeddings.load(provider="pprint.pprint", container="Invalid")
+
+    def testLoadLink(self):
+        """
+        Test object destinations through a local directory link
+        """
+
+        with tempfile.TemporaryDirectory() as directory:
+            cloud = ObjectStorage({"provider": "local", "container": "test", "key": directory})
+            cloud.client = Mock()
+            obj = Mock()
+            obj.name = "nested/config.json"
+            cloud.client.get_container.return_value.list_objects.return_value = [obj]
+            path = os.path.join(directory, "output")
+            os.makedirs(path)
+            try:
+                os.symlink(directory, os.path.join(path, "nested"), target_is_directory=True)
+            except OSError as e:
+                if getattr(e, "winerror", None) != 1314:
+                    raise
+                self.skipTest("Creating symbolic links requires permission")
+
+            with self.assertRaises(IOError):
+                cloud.load(path)
+            obj.download.assert_not_called()
+
+    def testLoadPaths(self):
+        """
+        Test nested object paths and prefix filtering
+        """
+
+        with tempfile.TemporaryDirectory() as directory:
+            cloud = ObjectStorage({"provider": "local", "container": "test", "key": directory, "prefix": "index"})
+            cloud.client = Mock()
+            obj = Mock()
+            obj.name = "index/nested/config.json"
+            container = cloud.client.get_container.return_value
+            container.list_objects.return_value = [obj]
+
+            path = os.path.join(directory, "output")
+            self.assertEqual(cloud.load(path), path)
+            container.list_objects.assert_called_once_with(prefix="index")
+            obj.download.assert_called_once_with(os.path.realpath(os.path.join(path, obj.name)), overwrite_existing=True)
+            self.assertTrue(os.path.isdir(os.path.join(path, "index", "nested")))
 
     def testNotImplemented(self):
         """
@@ -220,6 +225,26 @@ class TestCloud(unittest.TestCase):
         # Run tests with uncompressed and compressed index
         for path in ["cloud.object", "cloud.object.tar.gz"]:
             self.runTests(path, {"provider": "local", "container": f"cloud.{time.time()}", "key": tempfile.gettempdir()})
+
+    def testObjectStorageNested(self):
+        """
+        Test object storage save and load with files in subdirectories
+        """
+
+        with tempfile.TemporaryDirectory() as directory:
+            cloud = {"provider": "local", "container": "nested", "key": directory}
+
+            # Subindexes are stored in subdirectories of the index directory
+            embeddings = Embeddings(keyword=True, content=True, indexes={"keyword": {"keyword": True}})
+            embeddings.index(["first text", "second text"])
+            embeddings.save(os.path.join(directory, "local"), cloud)
+
+            # Load index from object storage into a new directory
+            embeddings.load(os.path.join(directory, "remote"), cloud)
+            result = embeddings.search("second", 1, index="keyword")
+            embeddings.close()
+
+            self.assertEqual([row["text"] for row in result], ["second text"])
 
     @patch("huggingface_hub.hf_hub_download")
     @patch("huggingface_hub.get_hf_file_metadata")
