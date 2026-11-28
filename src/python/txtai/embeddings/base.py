@@ -129,6 +129,10 @@ class Embeddings:
                     self.reducer = Reducer(embeddings, self.config["pca"])
                     self.reducer(embeddings)
 
+                    # Quantize embeddings after principal components are removed, if necessary
+                    embeddings = self.quantize(self.model, embeddings)
+                    dimensions = embeddings.shape[1]
+
                 # Save index dimensions
                 self.config["dimensions"] = dimensions
 
@@ -189,6 +193,9 @@ class Embeddings:
                 # Remove principal components from embeddings, if necessary
                 if self.reducer:
                     self.reducer(embeddings)
+
+                    # Quantize embeddings after principal components are removed, if necessary
+                    embeddings = self.quantize(self.model, embeddings)
 
                 # Append embeddings to the index
                 self.ann.append(embeddings)
@@ -354,6 +361,9 @@ class Embeddings:
         # model to reduce the noise of common but less relevant terms.
         if self.reducer:
             self.reducer(embeddings)
+
+        # Quantize embeddings after principal components are removed, if necessary
+        embeddings = self.quantize(model, embeddings)
 
         return embeddings
 
@@ -938,6 +948,21 @@ class Embeddings:
 
         params = [("keyword", False), ("sparse", False), ("defaults", True)]
         return all(self.config.get(key, default) == default for key, default in params)
+
+    def quantize(self, model, embeddings):
+        """
+        Applies scalar quantization to embeddings, if necessary. Vector models skip quantization when
+        principal components are removed (pca), since that step must run on the unquantized vectors.
+
+        Args:
+            model: vector model
+            embeddings: input embeddings
+
+        Returns:
+            embeddings
+        """
+
+        return model.quantize(embeddings) if model.qbits and model.config.get("pca") else embeddings
 
     def loadvectors(self):
         """

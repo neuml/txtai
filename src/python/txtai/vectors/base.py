@@ -485,8 +485,9 @@ class Vectors:
         # Normalize data
         embeddings = self.normalize(embeddings)
 
-        # Apply quantization, if necessary
-        if self.qbits:
+        # Apply quantization, if necessary. When principal components are removed (pca), quantization
+        # must run after that step. In that case, embeddings instances quantize vectors after the reducer.
+        if self.qbits and not self.config.get("pca"):
             embeddings = self.quantize(embeddings)
 
         return embeddings

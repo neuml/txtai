@@ -683,6 +683,28 @@ class TestEmbeddings(unittest.TestCase):
             uid = embeddings.search("feel good story", 1)[0][0]
             self.assertEqual(uid, 4)
 
+    def testQuantizeReducer(self):
+        """
+        Test scalar quantization with principal components removed
+        """
+
+        for ann in ["faiss", "numpy", "torch"]:
+            # Index data with principal components removed and 1-bit scalar quantization
+            embeddings = Embeddings({"path": "sentence-transformers/nli-mpnet-base-v2", "pca": 1, "quantize": 1, "backend": ann})
+            embeddings.index([(uid, text, None) for uid, text in enumerate(self.data)])
+
+            # Vectors are quantized after principal components are removed
+            self.assertEqual(embeddings.transform("feel good story").dtype, np.uint8)
+
+            # Search for best match
+            uid = embeddings.search("feel good story", 1)[0][0]
+            self.assertEqual(uid, 4)
+
+            # Upsert data and search again
+            embeddings.upsert([(6, "Lottery ticket winner shares the prize with a stranger", None)])
+            uid = embeddings.search("lottery winner", 1)[0][0]
+            self.assertEqual(uid, 6)
+
     def testReducer(self):
         """
         Test reducer model
