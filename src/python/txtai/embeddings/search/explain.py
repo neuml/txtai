@@ -111,8 +111,8 @@ class Explain:
             scores = dict(self.embeddings.similarity(query, [text] + permutations))
             baseline = scores.pop(0)
 
-            # Append tokens to result, score delta is the importance
-            result["tokens"] = [(token, baseline - abs(scores[i + 1])) for i, token in enumerate(tokens)]
+            # Append tokens to result, signed score delta is the importance
+            result["tokens"] = [(token, baseline - scores[i + 1]) for i, token in enumerate(tokens)]
 
             # Add data sorted in index order
             results.append(result)
