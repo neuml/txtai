@@ -505,6 +505,264 @@ class TestMultiVector(unittest.TestCase):
         self.assertRaises(NotImplementedError, store.load, None)
         self.assertRaises(NotImplementedError, store.close)
 
+    def testRouteBatches(self):
+        """
+        Test several queries share document batches bounded by batchsize
+        """
+
+        queries = ["lottery ticket", "ice shelf", "bear attack"]
+        for content in [True, False]:
+            with self.componentonly(content) as embeddings:
+                embeddings.index(self.data)
+                store = embeddings.multivector
+                expected = [store.search(query, 3) for query in queries]
+                with patch.object(store, "batchsize", 2), patch.object(store.encoder, "score", wraps=store.encoder.score) as score:
+                    actual = embeddings.batchsearch(queries, 3)
+                    self.assertEqual(score.call_count, 3)
+                    self.assertTrue(all(call.args[1].shape[0] <= 2 for call in score.call_args_list))
+                for rows, single in zip(actual, expected):
+                    self.assertResults([(row["id"], row["score"]) for row in rows] if content else rows, single)
+
+    def testRouteBatchsearch(self):
+        """
+        Test component-only batch search matches individual searches
+        """
+
+        queries = ["lottery ticket", "ice shelf", "bear attack"]
+        for content in [True, False]:
+            with self.componentonly(content) as embeddings:
+                embeddings.index(self.data)
+                expected = [self.routed(embeddings, query, 3) for query in queries]
+                actual = embeddings.batchsearch(queries, 3)
+                for query, rows, single in zip(queries, actual, expected):
+                    rows = [(row["id"], row["score"]) for row in rows] if content else rows
+                    self.assertResults(rows, single)
+                    self.assertResults(rows, embeddings.multivector.search(query, 3))
+                self.assertEqual(embeddings.batchsearch([]), [])
+
+    def testRouteBatchsearchLengths(self):
+        """
+        Test mixed-length query batches match individual component and routed searches
+        """
+
+        queries = ["lottery", "collapsed ice shelf", "The National Park Service warns against sacrificing slower friends in a bear attack"]
+        with self.componentonly(False) as embeddings:
+            embeddings.index(self.data)
+            store = embeddings.multivector
+            for actual, expected in [
+                (store.batchsearch(queries, 3), [store.search(query, 3) for query in queries]),
+                (embeddings.batchsearch(queries, 3), [self.routed(embeddings, query, 3) for query in queries]),
+            ]:
+                self.assertEqual(len(actual), len(queries))
+                for rows, single in zip(actual, expected):
+                    self.assertEqual([uid for uid, _ in rows], [uid for uid, _ in single])
+                    np.testing.assert_allclose([score for _, score in rows], [score for _, score in single], rtol=0, atol=1e-6)
+
+    def testRouteDelete(self):
+        """
+        Test component-only delete removes ids and reduces count
+        """
+
+        for content in [True, False]:
+            with self.componentonly(content) as embeddings:
+                embeddings.index([("a", self.data[0]), ("b", self.data[4]), ("c", self.data[1])])
+                before = dict(embeddings.multivector.search("lottery ticket"))
+                self.assertEqual(embeddings.count(), 3)
+                self.assertEqual(embeddings.delete(["b", "missing"]), ["b"])
+                self.assertEqual(embeddings.count(), 2)
+                self.assertResults(
+                    self.routed(embeddings, "lottery ticket", 3), sorted([(uid, before[uid]) for uid in ["a", "c"]], key=lambda row: -row[1])
+                )
+                embeddings.delete(["a", "c"])
+                self.assertEqual(embeddings.count(), 0)
+                self.assertEqual(embeddings.search("lottery ticket"), [])
+
+    def testRouteDense(self):
+        """
+        Test a dense index ignores the multi-vector component
+        """
+
+        with self.multivector(False) as embeddings, Embeddings(path="sentence-transformers/nli-mpnet-base-v2", backend="numpy", gpu=False) as dense:
+            embeddings.index(self.data)
+            dense.index(self.data)
+            with patch.object(embeddings.multivector.encoder, "score", side_effect=AssertionError("Component consulted")):
+                self.assertResults(embeddings.search("lottery ticket", 3), dense.search("lottery ticket", 3))
+
+    def testRouteEmpty(self):
+        """
+        Test component-only search with no stored rows
+        """
+
+        for content in [True, False]:
+            with self.componentonly(content) as embeddings:
+                self.assertEqual(embeddings.count(), 0)
+                embeddings.index([])
+                self.assertEqual(embeddings.multivector.search("lottery ticket"), [])
+                embeddings.index(self.data[:1])
+                embeddings.delete(["0" if content else 0])
+                self.assertEqual(embeddings.search("lottery ticket"), [])
+                self.assertEqual(embeddings.multivector.batchsearch(["ice shelf", "bear attack"]), [[], []])
+                self.assertEqual(embeddings.multivector.batchsearch([]), [])
+
+    def testRouteEmptyText(self):
+        """
+        Test component-only indexing preserves empty text instead of substituting the id
+        """
+
+        with self.componentonly() as embeddings:
+            embeddings.index([("lottery ticket", {"text": ""}), ("a", {"text": self.data[4]})])
+            self.assertEqual(embeddings.search("select text from txtai where id = 'lottery ticket'"), [{"text": ""}])
+            store = embeddings.multivector
+            rows = store.encoder.encode([""], "data").detach().cpu().numpy()[0]
+            rows = rows[np.abs(rows).sum(axis=-1) > 0]
+            scale = np.maximum(np.abs(rows).max(axis=1), 1e-12)
+            tokens = np.clip(np.rint(rows / scale[:, None] * 127), -127, 127).astype(np.int8)
+            np.testing.assert_array_equal(store.tokens[: store.offsets[1]], tokens)
+
+    def testRouteKeyword(self):
+        """
+        Test a keyword index ignores the multi-vector component
+        """
+
+        for content in [True, False]:
+            with self.componentonly(content, keyword=True) as embeddings, Embeddings(keyword=True, content=content) as keyword:
+                embeddings.index(self.data)
+                keyword.index(self.data)
+                with patch.object(embeddings.multivector.encoder, "score", side_effect=AssertionError("Component consulted")):
+                    self.assertResults(self.routed(embeddings, "lottery ticket", 3), self.routed(keyword, "lottery ticket", 3))
+
+    def testRouteNonpositive(self):
+        """
+        Test routed search drops zero and negative MaxSim scores
+        """
+
+        for content in [True, False]:
+            with self.componentonly(content) as embeddings:
+                embeddings.index([("zero", self.data[0]), ("negative", self.data[1]), ("positive", self.data[4])])
+                with patch.object(embeddings.multivector.encoder, "score", return_value=[[(0, 0.0), (1, -0.5), (2, 0.25)]]):
+                    self.assertResults(self.routed(embeddings, "lottery ticket", 3), [("positive", 0.25)])
+                with patch.object(embeddings.multivector.encoder, "score", return_value=[[(0, 0.0), (1, -0.5), (2, 0.0)]]):
+                    self.assertEqual(embeddings.search("lottery ticket", 3), [])
+
+    def testRouteNotImplemented(self):
+        """
+        Test the base component batch search requires an implementation
+        """
+
+        self.assertRaises(NotImplementedError, MultiVector(None, {}).batchsearch, ["lottery ticket"], 3)
+
+    def testRouteOracle(self):
+        """
+        Test routed results against independent numpy MaxSim
+        """
+
+        for content in [True, False]:
+            with self.componentonly(content) as embeddings:
+                embeddings.index(self.data)
+                store = embeddings.multivector
+                ids = [str(x) if content else x for x in range(len(self.data))]
+                for query in ["lottery ticket", "ice shelf", "bear attack"]:
+                    queries = store.encoder.encode([query], "query").detach().cpu().numpy()[0]
+                    queries = queries[np.abs(queries).sum(axis=-1) > 0]
+                    expected = []
+                    for index, uid in enumerate(ids):
+                        start, end = store.offsets[index : index + 2]
+                        rows = store.tokens[start:end].astype(np.float32) * (store.scales[start:end].astype(np.float32)[:, None] / 127)
+                        score = float((queries @ rows.T).max(axis=1).mean())
+                        if score > 0:
+                            expected.append((uid, score))
+                    expected.sort(key=lambda row: -row[1])
+                    self.assertResults(self.routed(embeddings, query, len(self.data)), expected)
+
+    def testRouteReindex(self):
+        """
+        Test component-only reindex compacts slots and preserves results
+        """
+
+        with self.componentonly() as embeddings:
+            embeddings.index([("a", self.data[0]), ("b", self.data[4])])
+            embeddings.delete(["a"])
+            expected = embeddings.multivector.search("lottery ticket")
+            embeddings.reindex(embeddings.config.copy())
+            self.assertEqual(embeddings.database.ids(["b"]), [(0, "b")])
+            self.assertEqual(embeddings.count(), 1)
+            self.assertResults(self.routed(embeddings, "lottery ticket", 3), expected)
+
+    def testRouteSave(self):
+        """
+        Test component-only save and load preserve search and allow upsert
+        """
+
+        for content in [True, False]:
+            with tempfile.TemporaryDirectory() as directory, self.componentonly(content) as embeddings:
+                embeddings.index([("a", self.data[0]), ("b", self.data[4])])
+                expected = embeddings.multivector.search("lottery ticket")
+                embeddings.save(directory)
+                embeddings.load(directory)
+                self.assertResults(self.routed(embeddings, "lottery ticket", 3), expected)
+                self.assertEqual(embeddings.count(), 2)
+                embeddings.upsert([("a", self.data[1])])
+                self.assertResults(self.routed(embeddings, "lottery ticket", 3), embeddings.multivector.search("lottery ticket"))
+                store = embeddings.multivector
+            self.assertIsNone(store.encoder)
+            self.assertIsNone(store.tokens)
+
+    def testRouteSearch(self):
+        """
+        Test component-only search matches direct search with content on and off
+        """
+
+        for content in [True, False]:
+            with self.componentonly(content) as embeddings:
+                embeddings.index(self.data)
+                self.assertIsNone(embeddings.ann)
+                self.assertIsNone(embeddings.scoring)
+                self.assertIsNone(embeddings.model)
+                self.assertEqual(embeddings.count(), len(self.data))
+                for limit in [0, 1, 3, len(self.data), 10]:
+                    self.assertResults(self.routed(embeddings, "lottery ticket", limit), embeddings.multivector.search("lottery ticket", limit))
+                expected = self.routed(embeddings, "lottery ticket", 3)
+                rows = embeddings.search("lottery ticket", 3, weights=0.1)
+                self.assertResults([(row["id"], row["score"]) for row in rows] if content else rows, expected)
+
+    def testRouteSQL(self):
+        """
+        Test SQL similar joins component index ids to external document ids
+        """
+
+        with self.componentonly() as embeddings:
+            embeddings.index([("a", self.data[0]), ("b", self.data[4]), ("c", self.data[1])])
+            query = "select id, score from txtai where similar('lottery ticket') order by score desc limit 2"
+            rows = embeddings.search(query)
+            self.assertResults([(row["id"], row["score"]) for row in rows], embeddings.multivector.search("lottery ticket", 2))
+
+    def testRouteSubindex(self):
+        """
+        Test a component-only top level takes precedence over the default subindex
+        """
+
+        for content in [True, False]:
+            with self.componentonly(content, indexes={"keyword": {"keyword": True}}) as embeddings:
+                embeddings.index(self.data)
+                self.assertResults(self.routed(embeddings, "lottery ticket", 3), embeddings.multivector.search("lottery ticket", 3))
+                rows = embeddings.search("lottery ticket", 3, index="keyword")
+                self.assertEqual([row["id"] for row in rows] if content else [uid for uid, _ in rows], ["4" if content else 4])
+
+    def testRouteUpsert(self):
+        """
+        Test component-only upsert replaces and appends documents
+        """
+
+        for content in [True, False]:
+            with self.componentonly(content) as embeddings:
+                embeddings.upsert([("a", self.data[0]), ("b", self.data[1])])
+                embeddings.upsert([("a", self.data[4]), ("c", self.data[3])])
+                expected = embeddings.multivector.search("lottery ticket")
+                self.assertEqual([uid for uid, _ in expected][0], "a")
+                self.assertEqual({uid for uid, _ in expected}, {"a", "b", "c"})
+                self.assertEqual(embeddings.count(), 3)
+                self.assertResults(self.routed(embeddings, "lottery ticket", 3), expected)
+
     def testSearchBatches(self):
         """
         Test search scores and limits across multiple batches
@@ -590,6 +848,60 @@ class TestMultiVector(unittest.TestCase):
                     scored = store.score(query, ids)
                     self.assertEqual([uid for uid, _ in actual], [uid for uid, _ in scored])
                     np.testing.assert_allclose([value for _, value in actual], [value for _, value in scored], rtol=0, atol=1e-5)
+
+    def testStoredRowsParity(self):
+        """
+        Test stored rows are byte-equal with and without a dense model
+        """
+
+        for content in [True, False]:
+            with self.componentonly(content) as embeddings, self.multivector(content) as dense:
+                embeddings.index(self.data)
+                dense.index(self.data)
+                for name in ["tokens", "scales", "offsets"]:
+                    self.assertEqual(getattr(embeddings.multivector, name).tobytes(), getattr(dense.multivector, name).tobytes())
+
+    def assertResults(self, actual, expected):
+        """
+        Compares ranked ids and scores.
+
+        Args:
+            actual: actual results
+            expected: expected results
+        """
+
+        self.assertEqual([uid for uid, _ in actual], [uid for uid, _ in expected])
+        np.testing.assert_allclose([score for _, score in actual], [score for _, score in expected], rtol=0, atol=1e-5)
+
+    def componentonly(self, content=True, **kwargs):
+        """
+        Creates an embeddings instance without a dense model.
+
+        Args:
+            content: enable content storage
+            kwargs: additional configuration
+
+        Returns:
+            Embeddings
+        """
+
+        return Embeddings(defaults=False, content=content, multivector={"path": "neuml/colbert-bert-tiny", "gpu": False}, **kwargs)
+
+    def routed(self, embeddings, query, limit):
+        """
+        Reads ids and scores from a routed search.
+
+        Args:
+            embeddings: embeddings instance
+            query: query text
+            limit: maximum results
+
+        Returns:
+            ranked ids and scores
+        """
+
+        rows = embeddings.search(query, limit)
+        return [(row["id"], row["score"]) for row in rows] if embeddings.database else rows
 
     def multivector(self, content=True, **kwargs):
         """

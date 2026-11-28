@@ -38,6 +38,7 @@ class Search:
         self.ids = embeddings.ids
         self.indexes = embeddings.indexes
         self.graph = embeddings.graph
+        self.multivector = embeddings.multivector
         self.query = embeddings.query
         self.scoring = embeddings.scoring if embeddings.issparse() else None
 
@@ -64,11 +65,11 @@ class Search:
         weights = weights if weights is not None else 0.5
 
         # Return empty results if there is no database and indexes
-        if not self.ann and not self.scoring and not self.indexes and not self.database:
+        if not self.ann and not self.scoring and not self.multivector and not self.indexes and not self.database:
             return [[]] * len(queries)
 
         # Default index name if only subindexes set
-        if not index and not self.ann and not self.scoring and self.indexes:
+        if not index and not self.ann and not self.scoring and not self.multivector and self.indexes:
             index = self.indexes.default()
 
         # Graph search
@@ -86,6 +87,7 @@ class Search:
         """
         Executes an index search. When only a sparse index is enabled, this is a a keyword search. When only
         a dense index is enabled, this is an ann search. When both are enabled, this is a hybrid search.
+        When only the multi-vector component is enabled, this is an exact MaxSim search.
 
         This method will also query subindexes, if available.
 
@@ -102,6 +104,11 @@ class Search:
         # Run against specified subindex
         if index:
             return self.subindex(queries, limit, weights, index)
+
+        # Use stored multi-vectors only when no dense or sparse index is available
+        if self.multivector and not self.ann and not self.scoring:
+            results = self.multivector.batchsearch(queries, limit)
+            return self.resolve([[(i, score) for i, score in result if score > 0] for result in results])
 
         # Run against base indexes
         hybrid = self.ann and self.scoring

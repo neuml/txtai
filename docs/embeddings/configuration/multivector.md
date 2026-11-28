@@ -1,6 +1,6 @@
 # Multi-vector
 
-Enable stored token vectors via the `multivector` parameter. `Embeddings` owns this optional component alongside ANN, scoring, indexes and graph. `Embeddings.search` does not call it.
+Enable stored token vectors via the `multivector` parameter. `Embeddings` owns this optional component alongside ANN, scoring, indexes and graph. `Embeddings.search` uses it when there is no ANN or sparse scoring index. When either is present, search uses those indexes.
 
 A dictionary or `true` enables the component. `false`, `null` and `0` disable it. `true` and `{}` use `LateEncoder` defaults.
 
@@ -81,12 +81,24 @@ It returns `(id, score)` pairs in descending order and omits deleted and non-tex
 scores = embeddings.multivector.search("lottery ticket", limit=5)
 ```
 
+A component-only index uses `defaults=False` without a top-level `path`. `Embeddings.search` and `batchsearch` use exact MaxSim and omit non-positive scores. SQL `similar()` queries are supported when content storage is enabled.
+
+```python
+embeddings = Embeddings(
+    defaults=False,
+    content=True,
+    multivector={"path": "neuml/colbert-bert-tiny", "gpu": False},
+)
+embeddings.index(["lottery ticket", "ice shelf"])
+results = embeddings.search("lottery ticket")
+```
+
 ## Storage
 
 The component stores per-row symmetric int8 token values, one fp16 scale per row and int64 offsets marking where each document's token rows start and end. It saves one `multivector` safetensors file containing `tokens` (int8), `scales` (float16) and `offsets` (int64).
 
 The component follows index, upsert, delete, reindex, save, load and close. Archive and cloud saves include the file. Loading reads the arrays in full and creates the encoder. Indexing also encodes text with the late interaction model. Non-text objects occupy empty token slots, and lists of text tokens are joined with spaces.
 
-When top-level indexing is enabled, a document with neither text nor an object consumes no vector slot. When top-level indexing is disabled, `Transform` substitutes the document id as text and that text receives token rows.
+The multi-vector component counts as top-level indexing. Empty text is encoded as empty text, and a document with neither text nor an object consumes no vector slot. When no top-level index is enabled, `Transform` substitutes the document id for empty text.
 
 When the key is absent or disabled, no component file is saved. The component loads its own encoder and scans the id mapping when content is disabled.
