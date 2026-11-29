@@ -119,7 +119,7 @@ class TestAgent(unittest.TestCase):
 
     def testImportError(self):
         """
-        Test missing and transitive dependencies preserve their import failure.
+        Test missing and transitive dependencies preserve their import failure
         """
 
         # pylint: disable=C0415
@@ -232,6 +232,7 @@ class TestAgent(unittest.TestCase):
             from txtai import agent as optional
 
             # Agent and tools import without smolagents
+            # pylint: disable=C0103
             OptionalAgent, OptionalToolFactory = optional.Agent, optional.ToolFactory
             self.assertIsNone(getattr(OptionalAgent, "ERROR", None))
             self.assertIsNotNone(optional.BashTool(allowed=["ls"])({"command": ["ls", tempfile.gettempdir()]}))
@@ -550,7 +551,7 @@ class TestAgent(unittest.TestCase):
                 self.output = "string"
                 super().__init__()
 
-            # pylint: disable=W0221
+            # pylint: disable=C0116,W0221
             def forward(self, text):
                 return text
 
@@ -794,6 +795,22 @@ class TestAgent(unittest.TestCase):
         ToolFactory.default("edit")(path, "hello", "bye")
         with open(path, "rb") as f:
             self.assertEqual(f.read(), b"bye\r\nworld\r\n")
+
+    def testToolsEditEmptySearch(self):
+        """
+        Test the edit tool rejects an empty search string
+        """
+
+        path = os.path.join(tempfile.gettempdir(), "agent_tools_empty.txt")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write("hello world\n")
+
+        # An empty search string must raise an error and leave the file unchanged
+        with self.assertRaises(ValueError):
+            ToolFactory.default("edit")(path, "", "bye")
+
+        with open(path, "r", encoding="utf-8") as f:
+            self.assertEqual(f.read(), "hello world\n")
 
     def testToolsEmbeddings(self):
         """

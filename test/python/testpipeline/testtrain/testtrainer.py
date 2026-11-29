@@ -681,7 +681,7 @@ class TestTrainer(unittest.TestCase):
 
     def testMLM(self):
         """
-        Test training a model with masked language modeling.
+        Test training a model with masked language modeling
         """
 
         trainer = HFTrainer()

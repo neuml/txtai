@@ -429,7 +429,7 @@ class Common:
 
         def testInstructions(self):
             """
-            Test indexing with instruction prefixes.
+            Test indexing with instruction prefixes
             """
 
             embeddings = Embeddings(

@@ -18,7 +18,7 @@ if platform.system() == "Darwin" or os.name == "nt":
 try:
     from faiss import index_factory, IO_FLAG_MMAP, METRIC_INNER_PRODUCT, read_index, write_index
     from faiss import index_binary_factory, read_index_binary, write_index_binary, IndexBinaryIDMap
-    from faiss import downcast_index, IndexIDMap, IndexPreTransform
+    from faiss import downcast_index, downcast_InvertedLists, IndexIDMap, IndexPreTransform
 
     FAISS = True
 except ImportError:
@@ -92,6 +92,15 @@ class Faiss(ANN):
     def delete(self, ids):
         # Remove specified ids
         self.backend.remove_ids(np.array(ids, dtype=np.int64))
+
+    def implements(self, method):
+        super().implements(method)
+
+        # Memory-mapped IVF indexes have read-only inverted lists. Faiss aborts the process when these are modified.
+        if method in ("append", "delete"):
+            invlists = getattr(self.probeindex(), "invlists", None)
+            if invlists is not None and getattr(downcast_InvertedLists(invlists), "read_only", False):
+                raise NotImplementedError(f"{method} is not supported by memory-mapped Faiss IVF indexes, load without mmap to enable")
 
     def search(self, queries, limit):
         # Set nprobe and nflip search parameters, if available

@@ -118,6 +118,23 @@ class TestEmbeddings(unittest.TestCase):
         uid = embeddings.search("lottery", 1)[0][0]
         self.assertEqual(uid, 4)
 
+    def testConfigReuse(self):
+        """
+        Test creating multiple embeddings instances with the same config dictionary
+        """
+
+        config = {"keyword": True, "content": True}
+
+        first, second = Embeddings(config), Embeddings(config)
+        first.index(self.data)
+        second.index(["Feel good story: baby panda born"])
+        first.upsert(["Maine man wins $1M from $25 lottery ticket"])
+
+        # Indexing and upserts don't modify the input config or overwrite documents in other instances
+        self.assertEqual(config, {"keyword": True, "content": True})
+        self.assertEqual(first.count(), len(self.data) + 1)
+        self.assertEqual(first.search("select text from txtai where id = 1")[0]["text"], self.data[1])
+
     def testContext(self):
         """
         Test embeddings context manager
@@ -961,6 +978,7 @@ class TestEmbeddings(unittest.TestCase):
         # Search for best match
         uid = embeddings.search("feel good story", 10)[0][0]
         self.assertEqual(uid, 0)
+        self.assertEqual(embeddings.count(), len(data))
 
         # Check missing text is set to id when top-level indexing is disabled
         embeddings.upsert([(embeddings.count(), {"content": "empty text"}, None)])

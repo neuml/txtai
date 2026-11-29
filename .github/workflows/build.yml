@@ -3,6 +3,11 @@ name: build
 
 on: ["push", "pull_request"]
 
+# Cancel outdated builds
+concurrency:
+  group: build-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ${{ matrix.os }}

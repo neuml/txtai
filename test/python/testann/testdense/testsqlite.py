@@ -31,7 +31,7 @@ class TestSQLite(DenseTest):
     @unittest.skipIf(platform.system() == "Darwin", "SQLite extensions not supported on macOS")
     def testSQLiteBinaryScores(self):
         """
-        Binary similarity is the fraction of matching bits, not one minus their distance.
+        Binary similarity is the fraction of matching bits, not one minus their distance
         """
 
         ann = ANNFactory.create({"backend": "sqlite", "dimensions": 8, "sqlite": {"quantize": 1}})
@@ -150,7 +150,7 @@ class TestSQLite(DenseTest):
     @unittest.skipIf(platform.system() == "Darwin", "SQLite extensions not supported on macOS")
     def testSQLiteSaveWithoutQuery(self):
         """
-        Saving after load must not require an earlier query to open the connection.
+        Saving after load must not require an earlier query to open the connection
         """
 
         for quantize in (None, 1, 8):

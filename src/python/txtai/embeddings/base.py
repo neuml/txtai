@@ -80,7 +80,7 @@ class Embeddings:
         self.models = models
 
         # Merge configuration into single dictionary
-        config = {**config, **kwargs} if config and kwargs else kwargs if kwargs else config
+        config = {**(config or {}), **kwargs} if config or kwargs else None
 
         # Set initial configuration
         self.configure(config)
@@ -251,7 +251,7 @@ class Embeddings:
 
             # Delete ids from database
             self.database.delete(deletes)
-        elif self.ann or self.scoring:
+        elif self.ids:
             # Find existing ids with a single pass over the index ids
             uids = set(ids)
             indices = [index for index, value in enumerate(self.ids) if value in uids]
