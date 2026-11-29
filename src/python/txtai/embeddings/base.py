@@ -79,8 +79,8 @@ class Embeddings:
         # Models cache
         self.models = models
 
-        # Merge configuration into single dictionary
-        config = {**config, **kwargs} if config and kwargs else kwargs if kwargs else config
+        # Merge configuration into a new dictionary, since the config is modified when indexing
+        config = {**config, **kwargs} if config is not None else kwargs if kwargs else None
 
         # Set initial configuration
         self.configure(config)
