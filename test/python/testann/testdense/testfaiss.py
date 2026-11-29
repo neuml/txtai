@@ -4,6 +4,7 @@ Faiss ANN module tests
 
 import os
 import sys
+import tempfile
 import unittest
 
 from unittest.mock import patch
@@ -81,6 +82,27 @@ class TestFaiss(DenseTest):
 
         # Test to with mmap enabled
         self.runTests("faiss", {"faiss": {"mmap": True}}, False)
+
+    @unittest.skipIf(os.name == "nt", "mmap not supported on Windows")
+    def testFaissMmapUpdate(self):
+        """
+        Test Faiss append and delete checks with a memory-mapped IVF index
+        """
+
+        ann, _ = self.faissmodel(100, {"components": "IVF2,Flat"})
+        path = os.path.join(tempfile.gettempdir(), "ann.faiss.mmap")
+        ann.save(path)
+
+        for method in ["append", "delete"]:
+            with self.subTest(method=method):
+                # In-memory index supports updates
+                ann.implements(method)
+
+                # Memory-mapped IVF index has read-only inverted lists
+                mmap = ANNFactory.create({**ann.config, "faiss": {**ann.config["faiss"], "mmap": True}})
+                mmap.load(path)
+                with self.assertRaises(NotImplementedError):
+                    mmap.implements(method)
 
     def testFaissNprobeClamp(self):
         """
