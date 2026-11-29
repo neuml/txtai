@@ -130,6 +130,18 @@ class TestIVFSparse(SparseTest):
         # Close ANN
         ann.close()
 
+    def testIVFSparseDeletedResults(self):
+        """Search only returns live IDs, even for zero or negative matches."""
+        data = csr_matrix([[1, 0], [0, 1], [-1, 0]], dtype=np.float32)
+        ann = SparseANNFactory.create({"backend": "ivfsparse"})
+        ann.index(data)
+        ann.delete([0])
+
+        self.assertEqual(ann.search(data[:1], 3), [[(1, 0.0), (2, -1.0)]])
+        ann.delete([1, 2])
+        self.assertEqual(ann.search(data[:1], 3), [[]])
+        ann.close()
+
     def testIVFSparseMixedDtypes(self):
         """
         Test float32 and float64 queries after appending float64 rows
@@ -145,6 +157,24 @@ class TestIVFSparse(SparseTest):
             results = ann.search(csr_matrix([[1, 0]], dtype=dtype), 3)[0]
             self.assertEqual(results, [(0, 1.0), (2, 0.5), (1, 0.0)])
 
+        ann.close()
+
+    def testIVFSparseMultiWorker(self):
+        """
+        Check that pooled batch searches preserve single-worker scores and query order
+        """
+
+        ann = SparseANNFactory.create({"backend": "ivfsparse"})
+        ann.index(csr_matrix([[1, 0], [0, 1]], dtype=np.float32))
+        queries = csr_matrix([[1, 0], [0, 1]] * 32, dtype=np.float32)
+
+        with patch("os.cpu_count", return_value=1), patch("txtai.ann.sparse.ivfsparse.ThreadPool", side_effect=AssertionError("unexpected pool")):
+            expected = ann.search(queries, 1)
+
+        with patch("os.cpu_count", return_value=2):
+            self.assertEqual(ann.search(queries, 1), expected)
+
+        self.assertEqual(expected, [[(0, 1.0)], [(1, 1.0)]] * 32)
         ann.close()
 
     def testIVFSparseNFeatures(self):
@@ -249,5 +279,23 @@ class TestIVFSparse(SparseTest):
         self.assertEqual(len(results), data.shape[0])
         for result in results:
             self.assertGreater(len(result), 0)
+
+        ann.close()
+
+    def testIVFSparseZeroProbeCount(self):
+        """
+        Test IVFSparse with an explicit nprobe setting of zero
+        """
+
+        # Two populated clusters with orthogonal rows
+        data = csr_matrix(np.eye(4, 8, dtype=np.float32))
+
+        ann = SparseANNFactory.create({"backend": "ivfsparse", "ivfsparse": {"nlist": 2, "nprobe": 0}})
+        ann.index(data)
+
+        # A zero probe count scans no blocks, force at least one block to be searched
+        self.assertEqual(ann.nprobe(), 1)
+        matches = ann.search(data[:1], 1)[0]
+        self.assertEqual(matches, [(0, 1.0)])
 
         ann.close()

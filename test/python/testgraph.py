@@ -190,7 +190,7 @@ class TestGraph(unittest.TestCase):
 
     def testCypherKeywordFormatting(self):
         """
-        Test that valid Cypher formatting variants reach the graph search.
+        Test that valid Cypher formatting variants reach the graph search
         """
 
         embeddings = Embeddings(keyword=True, content=True, graph={"backend": "networkx", "limit": 1})
@@ -229,12 +229,16 @@ class TestGraph(unittest.TestCase):
         # Attribute changes must be written through to the database
         graph.addattribute(0, "field", "updated")
         graph.addattribute(0, "label", "new")
+        graph.addattribute(1, "label", "removed")
+        self.assertEqual(graph.removeattribute(1, "label"), "removed")
+        self.assertIsNone(graph.removeattribute(1, "label"))
 
         # Test save/load
         graph.save(None)
         graph.load(None)
         self.assertEqual(list(graph.scan()), [str(x) for x in range(5)])
         self.assertEqual(graph.node(0), {"field": "updated", "label": "new"})
+        self.assertEqual(graph.node(1), {"field": 1})
         self.assertEqual(graph.edgecount(), 10)
 
         # Test remove node
@@ -514,11 +518,7 @@ class TestGraph(unittest.TestCase):
 
     def testRelationshipsIntIds(self):
         """
-        Test manually-provided relationships with integer ids and content disabled.
-
-        Regression test: graph relationship resolution looks up ids with
-        str(id), but ids stored without content kept their original int type,
-        so the lookup missed and the edge was silently dropped.
+        Test manually-provided relationships with integer ids and content disabled
         """
 
         cases = [
@@ -905,6 +905,27 @@ class TestGraph(unittest.TestCase):
         self.assertIsNotNone(result["category"])
         self.assertIsNotNone(result["topic"])
         self.assertIsNotNone(result["topicrank"])
+
+    def testTopicLabelCollision(self):
+        """
+        Distinct term sets that generate the same label must retain all members
+        """
+
+        topics = Topics({})
+        entries = [(["a_b", "c"], [1, 2]), (["other"], [3, 4, 5]), (["a", "b_c"], [6, 7])]
+        result = topics.merge(entries)
+        self.assertEqual(list(result), ["a_b_c", "other"])
+        self.assertEqual(result["a_b_c"], [1, 2, 6, 7])
+        self.assertEqual(result["other"], [3, 4, 5])
+
+    def testTopicReorderedTerms(self):
+        """
+        Equal term sets still merge regardless of their order
+        """
+
+        topics = Topics({})
+        result = topics.merge([(["one", "two"], [1]), (["two", "one"], [2])])
+        self.assertEqual(result, {"one_two": [1, 2]})
 
     def testUpsert(self):
         """

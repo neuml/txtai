@@ -103,7 +103,7 @@ class TestTabular(unittest.TestCase):
 
     def testFalsyIDColumn(self):
         """
-        Explicit column labels are used for IDs and excluded from default text.
+        Explicit column labels are used for IDs and excluded from default text
         """
 
         for column in ("", 0, "id"):
@@ -165,9 +165,7 @@ class TestTabular(unittest.TestCase):
 
     def testMissingIDFallsBack(self):
         """
-        Rows without an ID (missing key, None or NaN) fall back to the row index.
-        pandas coerces the missing value to NaN, which previously bypassed the
-        is-not-None fallback and indexed rows with a NaN uid.
+        Rows without an ID (missing key, None or NaN) fall back to the row index
         """
 
         tabular = Tabular("id", ["text"])
@@ -212,7 +210,7 @@ class TestTabular(unittest.TestCase):
 
     def testNumericTypes(self):
         """
-        Mixed numeric rows preserve integer IDs and content without float rounding.
+        Mixed numeric rows preserve integer IDs and content without float rounding
         """
 
         data = [{"id": 2**53 + 1, "count": 2, "value": 1.5}, {"id": 2**53, "count": 3, "value": 2.5}]

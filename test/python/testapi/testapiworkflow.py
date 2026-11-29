@@ -235,7 +235,7 @@ class TestWorkflow(unittest.TestCase):
 
     def testAPICleanup(self):
         """
-        Test API threadpool closed when __del__ called.
+        Test API threadpool closed when __del__ called
         """
 
         api = API({})

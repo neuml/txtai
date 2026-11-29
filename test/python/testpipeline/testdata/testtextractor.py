@@ -117,7 +117,7 @@ class TestTextractor(unittest.TestCase):
 
     def testFileURI(self):
         """
-        Test encoded file URIs and plain paths with literal percent sequences.
+        Test encoded file URIs and plain paths with literal percent sequences
         """
 
         with tempfile.TemporaryDirectory() as directory:
@@ -336,7 +336,7 @@ class TestTextractor(unittest.TestCase):
 
     def testHTMLNestedArticles(self):
         """
-        Test nested articles are processed once while independent articles are kept.
+        Test nested articles are processed once while independent articles are kept
         """
 
         textractor = Textractor(backend=None, paragraphs=True)

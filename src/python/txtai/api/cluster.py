@@ -57,7 +57,7 @@ class Cluster:
 
         # Build URL
         params = {"query": query}
-        if limit:
+        if limit is not None:
             params["limit"] = limit
         if weights is not None:
             params["weights"] = weights
@@ -79,7 +79,7 @@ class Cluster:
         results = self.aggregate(query, results)
 
         # Limit results
-        return results[: self.limit(query, limit)]
+        return results[: self.limit(query, limit, parameters)]
 
     def batchsearch(self, queries, limit=None, weights=None, index=None, parameters=None, graph=False):
         """
@@ -100,7 +100,7 @@ class Cluster:
 
         # POST parameters
         params = {"queries": queries}
-        if limit:
+        if limit is not None:
             params["limit"] = limit
         if weights is not None:
             params["weights"] = weights
@@ -122,25 +122,33 @@ class Cluster:
                 result.extend(section[x])
 
             # Aggregate, sort and limit results
-            results.append(self.aggregate(query, result)[: self.limit(query, limit)])
+            results.append(self.aggregate(query, result)[: self.limit(query, limit, parameters[x] if parameters else None)])
 
         return results
 
-    def limit(self, query, limit):
+    def limit(self, query, limit, parameters=None):
         """
         Gets the maximum number of results for a query. A SQL LIMIT clause takes precedence over the
-        limit parameter, which matches how each shard runs the query.
+        limit parameter, which matches how each shard runs the query. A ":name" LIMIT resolves to its bound value.
 
         Args:
             query: input query
             limit: maximum results
+            parameters: dict of named parameters to bind to placeholders
 
         Returns:
             maximum number of results
         """
 
         qlimit = SQL()(query).get("limit")
-        return int(qlimit) if qlimit and qlimit.isdigit() else (limit if limit else 10)
+        if qlimit and qlimit.startswith(":") and isinstance(parameters, dict):
+            qlimit = str(parameters.get(qlimit[1:], ""))
+
+        # A SQL LIMIT clause takes precedence over the request limit, same as a single shard
+        limit = int(qlimit) if qlimit and qlimit.isdigit() else (limit if limit is not None else 10)
+
+        # Return between 1 and 250 results, defaults to 10
+        return max(1, min(250, int(limit)))
 
     def add(self, documents):
         """

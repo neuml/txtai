@@ -4,7 +4,7 @@ Edit imports
 
 import difflib
 
-from smolagents import Tool
+from .base import Tool
 
 
 class EditTool(Tool):
@@ -26,7 +26,7 @@ class EditTool(Tool):
             "search": {"type": "string", "description": "String to replace"},
             "replace": {"type": "string", "description": "Replacement string"},
         }
-        self.output_type = "any"
+        self.output = "any"
 
         # Validate parameters and initialize tool
         super().__init__()
@@ -44,6 +44,10 @@ class EditTool(Tool):
         Returns:
             diff
         """
+
+        # An empty search string matches between every character, which would insert replace throughout the file
+        if not search:
+            raise ValueError("search must be a non-empty string")
 
         content = None
         with open(path, "r", encoding="utf-8", newline="") as f:

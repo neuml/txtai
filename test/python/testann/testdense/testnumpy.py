@@ -22,7 +22,7 @@ class TestNumPy(DenseTest):
 
     def testArrayDeleteBounds(self):
         """
-        Invalid array deletion IDs must not wrap to live rows or raise IndexError.
+        Invalid array deletion IDs must not wrap to live rows or raise IndexError
         """
 
         for backend in ("numpy", "torch"):

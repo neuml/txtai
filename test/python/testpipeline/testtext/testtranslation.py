@@ -125,7 +125,7 @@ class TestTranslation(unittest.TestCase):
 
     def testSameLanguage(self):
         """
-        Test scalar and batched inputs with and without model metadata.
+        Test scalar and batched inputs with and without model metadata
         """
 
         translate = Translation(gpu=False, findmodels=False, batch=2)

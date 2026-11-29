@@ -8,7 +8,7 @@ import tempfile
 import time
 import unittest
 
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from fastapi.testclient import TestClient
 
@@ -141,6 +141,23 @@ class TestOpenAI(unittest.TestCase):
 
         self.assertIsNotNone(response["choices"][0]["message"]["content"])
 
+    def testChatMaxTokens(self):
+        """
+        Test a chat completion with the deprecated max_tokens parameter
+        """
+
+        messages = [{"role": "user", "content": "Hello"}]
+
+        llm = MagicMock(return_value="Hi")
+        with patch.dict(application.get().pipelines, {"llm": llm}):
+            # max_tokens sets the max length when max_completion_tokens isn't set
+            self.client.post("/v1/chat/completions", json={"messages": messages, "model": "llm", "max_tokens": 50})
+            self.assertEqual(llm.call_args.kwargs["maxlength"], 50)
+
+            # max_completion_tokens takes precedence over max_tokens
+            self.client.post("/v1/chat/completions", json={"messages": messages, "model": "llm", "max_completion_tokens": 100, "max_tokens": 50})
+            self.assertEqual(llm.call_args.kwargs["maxlength"], 100)
+
     def testChatPipeline(self):
         """
         Test a chat completion with a pipeline
@@ -264,6 +281,10 @@ class TestOpenAI(unittest.TestCase):
             text = self.client.post("/v1/audio/transcriptions", files={"file": f}).json()["text"]
             self.assertEqual(text, "Make huge profits without working make up to one hundred thousand dollars a day")
 
+            f.seek(0)
+            response = self.client.post("/v1/audio/transcriptions", files={"file": f}, data={"response_format": "text"})
+            self.assertEqual(response.text, text)
+
     def testTranslate(self):
         """
         Test audio translation
@@ -273,3 +294,7 @@ class TestOpenAI(unittest.TestCase):
         with open(path, "rb") as f:
             text = self.client.post("/v1/audio/translations", files={"file": f}).json()["text"]
             self.assertEqual(text, "Make huge profits without working make up to one hundred thousand dollars a day")
+
+            f.seek(0)
+            response = self.client.post("/v1/audio/translations", files={"file": f}, data={"response_format": "text"})
+            self.assertEqual(response.text, text)
