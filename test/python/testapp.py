@@ -72,7 +72,7 @@ class TestApp(unittest.TestCase):
 
     def testConcurrentFlush(self):
         """
-        A caller waiting for the lock can find its document queue already flushed.
+        A caller waiting for the lock can find its document queue already flushed
         """
 
         for operation in ("index", "upsert"):
@@ -130,7 +130,7 @@ class TestApp(unittest.TestCase):
 
     def testReindexAutoId(self):
         """
-        Rebuilding a content index must not reuse a surviving document's ID.
+        Rebuilding a content index must not reuse a surviving document's ID
         """
 
         for explicit in (False, True):

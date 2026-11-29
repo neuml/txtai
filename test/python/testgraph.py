@@ -190,7 +190,7 @@ class TestGraph(unittest.TestCase):
 
     def testCypherKeywordFormatting(self):
         """
-        Test that valid Cypher formatting variants reach the graph search.
+        Test that valid Cypher formatting variants reach the graph search
         """
 
         embeddings = Embeddings(keyword=True, content=True, graph={"backend": "networkx", "limit": 1})
@@ -518,11 +518,7 @@ class TestGraph(unittest.TestCase):
 
     def testRelationshipsIntIds(self):
         """
-        Test manually-provided relationships with integer ids and content disabled.
-
-        Regression test: graph relationship resolution looks up ids with
-        str(id), but ids stored without content kept their original int type,
-        so the lookup missed and the edge was silently dropped.
+        Test manually-provided relationships with integer ids and content disabled
         """
 
         cases = [
@@ -912,7 +908,7 @@ class TestGraph(unittest.TestCase):
 
     def testTopicLabelCollision(self):
         """
-        Distinct term sets that generate the same label must retain all members.
+        Distinct term sets that generate the same label must retain all members
         """
 
         topics = Topics({})
@@ -924,7 +920,7 @@ class TestGraph(unittest.TestCase):
 
     def testTopicReorderedTerms(self):
         """
-        Equal term sets still merge regardless of their order.
+        Equal term sets still merge regardless of their order
         """
 
         topics = Topics({})

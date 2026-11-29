@@ -87,7 +87,7 @@ class TestLabels(unittest.TestCase):
 
     def testLabelFixedFilter(self):
         """
-        Test filtering labels with a fixed label text classification model. Covers every supported label form with every output format.
+        Test filtering labels with a fixed label text classification model
         """
 
         labels = Labels(dynamic=False)

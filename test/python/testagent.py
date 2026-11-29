@@ -119,7 +119,7 @@ class TestAgent(unittest.TestCase):
 
     def testImportError(self):
         """
-        Test missing and transitive dependencies preserve their import failure.
+        Test missing and transitive dependencies preserve their import failure
         """
 
         # pylint: disable=C0415
@@ -232,6 +232,7 @@ class TestAgent(unittest.TestCase):
             from txtai import agent as optional
 
             # Agent and tools import without smolagents
+            # pylint: disable=C0103
             OptionalAgent, OptionalToolFactory = optional.Agent, optional.ToolFactory
             self.assertIsNone(getattr(OptionalAgent, "ERROR", None))
             self.assertIsNotNone(optional.BashTool(allowed=["ls"])({"command": ["ls", tempfile.gettempdir()]}))
@@ -550,7 +551,7 @@ class TestAgent(unittest.TestCase):
                 self.output = "string"
                 super().__init__()
 
-            # pylint: disable=W0221
+            # pylint: disable=C0116,W0221
             def forward(self, text):
                 return text
 

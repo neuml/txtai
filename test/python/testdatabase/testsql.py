@@ -487,7 +487,7 @@ class TestSQL(unittest.TestCase):
 
     def testIsSQL(self):
         """
-        Test SQL detection method.
+        Test SQL detection method
         """
 
         self.assertTrue(self.sql.issql("select text from txtai where id = 1"))
@@ -613,7 +613,7 @@ class TestSQL(unittest.TestCase):
 
     def testStatementWhitespace(self):
         """
-        Test insignificant whitespace around SQL tokens and a trailing semicolon is accepted.
+        Test insignificant whitespace around SQL tokens and a trailing semicolon is accepted
         """
 
         self.assertSql("select", "select id from  txtai", "s.id")
@@ -666,7 +666,7 @@ class TestSQL(unittest.TestCase):
 
     def testUpper(self):
         """
-        Test SQL statements are case insensitive.
+        Test SQL statements are case insensitive
         """
 
         self.assertSql("groupby", "SELECT * FROM TXTAI WHERE a = 1 GROUP BY id", "s.id")
