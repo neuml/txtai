@@ -370,7 +370,7 @@ class TestWorkflow(unittest.TestCase):
 
         self.assertEqual(results[0].size, (1024, 682))
 
-    def testImageWorkflowEncodedExtension(self):
+    def testImageWorkflowExtension(self):
         """
         Process file URIs with percent-encoded image extensions.
         """
