@@ -107,7 +107,7 @@ class Explain:
                 permutations.append([" ".join(data)])
 
             # Calculate similarity for the full text and each input text permutation. The full text similarity is the
-            # baseline, since the result score can come from a different scoring method (e.g. hybrid or keyword scores).
+            # baseline, since the result score can come from a different scoring method (i.e. hybrid or keyword scores).
             scores = dict(self.embeddings.similarity(query, [text] + permutations))
             baseline = scores.pop(0)
 
