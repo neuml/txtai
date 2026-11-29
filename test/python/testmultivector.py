@@ -556,7 +556,7 @@ class TestMultiVector(unittest.TestCase):
 
         self.assertRaises(NotImplementedError, MultiVector(None, {}).batchsearch, ["lottery ticket"], 3)
 
-    def testRouteOracle(self):
+    def testRouteReference(self):
         """
         Test component-only results against independent MaxSim
         """
@@ -567,7 +567,7 @@ class TestMultiVector(unittest.TestCase):
                 ids = [str(x) if content else x for x in range(len(self.data))]
                 for query in ["lottery ticket", "ice shelf", "bear attack"]:
                     self.assertResults(
-                        self.results(embeddings, embeddings.search(query, len(self.data))), self.oracle(embeddings.multivector, query, ids)
+                        self.results(embeddings, embeddings.search(query, len(self.data))), self.reference(embeddings.multivector, query, ids)
                     )
 
     def testRouteReindex(self):
@@ -718,7 +718,7 @@ class TestMultiVector(unittest.TestCase):
                 self.assertEqual([uid for uid, _ in expected], ["text"])
                 self.assertEqual(store.search("lottery ticket"), expected)
 
-    def testSearchOracle(self):
+    def testSearchReference(self):
         """
         Test component search against independent MaxSim and supplied-id scoring
         """
@@ -730,7 +730,7 @@ class TestMultiVector(unittest.TestCase):
                 ids = [str(x) if content else x for x in range(len(self.data))]
                 for query in ["lottery ticket", "ice shelf", "bear attack"]:
                     actual = store.search(query, None)
-                    self.assertResults(actual, self.oracle(store, query, ids))
+                    self.assertResults(actual, self.reference(store, query, ids))
                     self.assertResults(actual, store.score(query, ids))
 
     def testStoredRowsParity(self):
@@ -793,7 +793,7 @@ class TestMultiVector(unittest.TestCase):
             **kwargs,
         )
 
-    def oracle(self, store, query, ids):
+    def reference(self, store, query, ids):
         """
         Computes independent MaxSim over stored rows.
 
