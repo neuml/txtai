@@ -370,6 +370,25 @@ class TestWorkflow(unittest.TestCase):
 
         self.assertEqual(results[0].size, (1024, 682))
 
+    def testImageWorkflowEncodedExtension(self):
+        """
+        Process file URIs with percent-encoded image extensions.
+        """
+
+        path = Path(Utils.PATH) / "books.jpg"
+        uri = path.resolve().as_uri()
+        encoded = uri[:-4] + "%2Ejpg"
+        workflow = Workflow([ImageTask()])
+
+        results = list(workflow([str(path), uri, encoded]))
+        for result in results:
+            try:
+                self.assertFalse(isinstance(result, str))
+                self.assertEqual(result.size, (1024, 682))
+            finally:
+                if not isinstance(result, str):
+                    result.close()
+
     def testInvalidWorkflow(self):
         """
         Test task with invalid parameters
