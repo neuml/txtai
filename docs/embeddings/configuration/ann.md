@@ -25,7 +25,8 @@ faiss:
               true sets 8-bit precision, false disables, int sets specified
               precision
     mmap: load as on-disk index (boolean) - trade query response time for a
-          smaller RAM footprint, defaults to false
+          smaller RAM footprint, defaults to false. memory-mapped IVF indexes
+          are read-only, upserts and deletes require loading without mmap
     sample: percent of data to use for model training (0.0 - 1.0)
             reduces indexing time for larger (>1M+ row) indexes, defaults to 1.0
 ```
