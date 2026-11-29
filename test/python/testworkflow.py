@@ -289,7 +289,7 @@ class TestWorkflow(unittest.TestCase):
 
     def testFileURIWorkflow(self):
         """
-        Test encoded file URIs and plain paths with literal percent sequences.
+        Test encoded file URIs and plain paths with literal percent sequences
         """
 
         with tempfile.TemporaryDirectory() as directory:
@@ -317,7 +317,7 @@ class TestWorkflow(unittest.TestCase):
 
     def testFilteredPackingResults(self):
         """
-        Test selected, one-to-many and unmerged outputs keep input order and metadata.
+        Test selected, one-to-many and unmerged outputs keep input order and metadata
         """
 
         inputs = [(["first"], "keep a", "tag"), (["skip"], "skip", "tag"), (["last"], "keep b", "tag")]
@@ -339,7 +339,7 @@ class TestWorkflow(unittest.TestCase):
 
     def testFilteredPackingScales(self):
         """
-        Test that packing a batch does not repeatedly compare all process positions.
+        Test that packing a batch does not repeatedly compare all process positions
         """
 
         class Position(int):
@@ -372,7 +372,7 @@ class TestWorkflow(unittest.TestCase):
 
     def testImageWorkflowExtension(self):
         """
-        Process file URIs with percent-encoded image extensions.
+        Process file URIs with percent-encoded image extensions
         """
 
         path = Path(Utils.PATH) / "books.jpg"
@@ -445,7 +445,7 @@ class TestWorkflow(unittest.TestCase):
 
     def testMergeUnbalancedWorkflow(self):
         """
-        Test merge tasks with unbalanced outputs (i.e. one action produce more output than another for same input).
+        Test merge tasks with unbalanced outputs (i.e. one action produce more output than another for same input)
         """
 
         nop = Nop()
@@ -624,7 +624,7 @@ class TestWorkflow(unittest.TestCase):
 
     def testScheduleElapsedWorkflow(self):
         """
-        Test that an elapsed cron deadline still runs its scheduled task.
+        Test that an elapsed cron deadline still runs its scheduled task
         """
 
         start = datetime(2026, 1, 1, tzinfo=timezone.utc)
@@ -968,7 +968,7 @@ class TestWorkflow(unittest.TestCase):
 
     def testYamlError(self):
         """
-        Test reading a YAML workflow with errors.
+        Test reading a YAML workflow with errors
         """
 
         # Read from string
@@ -1006,7 +1006,7 @@ class TestWorkflow(unittest.TestCase):
 
     def testYamlIndexWorkflow(self):
         """
-        Test reading a YAML index workflow in Python.
+        Test reading a YAML index workflow in Python
         """
 
         app = API(self.config)
@@ -1035,7 +1035,7 @@ class TestWorkflow(unittest.TestCase):
 
     def testYamlSearchWorkflow(self):
         """
-        Test reading a YAML search workflow in Python.
+        Test reading a YAML search workflow in Python
         """
 
         # Test search
@@ -1048,7 +1048,7 @@ class TestWorkflow(unittest.TestCase):
 
     def testYamlTransformWorkflow(self):
         """
-        Test reading a YAML transform workflow in Python.
+        Test reading a YAML transform workflow in Python
         """
 
         # Test search
