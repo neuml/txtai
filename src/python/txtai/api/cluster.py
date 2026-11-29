@@ -57,7 +57,7 @@ class Cluster:
 
         # Build URL
         params = {"query": query}
-        if limit:
+        if limit is not None:
             params["limit"] = limit
         if weights is not None:
             params["weights"] = weights
@@ -100,7 +100,7 @@ class Cluster:
 
         # POST parameters
         params = {"queries": queries}
-        if limit:
+        if limit is not None:
             params["limit"] = limit
         if weights is not None:
             params["weights"] = weights
@@ -144,7 +144,11 @@ class Cluster:
         if qlimit and qlimit.startswith(":") and isinstance(parameters, dict):
             qlimit = str(parameters.get(qlimit[1:], ""))
 
-        return int(qlimit) if qlimit and qlimit.isdigit() else (limit if limit else 10)
+        # A SQL LIMIT clause takes precedence over the request limit, same as a single shard
+        limit = int(qlimit) if qlimit and qlimit.isdigit() else (limit if limit is not None else 10)
+
+        # Return between 1 and 250 results, defaults to 10
+        return max(1, min(250, int(limit)))
 
     def add(self, documents):
         """

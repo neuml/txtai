@@ -251,6 +251,10 @@ class TestCluster(unittest.TestCase):
             self.assertEqual(len(cluster.search("select id, score from txtai where similar('test')", 5)), 5)
             self.assertEqual(len(cluster.search("test")), 10)
 
+            # A request limit below one resolves the same way a single index resolves it
+            self.assertEqual(len(cluster.search("test", 0)), 1)
+            self.assertEqual(len(cluster.search("test", -5)), 1)
+
             # A bound LIMIT takes precedence the same as a literal LIMIT
             bound = query.replace("limit 20", "limit :n")
             self.assertEqual(len(cluster.search(bound, parameters={"n": 20})), 20)
@@ -266,6 +270,10 @@ class TestCluster(unittest.TestCase):
             # Each query resolves its own bound LIMIT
             results = cluster.batchsearch([bound, bound], parameters=[{"n": 20}, {"n": 2}])
             self.assertEqual([len(result) for result in results], [20, 2])
+
+            # A request limit below one resolves the same way a single index resolves it
+            self.assertEqual([len(result) for result in cluster.batchsearch(["test"], 0)], [1])
+            self.assertEqual([len(result) for result in cluster.batchsearch(["test"], -5)], [1])
 
     def testSearchParameters(self):
         """
