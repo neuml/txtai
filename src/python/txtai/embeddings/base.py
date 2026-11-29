@@ -80,7 +80,7 @@ class Embeddings:
         self.models = models
 
         # Merge configuration into single dictionary
-        config = {**config, **kwargs} if config and kwargs else kwargs if kwargs else config
+        config = {**(config or {}), **kwargs} if config or kwargs else None
 
         # Set initial configuration
         self.configure(config)
