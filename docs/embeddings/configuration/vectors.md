@@ -51,6 +51,29 @@ Builds embeddings using a [Model2Vec](https://github.com/MinishLab/model2vec) mo
 
 Builds embeddings using the [OpenAI client](https://github.com/openai/openai-python). Works with the OpenAI API and any OpenAI-compatible endpoint. Client parameters such as `api_key` and `base_url` are set in the `vectors` configuration.
 
+Any other `vectors` parameter is passed to the embeddings call. Parameters the OpenAI client doesn't define, such as the `input_type` parameter below, are passed with `extra_body`.
+
+The following example uses the [AssetFeed embeddings API](https://assetfeed.com/models/embeddings/api). Create an API key at [assetfeed.com/api-keys](https://assetfeed.com/api-keys) and set it in the `ASSETFEED_API_KEY` environment variable. See [pricing](https://assetfeed.com/pricing) for the free plan.
+
+```python
+import os
+
+from txtai import Embeddings
+
+embeddings = Embeddings(
+    path="assetfeed/assetfeed-embed-v1",
+    method="openai",
+    vectors={
+        "base_url": "https://api.assetfeed.com/api/v1/models",
+        "api_key": os.environ["ASSETFEED_API_KEY"],
+        "dimensions": 512,
+        "encoding_format": "float",
+    },
+)
+```
+
+The model supports 1024, 512 and 256 dimensions, with up to 64 inputs per request. The `input_type` parameter accepts `query` or `document`, and `document` is the default. txtai sends the same `vectors` parameters when indexing and when searching, so it can't switch `input_type` per call. To set it for the whole instance, add `"extra_body": {"input_type": "query"}` to `vectors`.
+
 ### words
 
 Builds embeddings using a word embeddings model and static vectors. While Transformers models are preferred in most cases, this method can be useful for low resource and historical languages where there isn't much linguistic data available.
