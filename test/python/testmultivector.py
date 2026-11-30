@@ -520,6 +520,7 @@ class TestMultiVector(unittest.TestCase):
         """
 
         for label, content, config in [
+            ("default", True, {"dense": True}),
             ("dense", False, {"path": "sentence-transformers/nli-mpnet-base-v2", "backend": "numpy", "gpu": False}),
             ("keyword", True, {"keyword": True}),
             ("keyword", False, {"keyword": True}),
@@ -564,11 +565,13 @@ class TestMultiVector(unittest.TestCase):
         for content in [True, False]:
             with self.subTest(content=content), self.componentonly(content) as embeddings:
                 embeddings.index(self.data)
+                self.assertIsNone(embeddings.model)
+                self.assertIsNone(embeddings.ann)
                 ids = [str(x) if content else x for x in range(len(self.data))]
                 for query in ["lottery ticket", "ice shelf", "bear attack"]:
-                    self.assertResults(
-                        self.results(embeddings, embeddings.search(query, len(self.data))), self.reference(embeddings.multivector, query, ids)
-                    )
+                    expected = self.reference(embeddings.multivector, query, ids)
+                    self.assertResults(self.results(embeddings, embeddings.search(query, len(self.data))), expected)
+                    self.assertResults(self.results(embeddings, embeddings.batchsearch([query], len(self.data))[0]), expected)
 
     def testRouteReindex(self):
         """
@@ -770,7 +773,7 @@ class TestMultiVector(unittest.TestCase):
             Embeddings
         """
 
-        return Embeddings(defaults=False, content=content, multivector={"path": "neuml/colbert-bert-tiny", "gpu": False}, **kwargs)
+        return Embeddings(content=content, multivector={"path": "neuml/colbert-bert-tiny", "gpu": False}, **kwargs)
 
     def multivector(self, content=True, **kwargs):
         """
