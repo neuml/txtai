@@ -811,11 +811,6 @@ class Embeddings:
         # Configuration
         self.config = config
 
-        # Scalar quantization runs before dimensionality reduction, the two can't be combined
-        quantize = self.config.get("quantize") if self.config else None
-        if self.config and self.config.get("pca") and isinstance(quantize, int) and not isinstance(quantize, bool):
-            raise ValueError("Scalar quantization (quantize) is not supported with principal components removal (pca)")
-
         # Dimensionality reduction model
         self.reducer = None
 

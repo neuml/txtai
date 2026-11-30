@@ -705,8 +705,9 @@ class TestEmbeddings(unittest.TestCase):
         Test scalar quantization with principal components removed is not supported
         """
 
-        with self.assertRaisesRegex(ValueError, "not supported with principal components removal"):
-            Embeddings({"path": "sentence-transformers/nli-mpnet-base-v2", "pca": 1, "quantize": 1})
+        embeddings = Embeddings({"path": "sentence-transformers/nli-mpnet-base-v2", "pca": 1, "quantize": 1})
+        with self.assertRaisesRegex(ValueError, "requires floating point embeddings"):
+            embeddings.index([(uid, text, None) for uid, text in enumerate(self.data)])
 
     def testReducer(self):
         """
@@ -756,6 +757,13 @@ class TestEmbeddings(unittest.TestCase):
         batch = np.array([[1, 0], [0, 1], [0, 0]], dtype=np.float32)
         reducer(batch)
         self.assertTrue(np.array_equal(batch, np.array([[0, 0], [0, 1], [0, 0]], dtype=np.float32)))
+
+        # Test that integer embeddings are not supported
+        with self.assertRaisesRegex(ValueError, "requires floating point embeddings"):
+            Reducer(np.array([[1, 0], [0, 1]], dtype=np.uint8), 1)
+
+        with self.assertRaisesRegex(ValueError, "requires floating point embeddings"):
+            reducer(np.array([[1, 0], [0, 1]], dtype=np.uint8))
 
     @patch.dict(os.environ, {"ALLOW_PICKLE": "True"})
     def testReducerLegacy(self):

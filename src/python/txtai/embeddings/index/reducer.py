@@ -39,6 +39,9 @@ class Reducer:
         if not REDUCER:
             raise ImportError('Dimensionality reduction is not available - install "vectors" extra to enable')
 
+        if embeddings is not None:
+            self.check(embeddings)
+
         self.model = self.build(embeddings, components) if embeddings is not None and components else None
 
     def __call__(self, embeddings):
@@ -49,6 +52,8 @@ class Reducer:
         Args:
             embeddings: input embeddings matrix
         """
+
+        self.check(embeddings)
 
         pc = self.model.components_
         factor = embeddings.dot(pc.transpose())
@@ -89,6 +94,18 @@ class Reducer:
         model.fit(embeddings)
 
         return model
+
+    def check(self, embeddings):
+        """
+        Checks that embeddings are a type this model can handle. Principal components are removed in place and the results
+        are normalized, which requires floating point values. For example, scalar quantized vectors are integers.
+
+        Args:
+            embeddings: input embeddings matrix
+        """
+
+        if not np.issubdtype(embeddings.dtype, np.floating):
+            raise ValueError(f"Reducer requires floating point embeddings, found {embeddings.dtype}")
 
     def load(self, path):
         """
