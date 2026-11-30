@@ -294,6 +294,23 @@ class TestEmbeddings(unittest.TestCase):
             self.assertEqual(embeddings.indexes.terms.count(), 0)
             self.assertEqual(embeddings.search("apple", index="terms"), [])
 
+    def testExplainNegative(self):
+        """
+        Test explain token importance when a masked text has a negative similarity
+        """
+
+        vectors = {"query": [1.0, 0.0], "bright sky": [0.6, 0.8], "sky": [-0.8, 0.6], "bright": [0.0, 1.0]}
+
+        def transform(data):
+            return [np.array(vectors[text], dtype=np.float32) for text in data]
+
+        embeddings = Embeddings({"method": "external", "transform": transform})
+
+        # Removing "bright" drops similarity from 0.6 to -0.8, removing "sky" drops similarity from 0.6 to 0.0
+        tokens = embeddings.explain("query", ["bright sky"])[0]["tokens"]
+        self.assertEqual([token for token, _ in tokens], ["bright", "sky"])
+        self.assertTrue(np.allclose([score for _, score in tokens], [1.4, 0.6]))
+
     def testExternal(self):
         """
         Test embeddings backed by external vectors
