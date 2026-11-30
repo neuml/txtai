@@ -53,7 +53,7 @@ Builds embeddings using the [OpenAI client](https://github.com/openai/openai-pyt
 
 Any other `vectors` parameter is passed to the embeddings call. Parameters the OpenAI client doesn't define, such as the `input_type` parameter below, are passed with `extra_body`.
 
-The following example uses the [AssetFeed embeddings API](https://assetfeed.com/models/embeddings/api). Create an API key at [assetfeed.com/api-keys](https://assetfeed.com/api-keys) and set it in the `ASSETFEED_API_KEY` environment variable. See [pricing](https://assetfeed.com/pricing) for the free plan.
+The following example uses the [AssetFeed embeddings API](https://assetfeed.com/models/embeddings/api). Create an API key at [assetfeed.com/api-keys](https://assetfeed.com/api-keys) and set it in the `ASSETFEED_API_KEY` environment variable. See [pricing](https://assetfeed.com/pricing) for the free plan. Requests paid for with free-plan credits may be stored for up to 24 months and used to train AssetFeed models ([inference data policy](https://assetfeed.com/inference-data-policy)).
 
 ```python
 import os
