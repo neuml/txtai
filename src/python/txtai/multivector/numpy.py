@@ -200,12 +200,32 @@ class NumPy(MultiVector):
             list of (id, score) sorted descending
         """
 
-        if not self.tokens.size:
+        scores = self.batchsearch([query], limit)[0]
+        if not scores:
             return []
 
         embeddings = self.embeddings
-        queries = self.encoder.encode([query], "query")
-        results = []
+        if embeddings.database:
+            return [(row["id"], row["score"]) for row in embeddings.database.search("", [scores])]
+        return [(embeddings.ids[index], score) for index, score in scores if embeddings.ids[index] is not None]
+
+    def batchsearch(self, queries, limit=None):
+        """
+        Computes exact MaxSim in shared document batches for several queries.
+
+        Args:
+            queries: list of query texts
+            limit: maximum results per query, defaults to all
+
+        Returns:
+            list of (index id, score) per query sorted descending
+        """
+
+        results = [[] for _ in queries]
+        if not self.tokens.size or not queries:
+            return results
+
+        queries = self.encoder.encode(queries, "query")
         for offset in range(0, len(self.offsets) - 1, self.batchsize):
             indices = [
                 index for index in range(offset, min(offset + self.batchsize, len(self.offsets) - 1)) if self.offsets[index + 1] > self.offsets[index]
@@ -219,15 +239,9 @@ class NumPy(MultiVector):
                     scales = self.scales[start:end].astype(np.float32)
                     data[position, : end - start] = rows * (scales[:, None] / 127)
                 data = torch.from_numpy(data).to(queries)
-                scores = [(indices[index], score) for index, score in self.encoder.score(queries, data, None)[0]]
-
-                # Resolve internal slots through the embeddings search paths
-                if embeddings.database:
-                    scores = [(row["id"], row["score"]) for row in embeddings.database.search("", [scores])]
-                else:
-                    scores = [(embeddings.ids[index], score) for index, score in scores if embeddings.ids[index] is not None]
-
-                results = sorted(results + scores, key=lambda row: -row[1])[:limit]
+                for x, scores in enumerate(self.encoder.score(queries, data, None)):
+                    scores = [(indices[index], score) for index, score in scores]
+                    results[x] = sorted(results[x] + scores, key=lambda row: -row[1])[:limit]
 
         return results
 

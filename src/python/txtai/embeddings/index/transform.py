@@ -53,7 +53,7 @@ class Transform:
         self.object = columns.get("object", "object")
 
         # Check if top-level indexing is enabled for this embeddings
-        self.indexing = embeddings.model or embeddings.scoring
+        self.indexing = embeddings.model or embeddings.scoring or embeddings.multivector
 
         # List of deleted ids with this action
         self.deletes = set()
