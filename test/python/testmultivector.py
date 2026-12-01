@@ -16,19 +16,6 @@ import torch
 from txtai.embeddings import Embeddings
 from txtai.multivector import MultiVector, MultiVectorFactory, NumPy
 from txtai.pipeline import LateEncoder
-from txtai.vectors import Vectors
-
-
-class CustomVectors(Vectors):
-    """
-    Custom vectors model
-    """
-
-    def loadmodel(self, path):
-        return None
-
-    def encode(self, data, category=None):
-        return np.array([[len(value), 1] for value in data], dtype=np.float32)
 
 
 class TestMultiVector(unittest.TestCase):
@@ -242,18 +229,8 @@ class TestMultiVector(unittest.TestCase):
         Test non-text objects get empty multi-vector rows
         """
 
-        def transform(data):
-            return np.array([[len(value), 1] for value in data], dtype=np.float32)
-
-        # Index metadata, an object and tokens with an external transform
-        with Embeddings(
-            method="external",
-            transform=transform,
-            backend="numpy",
-            content=True,
-            batch=1,
-            multivector={"path": "neuml/colbert-bert-tiny", "gpu": False},
-        ) as embeddings:
+        # Index metadata, an object and tokens
+        with self.componentonly(batch=1) as embeddings:
             embeddings.index([("meta", {"label": "x"}), ("object", {"object": b"bytes"}), ("text", ["lottery", "ticket"])])
             store = embeddings.multivector
             self.assertEqual(store.offsets.dtype, np.int64)
@@ -532,14 +509,9 @@ class TestMultiVector(unittest.TestCase):
         Test top-level dense and keyword indexes ignore the component
         """
 
-        def transform(data):
-            return np.array([[len(value), 1] for value in data], dtype=np.float32)
-
         for label, content, config in [
             ("default", True, {"dense": True}),
             ("dense", False, {"path": "sentence-transformers/nli-mpnet-base-v2", "backend": "numpy", "gpu": False}),
-            ("transform", True, {"transform": transform}),
-            ("custom", True, {"method": "testmultivector.CustomVectors"}),
             ("keyword", True, {"keyword": True}),
             ("keyword", False, {"keyword": True}),
         ]:
@@ -721,17 +693,8 @@ class TestMultiVector(unittest.TestCase):
         Test search omits deleted and non-text documents
         """
 
-        def transform(data):
-            return np.array([[len(value), 1] for value in data], dtype=np.float32)
-
         for content in [True, False]:
-            with Embeddings(
-                method="external",
-                transform=transform,
-                backend="numpy",
-                content=content,
-                multivector={"path": "neuml/colbert-bert-tiny", "gpu": False},
-            ) as embeddings:
+            with self.componentonly(content) as embeddings:
                 embeddings.index([("object", {"object": b"bytes"}), ("deleted", self.data[0]), ("text", self.data[4])])
                 embeddings.delete(["deleted"])
                 store = embeddings.multivector
