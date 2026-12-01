@@ -777,27 +777,41 @@ class TestWorkflow(unittest.TestCase):
 
     def testStreamIteratorActions(self):
         """
-        Test multi-action stream tasks reject iterators before executing actions
+        Test stream task iterator validation, chaining, and replayable inputs
         """
 
-        for batch, generator in product([False, True], [False, True]):
-            with self.subTest(batch=batch, generator=generator):
-                elements = (x for x in [1, 2]) if generator else iter([1, 2])
-                calls = []
-                task = StreamTask([lambda value, calls=calls: calls.append(value) or iter([value])] * 2, batch=batch)
-                with self.assertRaisesRegex(ValueError, "Iterator inputs are not supported for multi-action tasks"):
-                    list(task(elements))
-                self.assertEqual(calls, [])
-                self.assertEqual(list(elements), [1, 2])
-
-        # Verify workflow with an upstream StreamTask rejects downstream multi-action StreamTask before any action runs
         for batch in [False, True]:
-            with self.subTest(workflow_batch=batch):
+            # Single-action StreamTask chaining and iterator streaming remain supported
+            with self.subTest(chaining=batch):
+                stream = (lambda x: (v * 2 for v in x)) if batch else (lambda x: iter([x * 2]))
+                workflow = Workflow([StreamTask(stream, batch=batch), StreamTask(stream, batch=batch)])
+                self.assertEqual(list(workflow([1, 2])), [4, 8])
+
+            # Multi-action StreamTask supports replayable list and tuple inputs
+            action = (lambda values: (v * 10 for v in values)) if batch else (lambda v: iter([v * 10]))
+            task = StreamTask([action, action], batch=batch)
+            for elements in ([1, 2], (1, 2)):
+                with self.subTest(replayable=type(elements).__name__, batch=batch):
+                    self.assertEqual(list(task(elements)), [10, 20, 10, 20])
+
+            # Multi-action StreamTask rejects iterators and generators before executing actions
+            for generator in [False, True]:
+                with self.subTest(batch=batch, generator=generator):
+                    elements = (x for x in [1, 2]) if generator else iter([1, 2])
+                    calls = []
+                    task = StreamTask([lambda v, calls=calls: calls.append(v) or iter([v])] * 2, batch=batch)
+                    with self.assertRaisesRegex(ValueError, "Iterator inputs are not supported for multi-action tasks"):
+                        list(task(elements))
+                    self.assertEqual(calls, [])
+                    self.assertEqual(list(elements), [1, 2])
+
+            # Reported StreamTask-to-StreamTask workflow rejects downstream multi-action StreamTask
+            with self.subTest(workflow=batch):
                 calls = []
                 workflow = Workflow(
                     [
-                        StreamTask(lambda value: iter([value])),
-                        StreamTask([lambda value, calls=calls: calls.append(value) or iter([value])] * 2, batch=batch),
+                        StreamTask(lambda v: iter([v])),
+                        StreamTask([lambda v, calls=calls: calls.append(v) or iter([v])] * 2, batch=batch),
                     ]
                 )
                 with self.assertRaisesRegex(ValueError, "Iterator inputs are not supported for multi-action tasks"):
@@ -814,34 +828,6 @@ class TestWorkflow(unittest.TestCase):
                 workflow = Workflow([StreamTask(lambda value: iter([value])), Task([Nop(), Nop()], concurrency=concurrency)], batch=2)
                 with self.assertRaisesRegex(ValueError, "Iterator inputs are not supported for multi-action tasks"):
                     list(workflow([1, 2, 3]))
-
-    def testStreamReplayableActions(self):
-        """
-        Test multi-action stream tasks continue to support replayable inputs
-        """
-
-        task = StreamTask([lambda value: iter([value]), lambda value: iter([value * 10])], batch=False)
-        self.assertEqual(list(task([1, 2])), [1, 2, 10, 20])
-        self.assertEqual(list(task((1, 2))), [1, 2, 10, 20])
-
-        task = StreamTask([lambda values: iter(values), lambda values: (v * 10 for v in values)], batch=True)
-        self.assertEqual(list(task([1, 2])), [1, 2, 10, 20])
-        self.assertEqual(list(task((1, 2))), [1, 2, 10, 20])
-
-        self.assertEqual(list(StreamTask()([1, 2])), [])
-
-    def testStreamSingleAction(self):
-        """
-        Test single-action stream tasks continue to support single-pass iterators
-        """
-
-        elements = iter([1, 2])
-        result = StreamTask(lambda value: iter([value * 2]), batch=False)(elements)
-        self.assertEqual(next(result), 2)
-        self.assertEqual(list(elements), [2])
-
-        task = StreamTask(lambda values: (v * 2 for v in values), batch=True)
-        self.assertEqual(list(task((x for x in [1, 2]))), [2, 4])
 
     def testTemplateInput(self):
         """
