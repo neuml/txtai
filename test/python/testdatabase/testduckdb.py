@@ -104,9 +104,9 @@ class TestDuckDB(Common.TestRDBMS):
         self.assertEqual(embeddings.search("select id from txtai where price between 2 and 5"), [{"id": "a"}])
 
         # Verify setting persists after save/copy
-        with tempfile.TemporaryDirectory() as directory:
-            embeddings.save(directory)
-            self.assertEqual(embeddings.search("select id from txtai where price > 5"), [{"id": "b"}])
+        index = os.path.join(tempfile.gettempdir(), f"embeddings.{self.backend}.numeric")
+        embeddings.save(index)
+        self.assertEqual(embeddings.search("select id from txtai where price > 5"), [{"id": "b"}])
 
         embeddings.close()
 
