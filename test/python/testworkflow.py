@@ -775,7 +775,7 @@ class TestWorkflow(unittest.TestCase):
 
         self.assertEqual(len(results), 22)
 
-    def testStreamIteratorActions(self):
+    def testStreamIteratorMultiAction(self):
         """
         Test streamed inputs fail before downstream multi-action stream tasks run
         """
