@@ -4,7 +4,7 @@ Enable stored token vectors via the `multivector` parameter. `Embeddings` owns t
 
 A dictionary or `true` enables the component. `false`, `null` and `0` disable it. `true` and `{}` use `LateEncoder` defaults.
 
-Enabling the component also implicitly disables the [defaults](../general#defaults) setting for vector search, except for `method: external` indexes.
+Enabling the component also implicitly disables the [defaults](../general#defaults) setting for vector search unless a vectors [method](../vectors#method) or `transform` is set.
 
 ## backend
 ```yaml
@@ -86,7 +86,7 @@ It returns `(id, score)` pairs in descending order and omits deleted and non-tex
 scores = embeddings.multivector.search("lottery ticket", limit=5)
 ```
 
-A component-only index omits a top-level `path` and `dense`. `Embeddings.search` and `batchsearch` use exact MaxSim and omit non-positive scores. SQL `similar()` queries are supported when content storage is enabled.
+A component-only index omits a top-level `path`, `dense`, `method` and `transform`. `Embeddings.search` and `batchsearch` use exact MaxSim and omit non-positive scores. SQL `similar()` queries are supported when content storage is enabled.
 
 ```python
 embeddings = Embeddings(

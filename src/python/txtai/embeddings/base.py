@@ -938,9 +938,9 @@ class Embeddings:
 
         params = [("keyword", False), ("sparse", False), ("defaults", True)]
 
-        # Multi-vector indexes skip default dense models, except with external vectors
+        # Multi-vector indexes skip default dense models, unless a vectors method or transform is set
         multivector = self.config.get("multivector")
-        component = (isinstance(multivector, dict) or multivector) and self.config.get("method") != "external"
+        component = (isinstance(multivector, dict) or multivector) and not (self.config.get("method") or self.config.get("transform"))
         return all(self.config.get(key, default) == default for key, default in params) and not component
 
     def loadvectors(self):
