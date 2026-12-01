@@ -286,12 +286,16 @@ class HTMLToMarkdown(Pipeline):
             list as markdown
         """
 
-        elements, count = [], 0
+        elements, count, step = [], 0, 1
         if node.name == "ol":
+            step = -1 if node.has_attr("reversed") else 1
+            start = len(node.find_all("li", recursive=False)) if step < 0 else 1
             try:
-                count = int(node.get("start", 1)) - 1
+                start = int(node.get("start", start))
             except ValueError:
                 pass
+
+            count = start - step
 
         for element in node.find_all(("li", "ul", "ol"), recursive=False):
             # Nested list that is a direct child of this list
@@ -299,7 +303,7 @@ class HTMLToMarkdown(Pipeline):
                 self.nested(element, article, elements)
             else:
                 # Unordered lists use dashes. Ordered lists use numbers.
-                count += 1
+                count += step
                 prefix = "-" if node.name == "ul" else f"{count}."
 
                 # Detach nested lists, these are formatted separately

@@ -324,6 +324,9 @@ class TestTextractor(unittest.TestCase):
 
         self.assertMarkdown("<ul start='invalid'><li>Test1</li><li>Test2</li></ul>", "- Test1\n- Test2")
 
+        self.assertMarkdown("<ol reversed><li>Test1</li><li>Test2</li><li>Test3</li></ol>", "3. Test1\n2. Test2\n1. Test3")
+        self.assertMarkdown("<ol reversed start='10'><li>Test1</li><li>Test2</li></ol>", "10. Test1\n9. Test2")
+
     def testHTMLMetadataNoContent(self):
         """
         Test HTML with a meta description tag that has no content attribute
