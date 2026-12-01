@@ -2,13 +2,14 @@
 FastAPI application module
 """
 
+import asyncio
 import inspect
 import os
 import sys
 
+from contextlib import asynccontextmanager
+
 from fastapi import APIRouter, Depends, FastAPI
-from fastapi_mcp import FastApiMCP
-from httpx import AsyncClient, ASGITransport
 
 from .authorization import Authorization
 from .base import API
@@ -73,7 +74,8 @@ def apirouters():
     return available
 
 
-def lifespan(application):
+@asynccontextmanager
+async def lifespan(application):
     """
     FastAPI lifespan event handler.
 
@@ -116,9 +118,13 @@ def lifespan(application):
             extension(application)
 
     # Add Model Context Protocol (MCP) service, if applicable
-    createmcp(application, config)
+    mcp_ctx = createmcp(application, config)
 
-    yield
+    if mcp_ctx:
+        async with mcp_ctx:
+            yield
+    else:
+        yield
 
 
 def enabled(config, name):
@@ -143,23 +149,29 @@ def createmcp(application, config):
     Args:
         application: FastAPI Application
         config: configuration
+
+    Returns:
+        async context manager for MCP lifespan, or None
     """
 
     mcp = config.get("mcp")
     if mcp:
-        # HTTP Client arguments
-        defaults = {"base_url": "http://apiserver", "timeout": 100}
-        clientargs = mcp.get("clientargs", {}) if isinstance(mcp, dict) else {}
-        clientargs = {**defaults, **clientargs}
-
-        # Create HTTP client with custom options
-        client = AsyncClient(transport=ASGITransport(app=application, raise_app_exceptions=False), **clientargs)
+        # pylint: disable=C0415
+        from fastmcp import FastMCP  # lazy import: only load when MCP is configured
 
         # MCP service arguments
         mcpargs = mcp.get("mcpargs", {}) if isinstance(mcp, dict) else {}
 
-        mcp = FastApiMCP(application, http_client=client, **mcpargs)
-        mcp.mount()
+        # Create FastMCP server from FastAPI application routes
+        server = FastMCP.from_fastapi(application, **mcpargs)
+
+        # Build ASGI app and mount at /mcp
+        mcp_http = server.http_app(path="/mcp")
+        application.mount("/mcp", mcp_http)
+
+        return mcp_http.lifespan(mcp_http)
+
+    return None
 
 
 def start():
@@ -167,7 +179,16 @@ def start():
     Runs application lifespan handler.
     """
 
-    list(lifespan(app))
+    asyncio.run(_start(app))
+
+
+async def _start(application):
+    """
+    Async helper used by start() to run the lifespan setup phase.
+    """
+
+    async with lifespan(application):
+        pass
 
 
 # FastAPI instance txtai API instances
