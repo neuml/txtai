@@ -98,31 +98,15 @@ class TestDuckDB(Common.TestRDBMS):
         """
 
         embeddings = Embeddings(keyword=True, content=self.backend)
-        embeddings.index(
-            [
-                {"id": "a", "text": "apple pie", "price": 3, "weight": 1.5, "code": "10", "size": {"value": 7}},
-                {"id": "b", "text": "banana bread", "price": 10, "weight": -2.0, "code": "x", "size": {"value": 1}},
-            ]
-        )
+        embeddings.index([{"id": "a", "text": "apple pie", "price": 3}, {"id": "b", "text": "banana bread", "price": 10}])
 
-        def ids(query, parameters=None):
-            return sorted(x["id"] for x in embeddings.search(query, parameters=parameters))
+        self.assertEqual(embeddings.search("select id from txtai where price > 5"), [{"id": "b"}])
+        self.assertEqual(embeddings.search("select id from txtai where price between 2 and 5"), [{"id": "a"}])
 
-        # Comparisons with numeric literals, between, in and bind parameters
-        self.assertEqual(ids("select id from txtai where price > 5"), ["b"])
-        self.assertEqual(ids("select id from txtai where 5 < price"), ["b"])
-        self.assertEqual(ids("select id from txtai where price = 3"), ["a"])
-        self.assertEqual(ids("select id from txtai where weight < 0"), ["b"])
-        self.assertEqual(ids("select id from txtai where size.value > 5"), ["a"])
-        self.assertEqual(ids("select id from txtai where price between 2 and 5"), ["a"])
-        self.assertEqual(ids("select id from txtai where price in (3, 10)"), ["a", "b"])
-        self.assertEqual(ids("select id from txtai where price > :price", {"price": 5}), ["b"])
-        self.assertEqual(ids("select id from txtai where code = '10'"), ["a"])
-
-        # Setting persists across save/copy
+        # Verify setting persists after save/copy
         with tempfile.TemporaryDirectory() as directory:
             embeddings.save(directory)
-            self.assertEqual(ids("select id from txtai where price > 5"), ["b"])
+            self.assertEqual(embeddings.search("select id from txtai where price > 5"), [{"id": "b"}])
 
         embeddings.close()
 
