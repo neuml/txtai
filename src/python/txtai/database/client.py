@@ -71,15 +71,19 @@ class Client(RDBMS):
         Base.metadata.remove(Base.metadata.tables[name])
 
     def jsonprefix(self):
-        # JSON column prefix
-        return "cast("
+        # JSON column prefix, SQLAlchemy compiles casts in upper case
+        return "CAST("
 
     def jsoncolumn(self, name):
         # Alias documents table
         d = aliased(Document, name="d")
 
+        # Nested fields (parent.child) are a JSON path
+        path = tuple(name.split("."))
+        column = d.data[path] if len(path) > 1 else d.data[name]
+
         # Build JSON column expression for column
-        return str(cast(d.data[name].as_string(), Text).compile(dialect=self.engine.dialect, compile_kwargs={"literal_binds": True}))
+        return str(cast(column.as_string(), Text).compile(dialect=self.engine.dialect, compile_kwargs={"literal_binds": True}))
 
     def createtables(self):
         # Create tables

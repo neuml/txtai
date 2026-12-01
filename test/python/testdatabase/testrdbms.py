@@ -569,6 +569,27 @@ class Common:
             result = self.embeddings.search("feel good story", 1)[0]
             self.assertEqual(result["text"], self.data[4])
 
+        def testNested(self):
+            """
+            Test querying nested JSON fields
+            """
+
+            embeddings = Embeddings({"keyword": True, "content": self.backend})
+            embeddings.index(
+                [
+                    {"text": "first", "my field": "x", "parent": {"child element": "abc"}},
+                    {"text": "second", "my field": "y", "parent": {"child element": "def"}},
+                ]
+            )
+
+            result = embeddings.search("select text, [parent.child element] from txtai where [parent.child element] = 'abc'")
+            self.assertEqual(result, [{"text": "first", "parent.child element": "abc"}])
+
+            result = embeddings.search("select text from txtai where [my field] = 'y'")
+            self.assertEqual(result, [{"text": "second"}])
+
+            embeddings.close()
+
         def testNoIndex(self):
             """
             Test an embeddings instance with no available indexes
