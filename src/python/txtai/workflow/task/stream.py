@@ -29,14 +29,11 @@ class StreamTask(Task):
         if len(self.action) > 1 and isinstance(elements, Iterator):
             raise ValueError("Iterator inputs are not supported for multi-action tasks")
 
-        def generate():
-            for action in self.action:
-                if self.batch:
-                    # Single batch call
-                    yield from action(elements)
-                else:
-                    # Call action for each element
-                    for x in elements:
-                        yield from action(x)
-
-        return generate()
+        for action in self.action:
+            if self.batch:
+                # Single batch call
+                yield from action(elements)
+            else:
+                # Call action for each element
+                for x in elements:
+                    yield from action(x)

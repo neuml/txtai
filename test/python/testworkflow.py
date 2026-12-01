@@ -786,7 +786,7 @@ class TestWorkflow(unittest.TestCase):
                 calls = []
                 task = StreamTask([lambda value, calls=calls: calls.append(value) or iter([value])] * 2, batch=batch)
                 with self.assertRaisesRegex(ValueError, "Iterator inputs are not supported for multi-action tasks"):
-                    task(elements)
+                    list(task(elements))
                 self.assertEqual(calls, [])
                 self.assertEqual(list(elements), [1, 2])
 
