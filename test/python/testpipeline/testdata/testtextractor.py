@@ -200,6 +200,12 @@ class TestTextractor(unittest.TestCase):
             "|Header1|Header2|\n|---|---|\n|Test1|Test2 Test3|",
         )
 
+        # Rows of a nested table stay in the cell that holds it
+        self.assertMarkdown(
+            "<table><tr><th>Header1</th><th>Header2</th></tr><tr><td>Test1</td><td><table><tr><td>Test2</td><td>Test3</td></tr></table></td></tr></table>",
+            "|Header1|Header2|\n|---|---|\n|Test1|\\|Test2\\|Test3\\||",
+        )
+
         # Ignore list
         self.assertMarkdown("<aside>This is a test</aside>", "")
 
