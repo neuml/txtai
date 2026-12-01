@@ -364,10 +364,10 @@ class HTMLToMarkdown(Pipeline):
         elements, header = [], False
 
         # Process all rows
-        rows = node.find_all("tr")
+        rows = [row for row in node.find_all("tr") if row.find_parent("table") is node]
         for row in rows:
             # Get list of columns for row
-            columns = row.find_all(lambda tag: tag.name in ("th", "td"))
+            columns = row.find_all(("th", "td"), recursive=False)
 
             # Format each cell
             cells = [self.cell(column, article) for column in columns]
