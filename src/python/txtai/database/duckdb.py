@@ -35,6 +35,15 @@ class DuckDB(Embedded):
         "This error aborted the DuckDB transaction. Unsaved changes are lost and later operations fail until the index is loaded or built again."
     )
 
+    # Query clauses that can compare JSON fields with numbers
+    NUMERIC_CLAUSES = ["select", "where", "groupby", "having", "orderby"]
+
+    # JSON field expression, numeric literal or bind parameter, operators and the cast applied to JSON fields
+    JSON_FIELD = r"json_extract_string\(data, '\$\.[^']*'\)"
+    NUMBER = r"(?<![\w.:])(?:-\s*)?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?(?![\w.])|:\w+"
+    OPERATOR = r"<>|!=|>=|<=|=|<|>|\+|-|\*|/|%"
+    NUMERIC_CAST = "TRY_CAST({} AS DOUBLE)"
+
     def __init__(self, config):
         super().__init__(config)
 
@@ -59,6 +68,16 @@ class DuckDB(Embedded):
         except SQLError as e:
             # Runtime errors abort the transaction. DuckDB has no savepoints, so it can't be recovered without a rollback.
             raise SQLError(f"{e}\n\n{DuckDB.ABORTED}") from None
+
+    def query(self, query, limit, parameters, indexids):
+        # Cast JSON fields that are used as numbers, without modifying the input query
+        query = {
+            name: self.castnumeric(clause, parameters) if name in DuckDB.NUMERIC_CLAUSES and isinstance(clause, str) else clause
+            for name, clause in query.items()
+        }
+
+        # Call parent method
+        return super().query(query, limit, parameters, indexids)
 
     def insertdocument(self, uid, data, tags, entry):
         # Delete existing document
@@ -172,6 +191,86 @@ class DuckDB(Embedded):
             args = (query, params)
 
         return args
+
+    def castnumeric(self, clause, parameters):
+        """
+        Casts JSON fields that are compared with or combined with numbers to DOUBLE.
+
+        JSON fields are extracted as VARCHAR. DuckDB 0.10+ doesn't implicitly cast VARCHAR to numbers, so expressions
+        such as `price > 5`, `price between 1 and 10`, `price * 2` and `sum(price)` raise a Binder Error, which also aborts
+        the transaction. JSON fields are only cast when the other operand is a numeric literal or a numeric bind parameter.
+        String comparisons are left as is. Values that aren't numbers cast to NULL, which doesn't match a numeric comparison.
+
+        Args:
+            clause: query clause text
+            parameters: dict of named parameters to bind to placeholders
+
+        Returns:
+            clause with numeric JSON field expressions cast to DOUBLE
+        """
+
+        # Skip clauses without JSON fields
+        if not clause or self.jsonprefix() not in clause:
+            return clause
+
+        def numeric(operand):
+            # Bind parameters are numeric when the bound value is an int or float (bool is excluded)
+            operand = operand.strip()
+            if operand.startswith(":"):
+                value = parameters.get(operand[1:]) if parameters else None
+                return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+            return True
+
+        field, number, operator, cast = DuckDB.JSON_FIELD, DuckDB.NUMBER, DuckDB.OPERATOR, DuckDB.NUMERIC_CAST
+
+        # field <operator> number, i.e. price > 5, price * 2
+        clause = re.sub(
+            rf"({field})(\s*(?:{operator})\s*)({number})",
+            lambda m: f"{cast.format(m.group(1))}{m.group(2)}{m.group(3)}" if numeric(m.group(3)) else m.group(0),
+            clause,
+        )
+
+        # number <operator> field, i.e. 5 < price
+        clause = re.sub(
+            rf"({number})(\s*(?:{operator})\s*)({field})",
+            lambda m: f"{m.group(1)}{m.group(2)}{cast.format(m.group(3))}" if numeric(m.group(1)) else m.group(0),
+            clause,
+        )
+
+        # field [not] between number and number
+        clause = re.sub(
+            rf"({field})(\s+(?:not\s+)?between\s+)({number})(\s+and\s+)({number})",
+            lambda m: (
+                f"{cast.format(m.group(1))}{m.group(2)}{m.group(3)}{m.group(4)}{m.group(5)}"
+                if numeric(m.group(3)) and numeric(m.group(5))
+                else m.group(0)
+            ),
+            clause,
+            flags=re.IGNORECASE,
+        )
+
+        # field [not] in (number, ...)
+        clause = re.sub(
+            rf"({field})(\s+(?:not\s+)?in\s*)\(([^()']*)\)",
+            lambda m: (
+                f"{cast.format(m.group(1))}{m.group(2)}({m.group(3)})"
+                if all(re.fullmatch(number, x.strip()) and numeric(x) for x in m.group(3).split(","))
+                else m.group(0)
+            ),
+            clause,
+            flags=re.IGNORECASE,
+        )
+
+        # sum(field) and avg(field) require numbers
+        clause = re.sub(
+            rf"\b(sum|avg)(\(\s*(?:distinct\s+)?)({field})(\s*\))",
+            lambda m: f"{m.group(1)}{m.group(2)}{cast.format(m.group(3))}{m.group(4)}",
+            clause,
+            flags=re.IGNORECASE,
+        )
+
+        return clause
 
     def loadfunctions(self, connection):
         """
