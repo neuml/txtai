@@ -2,6 +2,8 @@
 StreamTask module
 """
 
+from collections.abc import Iterator
+
 from .base import Task
 
 
@@ -23,11 +25,18 @@ class StreamTask(Task):
         self.batch = batch
 
     def __call__(self, elements, executor=None):
-        for action in self.action:
-            if self.batch:
-                # Single batch call
-                yield from action(elements)
-            else:
-                # Call action for each element
-                for x in elements:
-                    yield from action(x)
+        # Reject single-pass inputs without consuming or buffering them.
+        if len(self.action) > 1 and isinstance(elements, Iterator):
+            raise ValueError("Iterator inputs are not supported for multi-action tasks")
+
+        def generate():
+            for action in self.action:
+                if self.batch:
+                    # Single batch call
+                    yield from action(elements)
+                else:
+                    # Call action for each element
+                    for x in elements:
+                        yield from action(x)
+
+        return generate()
