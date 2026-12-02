@@ -113,6 +113,20 @@ class Common:
             result = embeddings.search("select id from txtai where cast(n as integer) > 9 order by id")
             self.assertEqual([x["id"] for x in result], ["0", "2"])
 
+        def testCastSection(self):
+            """
+            Test a cast in a query doesn't exclude rows without a JSON document
+            """
+
+            embeddings = Embeddings({"keyword": True, "content": self.backend})
+            embeddings.index(["first", {"text": "second", "flag": 1}])
+
+            for cast in ["cast", "CAST"]:
+                result = embeddings.search(f"select text from txtai where {cast}(id as integer) = 0")
+                self.assertEqual(result, [{"text": "first"}])
+
+            embeddings.close()
+
         def testCheckpoint(self):
             """
             Test embeddings index checkpoints

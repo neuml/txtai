@@ -34,6 +34,9 @@ class Client(RDBMS):
             config: database configuration parameters
         """
 
+        # JSON column prefix, set to the SQL generated for the database dialect when connected
+        self.prefix = "CAST("
+
         super().__init__(config)
 
         if not ORM:
@@ -71,8 +74,8 @@ class Client(RDBMS):
         Base.metadata.remove(Base.metadata.tables[name])
 
     def jsonprefix(self):
-        # JSON column prefix, SQLAlchemy compiles casts in upper case
-        return "CAST("
+        # JSON column prefix
+        return self.prefix
 
     def jsoncolumn(self, name):
         # Alias documents table
@@ -136,6 +139,9 @@ class Client(RDBMS):
         # Create engine using database URL
         self.engine = create_engine(content, poolclass=StaticPool, echo=False, json_serializer=lambda x: x)
         self.dbconnection = self.engine.connect()
+
+        # JSON column prefix, includes the column name to not match casts in user queries
+        self.prefix = self.jsoncolumn("data").partition("d.data")[0] + "d.data"
 
         # Create database session
         database = Session(self.dbconnection)
