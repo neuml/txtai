@@ -42,9 +42,6 @@ class Client(RDBMS):
         # SQLAlchemy parameters
         self.engine, self.dbconnection = None, None
 
-        # Documents and objects to insert with the current batch
-        self.documents, self.objects = {}, {}
-
     def save(self, path):
         # Commit session and database connection
         super().save(path)
@@ -58,6 +55,23 @@ class Client(RDBMS):
         # Dispose of engine, which also closes dbconnection
         if self.engine:
             self.engine.dispose()
+
+    def insert(self, documents, index=0):
+        # Initialize connection if not open
+        self.initialize()
+
+        # Split documents into batches with unique ids. Documents with the same id replace earlier documents.
+        batch, uids = [], set()
+        for document in documents:
+            if document[0] in uids:
+                index = self.insertunique(batch, index)
+                batch, uids = [], set()
+
+            batch.append(document)
+            uids.add(document[0])
+
+        if batch:
+            self.insertunique(batch, index)
 
     def reindexstart(self):
         # Working table name
@@ -93,22 +107,14 @@ class Client(RDBMS):
             self.cursor.execute(f"DELETE FROM {table}")
 
     def finalize(self):
-        # Replace documents and objects that have the same id, the last row for an id is kept
-        for table, rows, delete in [(Document, self.documents, Statement.DELETE_DOCUMENTS), (Object, self.objects, Statement.DELETE_OBJECTS)]:
-            if rows:
-                self.batch(ids=list(rows))
-                self.cursor.execute(delete)
-                self.connection.execute(insert(table), list(rows.values()))
-                rows.clear()
-
         # Flush cached objects
         self.connection.flush()
 
     def insertdocument(self, uid, data, tags, entry):
-        self.documents[str(uid)] = {"id": uid, "data": data, "tags": tags, "entry": entry}
+        self.connection.add(Document(id=uid, data=data, tags=tags, entry=entry))
 
     def insertobject(self, uid, data, tags, entry):
-        self.objects[str(uid)] = {"id": uid, "object": data, "tags": tags, "entry": entry}
+        self.connection.add(Object(id=uid, object=data, tags=tags, entry=entry))
 
     def insertsection(self, index, uid, text, tags, entry):
         # Save text section
@@ -165,6 +171,35 @@ class Client(RDBMS):
 
     def addfunctions(self):
         return
+
+    def insertunique(self, documents, index):
+        """
+        Inserts a batch of documents with unique ids. Existing documents and objects with the same ids are replaced.
+
+        Args:
+            documents: list of (id, data, tags) with unique ids
+            index: indexid offset
+
+        Returns:
+            indexid offset for the next batch
+        """
+
+        # Delete existing documents and objects with the same ids
+        self.batch(ids=[uid for uid, _, _ in documents])
+        self.cursor.execute(Statement.DELETE_DOCUMENTS)
+        self.cursor.execute(Statement.DELETE_OBJECTS)
+
+        # Insert documents
+        super().insert(documents, index)
+
+        # Index offset increments by count of documents with a text or object field
+        for _, document, _ in documents:
+            if isinstance(document, dict):
+                document = document.get(self.text) if document.get(self.text) is not None else document.get(self.object)
+
+            index += 1 if document is not None else 0
+
+        return index
 
     def sqldialect(self, database, sql, parameters=None):
         """
