@@ -73,13 +73,9 @@ See the [LiteLLM documentation](https://litellm.vercel.app/docs/providers) for t
 
 The OpenAI method works with the OpenAI API and any OpenAI-compatible endpoint. Client parameters such as `api_key` and `base_url` configure the client, all other parameters are passed to the API call.
 
-This includes [NVIDIA NIM](https://build.nvidia.com/). Set `base_url` to `https://integrate.api.nvidia.com/v1` for NVIDIA-hosted models or to the `/v1` URL of a self-hosted NIM, and pass an API key read from the `NVIDIA_API_KEY` environment variable. Model names such as `nvidia/nemotron-3.5-super-vl-120b-a12b` are sent unchanged. No default model is set. See the [models list](https://integrate.api.nvidia.com/v1/models) for the current models.
-
 See the [OpenCode documentation](https://opencode.ai/docs/server/) for more on how to integrate the LLM pipeline with a running OpenCode instance.
 
 ```python
-import os
-
 from txtai import LLM
 
 # Transformers
@@ -100,11 +96,6 @@ llm = LLM("openai/gpt-4o", method="openai")
 llm = LLM("gpt-oss:20b", method="openai",
           base_url="http://localhost:11434/v1", api_key="ollama")
 
-# NVIDIA NIM via the OpenAI client - set NVIDIA_API_KEY in your environment
-llm = LLM("nvidia/nemotron-3.5-super-vl-120b-a12b", method="openai",
-          base_url="https://integrate.api.nvidia.com/v1",
-          api_key=os.environ["NVIDIA_API_KEY"])
-
 # LiteRT-LM
 llm = LLM(
   "litert-community/gemma-4-E2B-it-litert-lm/gemma-4-E2B-it.litertlm"
@@ -124,6 +115,7 @@ llm = LLM("openai/gpt-oss", api_base="http://localhost:4000")
 llm = LLM("gpt-5.2")
 llm = LLM("claude-opus-4-5-20251101")
 llm = LLM("gemini/gemini-3-pro-preview")
+llm = LLM("nvidia_nim/nvidia/nemotron-3.5-super-vl-120b-a12b")
 
 # Local OpenCode server started via `opencode serve`
 llm = LLM("opencode")

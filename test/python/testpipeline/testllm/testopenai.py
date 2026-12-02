@@ -160,19 +160,6 @@ class TestOpenAI(unittest.TestCase):
         self.assertEqual(model("The sky is"), "blue")
         self.assertEqual(RequestHandler.request["data"]["model"], "qwen3:8b")
 
-    def testNVIDIA(self):
-        """
-        Test NVIDIA NIM model names with OpenAI
-        """
-
-        # Test <publisher>/<model> names are sent unchanged to the chat completions API
-        model = LLM("nvidia/nemotron-3.5-super-vl-120b-a12b", method="openai", api_key="test", base_url="http://127.0.0.1:8007/v1")
-        self.assertEqual(model("The sky is"), "blue")
-
-        request = RequestHandler.request
-        self.assertTrue(request["path"].endswith("/v1/chat/completions"))
-        self.assertEqual(request["data"]["model"], "nvidia/nemotron-3.5-super-vl-120b-a12b")
-
     def testNotInstalled(self):
         """
         Test OpenAI when the openai package is not installed
