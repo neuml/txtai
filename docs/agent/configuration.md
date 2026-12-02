@@ -117,7 +117,7 @@ The following shortcut strings load tools directly. Passing a Tool instance is a
 | edit        | Edits a file in place and returns a diff                  |
 | glob        | Finds matching file patterns in a directory               |
 | grep        | Finds matching file content in a directory                |
-| http.*      | HTTP Path to a [Model Context Protocol (MCP)](https://modelcontextprotocol.io/docs/getting-started/intro) server, adds each tool of the server. Streamable HTTP and HTTP+SSE servers are supported. |
+| http.*      | HTTP Path to a [Model Context Protocol (MCP)](https://modelcontextprotocol.io/docs/getting-started/intro) server, adds each tool from the server. Streamable HTTP and HTTP+SSE servers are supported. |
 | python      | Runs a Python action, `smolagents` backend only           |
 | question    | Asks the user a question and returns the answer           |
 | read        | Reads file or url content, supports text extraction       |
