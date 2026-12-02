@@ -81,22 +81,3 @@ class SmolagentsTool(Tool):
         """
 
         return tool if isinstance(tool, Tool) else SmolagentsTool(tool)
-
-    @staticmethod
-    def mcp(url):
-        """
-        Loads the tools of an MCP server.
-
-        Args:
-            url: MCP server url
-
-        Returns:
-            list of smolagents tools
-        """
-
-        # pylint: disable=C0415
-        import mcpadapt.core
-
-        from mcpadapt.smolagents_adapter import SmolAgentsAdapter
-
-        return mcpadapt.core.MCPAdapt({"url": url}, SmolAgentsAdapter()).tools()

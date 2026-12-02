@@ -64,7 +64,7 @@ The `pydantic` backend has the following differences.
 
 A custom backend can be set with a full class path, for example `backend="mymodule.MyProcess"`. The class is created with the model, the list of txtai tools and the remaining options, `MyProcess(model, tools, **kwargs)`. It needs a `tools` dictionary, a `model` with a `parameters(maxlength)` method and a `run(text, stream=False, **kwargs)` method. `PydanticProcess` follows the same interface.
 
-The `smolagents` package is only required by the `smolagents` backend. The `pydantic` backend runs the built-in txtai tools without it. The `python` tool and MCP tool collections come from smolagents, so they are only available with the `smolagents` backend.
+The `smolagents` package is only required by the `smolagents` backend. The `pydantic` backend runs the built-in txtai tools and MCP tool collections without it. The `python` tool comes from smolagents, so it is only available with the `smolagents` backend.
 
 ## model
 
@@ -117,7 +117,7 @@ The following shortcut strings load tools directly. Passing a Tool instance is a
 | edit        | Edits a file in place and returns a diff                  |
 | glob        | Finds matching file patterns in a directory               |
 | grep        | Finds matching file content in a directory                |
-| http.*      | HTTP Path to a [Model Context Protocol (MCP)](https://modelcontextprotocol.io/docs/getting-started/intro) server, `smolagents` backend only |
+| http.*      | HTTP Path to a [Model Context Protocol (MCP)](https://modelcontextprotocol.io/docs/getting-started/intro) server, adds each tool of the server. Streamable HTTP and HTTP+SSE servers are supported. |
 | python      | Runs a Python action, `smolagents` backend only           |
 | question    | Asks the user a question and returns the answer           |
 | read        | Reads file or url content, supports text extraction       |
