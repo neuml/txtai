@@ -53,7 +53,7 @@ extras["dev"] = [
     "pylint",
 ]
 
-extras["agent"] = ["beautifulsoup4>=4.9.3", "jinja2>=3.1.6", "mcp<2.0", "pydantic-ai-slim>=2.0.0", "smolagents>=1.23"]
+extras["agent"] = ["beautifulsoup4>=4.9.3", "jinja2>=3.1.6", "mcp>=1.24.0", "pydantic-ai-slim>=2.0.0", "smolagents>=1.23"]
 
 extras["ann"] = [
     "annoy>=1.16.3",

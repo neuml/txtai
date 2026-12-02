@@ -10,7 +10,7 @@ from concurrent.futures import ThreadPoolExecutor
 try:
     from mcp import ClientSession
     from mcp.client.sse import sse_client
-    from mcp.client.streamable_http import streamablehttp_client
+    from mcp.client.streamable_http import streamable_http_client
 
     MCP = True
 except ImportError:
@@ -38,10 +38,13 @@ class MCPTool(Tool):
         self.url = url
         self.transport = transport
 
+        # Read by the protocol's field names, which are the same in every version of the MCP SDK
+        tool = tool.model_dump(by_alias=True)
+
         # Tool parameters
-        self.name = tool.name
-        self.description = tool.description if tool.description else tool.name
-        self.inputs = MCPTool.parameters(tool.inputSchema)
+        self.name = tool["name"]
+        self.description = tool["description"] if tool.get("description") else tool["name"]
+        self.inputs = MCPTool.parameters(tool["inputSchema"])
         self.output = "any"
 
         # Validate parameters and initialize tool
@@ -59,10 +62,10 @@ class MCPTool(Tool):
             text content of the tool result
         """
 
-        result = MCPTool.run(self.url, self.transport, lambda session: session.call_tool(self.name, kwargs))
-        text = "\n".join(content.text for content in result.content if content.type == "text")
+        result = MCPTool.run(self.url, self.transport, lambda session: session.call_tool(self.name, kwargs)).model_dump(by_alias=True)
+        text = "\n".join(content["text"] for content in result["content"] if content["type"] == "text")
 
-        if result.isError:
+        if result["isError"]:
             raise RuntimeError(text)
 
         return text
@@ -130,7 +133,7 @@ class MCPTool(Tool):
         """
 
         async def connect():
-            client = streamablehttp_client(url) if transport == "streamable-http" else sse_client(url)
+            client = streamable_http_client(url) if transport == "streamable-http" else sse_client(url)
             async with client as streams, ClientSession(streams[0], streams[1]) as session:
                 await session.initialize()
                 return await action(session)

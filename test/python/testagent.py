@@ -21,7 +21,6 @@ from typing import Any, Literal, Optional, Tuple, Union
 import torch
 import uvicorn
 
-from mcp.server.fastmcp import FastMCP
 from pydantic_ai.exceptions import UsageLimitExceeded
 from pydantic_ai.messages import (
     ModelRequest,
@@ -35,6 +34,12 @@ from pydantic_ai.messages import (
 )
 from pydantic_ai.models import ModelRequestParameters
 from smolagents import CodeAgent, PythonInterpreterTool, ToolCallingAgent, tool as smoltool
+
+# MCP 2.x renamed FastMCP to MCPServer
+try:
+    from mcp.server.mcpserver import MCPServer
+except ImportError:
+    from mcp.server.fastmcp import FastMCP as MCPServer
 
 from txtai.agent import Agent
 from txtai.agent.pydanticai import PydanticProcess
@@ -966,7 +971,7 @@ class TestAgent(unittest.TestCase):
         Test loading and running the tools of a MCP server
         """
 
-        server = FastMCP("test")
+        server = MCPServer("test")
 
         # pylint: disable=W0612
         @server.tool(description="Sorts values")
@@ -996,7 +1001,7 @@ class TestAgent(unittest.TestCase):
                 # Tools run on the server, errors are raised
                 self.assertEqual(sort({"order": "desc", "values": [1, 3, 2], "label": "sorted"}), "sorted: [3, 2, 1]")
                 self.assertEqual(tools["fail"].description, "fail")
-                with self.assertRaisesRegex(RuntimeError, "broken"):
+                with self.assertRaisesRegex(RuntimeError, "Error executing tool fail"):
                     tools["fail"]()
 
                 # Both backends run MCP tools and send the allowed values to the model
