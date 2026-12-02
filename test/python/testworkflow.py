@@ -775,6 +775,15 @@ class TestWorkflow(unittest.TestCase):
 
         self.assertEqual(len(results), 22)
 
+    def testStreamIteratorMultiAction(self):
+        """
+        Test streamed inputs fail before downstream multi-action stream tasks run
+        """
+
+        workflow = Workflow([StreamTask(lambda value: iter([value])), StreamTask([lambda value: iter([value])] * 2)])
+        with self.assertRaisesRegex(ValueError, "Iterator inputs are not supported for multi-action tasks"):
+            list(workflow([1, 2]))
+
     def testStreamMultiActionWorkflow(self):
         """
         Test streamed inputs fail before downstream sequential or concurrent actions run
