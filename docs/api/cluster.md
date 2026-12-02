@@ -11,7 +11,7 @@ cluster:
 
 This configuration aggregates the API instances above as index shards. Data is evenly split among each of the shards at index time. Queries are run in parallel against each shard and the results are joined together. This method allows horizontal scaling and supports very large index clusters.
 
-When indexing documents without IDs, each shard starts its own numeric sequence at zero. Search results from different shards can therefore have the same ID. To generate distinct IDs across shards, set [`autoid`](../embeddings/configuration/general.md#autoid) to `uuid4` in each shard's embeddings configuration.
+When indexing documents without IDs, each shard starts its own numeric sequence at zero. Search results from different shards can therefore have the same ID. To generate distinct IDs across shards, set [`autoid`](../embeddings/configuration/general.md#autoid) to a `uuid` method in each shard's embeddings configuration.
 
 ```yaml
 embeddings:
