@@ -42,6 +42,8 @@ class Stream:
             documents: input documents
         """
 
+        start, generated = self.autoid.current(), False
+
         # Iterate over documents and yield standard (id, data, tag) tuples
         for document in documents:
             if isinstance(document, dict):
@@ -57,11 +59,14 @@ class Stream:
             # Set autoid if the action is set
             if self.action and document[0] is None:
                 document = (self.autoid(document[1]), document[1], document[2])
+                generated = True
+            elif self.action:
+                self.autoid.update(document[0])
 
             # Yield (id, data, tags) tuple
             yield document
 
-        # Save autoid sequence if used
+        # Save autoid sequence if ids were generated or the sequence was already set
         current = self.autoid.current()
-        if self.action and current:
+        if self.action and current and (generated or start):
             self.config["autoid"] = current

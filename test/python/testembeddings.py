@@ -105,6 +105,20 @@ class TestEmbeddings(unittest.TestCase):
         uid = embeddings.search(self.data[4], 1)[0][0]
         self.assertEqual(len(uid), 36)
 
+    def testAutoIdExplicit(self):
+        """
+        Test auto id generation skips explicit ids
+        """
+
+        embeddings = Embeddings({"method": "external", "backend": "numpy"})
+        vectors = np.eye(4, dtype=np.float32)
+
+        embeddings.index([(0, vectors[0], None), (None, vectors[1], None), (2, vectors[2], None)])
+        self.assertEqual(embeddings.ids.ids, [0, 1, 2])
+
+        embeddings.upsert([(None, vectors[3], None)])
+        self.assertEqual(embeddings.search(vectors[3], 1)[0][0], 3)
+
     def testColumns(self):
         """
         Test custom text/object columns

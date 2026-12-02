@@ -90,3 +90,14 @@ class AutoId:
         """
 
         return self.value
+
+    def update(self, uid):
+        """
+        Moves the sequence past an explicitly set id, so generated ids don't collide with it.
+
+        Args:
+            uid: explicit id
+        """
+
+        if self.method == self.sequence and isinstance(uid, int) and uid >= self.value:
+            self.value = uid + 1
