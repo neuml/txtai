@@ -1,20 +1,27 @@
 """
-Agent API module tests
+MCP API module tests
 """
 
+import hashlib
+import json
 import os
 import tempfile
 import unittest
 
+from contextlib import contextmanager, ExitStack
 from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
 from txtai.api import application
 
-# Configuration for agents
+# Configuration for MCP
 MCP = """
-mcp: True
+writable: true
+mcp: true
+
+embeddings:
+  keyword: true
 """
 
 
@@ -24,35 +31,146 @@ class TestMCP(unittest.TestCase):
     """
 
     @staticmethod
-    @patch.dict(os.environ, {"CONFIG": os.path.join(tempfile.gettempdir(), "testapi.yml"), "API_CLASS": "txtai.api.API"})
-    def start():
+    @contextmanager
+    def start(token=None):
         """
-        Starts a mock FastAPI client.
+        Starts a FastAPI client with the application lifespan running. The MCP service needs the lifespan to manage sessions.
+
+        Args:
+            token: optional authorization token
+
+        Returns:
+            TestClient
         """
 
-        config = os.path.join(tempfile.gettempdir(), "testapi.yml")
+        config = os.path.join(tempfile.gettempdir(), "testmcp.yml")
 
         with open(config, "w", encoding="utf-8") as output:
             output.write(MCP)
 
-        # Create new application and set on client
-        application.app = application.create()
-        client = TestClient(application.app)
-        application.start()
+        env = {"CONFIG": config, "API_CLASS": "txtai.api.API"}
+        if token:
+            env["TOKEN"] = hashlib.sha256(token.encode("utf-8")).hexdigest()
 
-        return client
+        with patch.dict(os.environ, env):
+            # Create new application and start lifespan
+            application.app = application.create()
+            with TestClient(application.app) as client:
+                yield client
 
     @classmethod
     def setUpClass(cls):
         """
-        Create API client on creation of class.
+        Create API client and index on creation of class.
         """
 
-        cls.client = TestMCP.start()
+        cls.stack = ExitStack()
+        cls.client = cls.stack.enter_context(TestMCP.start())
+        cls.index(cls.client)
+
+    @classmethod
+    def tearDownClass(cls):
+        """
+        Stop API client.
+        """
+
+        cls.stack.close()
+
+    @staticmethod
+    def index(client, headers=None):
+        """
+        Adds test documents to the index.
+
+        Args:
+            client: TestClient
+            headers: optional request headers
+        """
+
+        data = [{"id": 0, "text": "quartz is a mineral"}, {"id": 1, "text": "the cat sat on the mat"}]
+        client.post("add", json=data, headers=headers)
+        client.get("index", headers=headers)
 
     def testMCP(self):
         """
-        Test that application a /mcp route
+        Test that the MCP service lists a tool for each API endpoint
         """
 
-        self.assertTrue(any(route.path == "/mcp" for route in self.client.app.routes))
+        tools = [tool["name"] for tool in self.rpc(self.client, "tools/list")["tools"]]
+        self.assertIn("search_search_get", tools)
+
+    def testSearch(self):
+        """
+        Test that the MCP search tool returns the same results as the REST endpoint
+        """
+
+        result = self.rpc(self.client, "tools/call", {"name": "search_search_get", "arguments": {"query": "quartz"}})
+        self.assertFalse(result["isError"])
+        self.assertEqual(result["structuredContent"]["result"], self.client.get("search?query=quartz").json())
+
+    def testToken(self):
+        """
+        Test that MCP tool calls are authorized with the caller's token
+        """
+
+        headers = {"Authorization": "Bearer secret"}
+
+        with TestMCP.start("secret") as client:
+            TestMCP.index(client, headers)
+
+            # Valid token
+            result = self.rpc(client, "tools/call", {"name": "search_search_get", "arguments": {"query": "quartz"}}, headers)
+            self.assertFalse(result["isError"])
+            self.assertEqual(result["structuredContent"]["result"], client.get("search?query=quartz", headers=headers).json())
+
+            # Invalid and missing token
+            for invalid in [{"Authorization": "Bearer invalid"}, {}]:
+                result = self.rpc(client, "tools/call", {"name": "search_search_get", "arguments": {"query": "quartz"}}, invalid)
+                self.assertTrue(result["isError"])
+                self.assertIn("401", result["content"][0]["text"])
+
+    def rpc(self, client, method, params=None, headers=None):
+        """
+        Runs a MCP JSON-RPC method over streamable HTTP.
+
+        Args:
+            client: TestClient
+            method: JSON-RPC method
+            params: method parameters
+            headers: optional request headers
+
+        Returns:
+            JSON-RPC result
+        """
+
+        headers = {**(headers if headers else {}), "Accept": "application/json, text/event-stream"}
+
+        # Start session
+        initialize = {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "test", "version": "1.0"}}
+        response = client.post("/mcp", json={"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": initialize}, headers=headers)
+        self.assertEqual(response.status_code, 200)
+
+        headers["mcp-session-id"] = response.headers["mcp-session-id"]
+        client.post("/mcp", json={"jsonrpc": "2.0", "method": "notifications/initialized"}, headers=headers)
+
+        # Run method
+        response = client.post("/mcp", json={"jsonrpc": "2.0", "id": 2, "method": method, "params": params if params else {}}, headers=headers)
+        self.assertEqual(response.status_code, 200)
+
+        return self.parse(response)["result"]
+
+    def parse(self, response):
+        """
+        Parses a JSON or server-sent events response.
+
+        Args:
+            response: HTTP response
+
+        Returns:
+            JSON-RPC message
+        """
+
+        if response.headers["content-type"].startswith("text/event-stream"):
+            data = [line[len("data:") :].strip() for line in response.text.splitlines() if line.startswith("data:")]
+            return json.loads(data[-1])
+
+        return response.json()
