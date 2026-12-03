@@ -417,7 +417,7 @@ class Expression:
         """
 
         # Resolve left side (left side already had function processing applied through standard loop)
-        if Token.iscolumn(tokens[x - 1]) and not Token.iscollate(Token.get(tokens, x - 2)):
+        if Token.iscolumn(Token.get(tokens, x - 1)) and not Token.iscollate(Token.get(tokens, x - 2)):
             tokens[x - 1] = self.resolve(tokens[x - 1], aliases)
 
         # Consume operator(s), handle both single and compound operators, i.e. column NOT LIKE 1
@@ -441,7 +441,9 @@ class Expression:
             self.bracket(iterator, tokens, x)
         elif token and Token.iscolumn(token):
             # Need to process functions since it hasn't went through the standard loop yet
-            if Token.isfunction(tokens, x):
+            if Token.issimilar(tokens, x, similar):
+                self.similar(iterator, tokens, x, similar)
+            elif Token.isfunction(tokens, x):
                 self.function(iterator, tokens, token, aliases, similar)
             else:
                 tokens[x] = self.resolve(token, aliases)
