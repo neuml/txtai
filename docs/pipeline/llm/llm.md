@@ -79,21 +79,21 @@ See the [OpenCode documentation](https://opencode.ai/docs/server/) for more on h
 from txtai import LLM
 
 # Transformers
-llm = LLM("openai/gpt-oss-20b")
-llm = LLM("openai/gpt-oss-20b", method="transformers")
+llm = LLM("thinkingmachines/Inkling-2-Mini")
+llm = LLM("thinkingmachines/Inkling-2-Mini", method="transformers")
 
 # llama.cpp
-llm = LLM("unsloth/gpt-oss-20b-GGUF/gpt-oss-20b-Q4_K_M.gguf")
-llm = LLM("unsloth/gpt-oss-20b-GGUF/gpt-oss-20b-Q4_K_M.gguf",
+llm = LLM("unsloth/Inkling-2-Mini-GGUF/Inkling-2-Mini-UD-Q4_K_M.gguf")
+llm = LLM("unsloth/Inkling-2-Mini-GGUF/Inkling-2-Mini-UD-Q4_K_M.gguf",
            method="llama.cpp")
 
 # LiteLLM
-llm = LLM("ollama/gpt-oss")
-llm = LLM("ollama/gpt-oss", method="litellm")
+llm = LLM("ollama/inkling-2-mini")
+llm = LLM("ollama/inkling-2-mini", method="litellm")
 
 # OpenAI client
 llm = LLM("openai/gpt-4o", method="openai")
-llm = LLM("gpt-oss:20b", method="openai",
+llm = LLM("inkling-2-mini", method="openai",
           base_url="http://localhost:11434/v1", api_key="ollama")
 
 # LiteRT-LM
@@ -106,15 +106,15 @@ llm = LLM(
 )
 
 # Custom Ollama endpoint
-llm = LLM("ollama/gpt-oss", api_base="http://localhost:11434")
+llm = LLM("ollama/inkling-2-mini", api_base="http://localhost:11434")
 
 # Custom OpenAI-compatible endpoint
-llm = LLM("openai/gpt-oss", api_base="http://localhost:4000")
+llm = LLM("openai/inkling-2-mini", api_base="http://localhost:4000")
 
 # LLM APIs - must also set API key via environment variable
-llm = LLM("gpt-5.2")
-llm = LLM("claude-opus-4-5-20251101")
-llm = LLM("gemini/gemini-3-pro-preview")
+llm = LLM("gpt-6.2-sol")
+llm = LLM("claude-opus-5-5")
+llm = LLM("gemini/gemini-4-neon")
 llm = LLM("nvidia_nim/nvidia/nemotron-3.5-super-vl-120b-a12b")
 
 # Local OpenCode server started via `opencode serve`
