@@ -35,7 +35,7 @@ class Client(RDBMS):
         """
 
         # JSON column prefix, set to the SQL generated for the database dialect when connected
-        self.prefix = "CAST("
+        self.prefix = "cast("
 
         super().__init__(config)
 
