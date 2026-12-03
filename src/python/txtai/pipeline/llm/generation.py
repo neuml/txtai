@@ -237,6 +237,10 @@ class Generation:
                 yield (text.lstrip() if not streamed else text)
                 streamed = True
 
+        # Yield an empty result when no content was generated. This keeps one result per input.
+        if not streamed:
+            yield ""
+
     def stream(self, texts, maxlength, stream, stop, **kwargs):
         """
         Streams LLM responses.
