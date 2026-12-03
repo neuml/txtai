@@ -115,6 +115,7 @@ llm = LLM("openai/gpt-oss", api_base="http://localhost:4000")
 llm = LLM("gpt-5.2")
 llm = LLM("claude-opus-4-5-20251101")
 llm = LLM("gemini/gemini-3-pro-preview")
+llm = LLM("nvidia_nim/nvidia/nemotron-3.5-super-vl-120b-a12b")
 
 # Local OpenCode server started via `opencode serve`
 llm = LLM("opencode")
