@@ -46,7 +46,7 @@ class SmolagentsProcess:
         model = PipelineModel(**model) if isinstance(model, dict) else PipelineModel(model)
 
         # Convert txtai tools to smolagents tools
-        tools = [SmolagentsTool.create(tool) for tool in ToolFactory.create(config, SmolagentsTool.DEFAULTS, SmolagentsTool.mcp)]
+        tools = [SmolagentsTool.create(tool) for tool in ToolFactory.create(config, SmolagentsTool.DEFAULTS)]
 
         # Create the agent process
         return constructor(tools=tools, model=model, **config)

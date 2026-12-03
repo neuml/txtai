@@ -6,6 +6,7 @@ import copy
 import os
 import sys
 import tempfile
+import time
 import traceback
 import unittest
 import warnings
@@ -18,6 +19,7 @@ from enum import Enum
 from typing import Any, Literal, Optional, Tuple, Union
 
 import torch
+import uvicorn
 
 from pydantic_ai.exceptions import UsageLimitExceeded
 from pydantic_ai.messages import (
@@ -33,11 +35,17 @@ from pydantic_ai.messages import (
 from pydantic_ai.models import ModelRequestParameters
 from smolagents import CodeAgent, PythonInterpreterTool, ToolCallingAgent, tool as smoltool
 
+# MCP 2.x renamed FastMCP to MCPServer
+try:
+    from mcp.server.mcpserver import MCPServer
+except ImportError:
+    from mcp.server.fastmcp import FastMCP as MCPServer
+
 from txtai.agent import Agent
 from txtai.agent.pydanticai import PydanticProcess
 from txtai.agent.pydanticai.tool import PydanticTool
 from txtai.agent.smolagents import SmolagentsTool
-from txtai.agent.tool import BashTool, DocstringError, QuestionTool, Tool, ToolFactory, ToolSchema, TypeHintError, WebSearchTool
+from txtai.agent.tool import BashTool, DocstringError, MCPTool, QuestionTool, Tool, ToolFactory, ToolSchema, TypeHintError, WebSearchTool
 from txtai.embeddings import Embeddings
 
 # agents.md content
@@ -239,9 +247,8 @@ class TestAgent(unittest.TestCase):
 
             # Tools only available with the smolagents backend raise an error
             self.assertNotIn("python", OptionalToolFactory.DEFAULTS)
-            for tool in ["python", "http://localhost:8000/mcp"]:
-                with self.subTest(tool=tool), self.assertRaises(ValueError):
-                    OptionalToolFactory.create({"tools": [tool]})
+            with self.assertRaises(ValueError):
+                OptionalToolFactory.create({"tools": ["python"]})
 
             # The smolagents backend raises an error
             with self.assertRaises(ImportError) as error:
@@ -505,6 +512,7 @@ class TestAgent(unittest.TestCase):
                 "query": {"type": "string", "description": "search query"},
                 "limit": {"type": "integer", "description": "max results", "nullable": True},
                 "data": {"type": "any", "description": "any data"},
+                "order": {"type": "string", "description": "sort order", "enum": ["asc", "desc"]},
             }
         )
 
@@ -516,8 +524,9 @@ class TestAgent(unittest.TestCase):
                     "query": {"type": "string", "description": "search query"},
                     "limit": {"type": "integer", "description": "max results"},
                     "data": {"description": "any data"},
+                    "order": {"type": "string", "enum": ["asc", "desc"], "description": "sort order"},
                 },
-                "required": ["query", "data"],
+                "required": ["query", "data", "order"],
             },
         )
 
@@ -957,29 +966,50 @@ class TestAgent(unittest.TestCase):
         self.assertEqual(tool.inputs, {"query": {"type": "any", "description": "search query"}})
         self.assertEqual(tool("txtai"), ["txtai"])
 
-    @patch("mcpadapt.core.MCPAdapt")
-    def testToolsMCP(self, mcp):
+    def testToolsMCP(self):
         """
-        Test adding a MCP tool collection
+        Test loading and running the tools of a MCP server
         """
 
-        # pylint: disable=C0115,C0116
-        class MCPAdapt:
-            def __init__(self, *args):
-                self.args = args
+        server = MCPServer("test")
 
-            def tools(self):
-                return [PythonInterpreterTool()]
+        # pylint: disable=W0612
+        @server.tool(description="Sorts values")
+        def sort(order: Literal["asc", "desc"], values: list[int], label: Optional[str] = None) -> str:
+            return f"{label}: {sorted(values, reverse=order == 'desc')}"
 
-        # Patch MCP adapter for testing
-        mcp.side_effect = MCPAdapt
+        @server.tool(description="")
+        def fail() -> str:
+            raise ValueError("broken")
 
-        agent = Agent(tools=["http://localhost:8000/mcp"], llm="hf-internal-testing/tiny-random-LlamaForCausalLM", max_steps=1)
-        self.assertEqual(len(agent.tools), 2)
+        # Streamable HTTP server and a HTTP+SSE server, which is loaded after streamable HTTP is refused
+        for app, path, transport in [(server.streamable_http_app(), "/mcp", "streamable-http"), (server.sse_app(), "/sse", "sse")]:
+            with self.subTest(transport=transport), Server(app) as port:
+                tools = {tool.name: tool for tool in ToolFactory.create({"tools": [f"http://127.0.0.1:{port}{path}"]})}
+                self.assertEqual([tool.transport for tool in tools.values()], [transport, transport])
 
-        # MCP tools require the smolagents backend
-        with self.assertRaises(ValueError):
-            Agent(backend="pydantic", tools=["http://localhost:8000/mcp"], llm="hf-internal-testing/tiny-random-LlamaForCausalLM")
+                # Inputs keep the server's JSON schema, optional inputs are nullable
+                sort = tools["sort"]
+                self.assertIsInstance(sort, MCPTool)
+                self.assertEqual(sort.description, "Sorts values")
+                self.assertEqual(sort.inputs["order"]["enum"], ["asc", "desc"])
+                self.assertEqual(sort.inputs["values"]["items"], {"type": "integer"})
+                self.assertEqual(sort.inputs["label"]["type"], "any")
+                self.assertTrue(sort.inputs["label"]["nullable"])
+                self.assertNotIn("nullable", sort.inputs["order"])
+
+                # Tools run on the server, errors are raised
+                self.assertEqual(sort({"order": "desc", "values": [1, 3, 2], "label": "sorted"}), "sorted: [3, 2, 1]")
+                self.assertEqual(tools["fail"].description, "fail")
+                with self.assertRaisesRegex(RuntimeError, "Error executing tool fail"):
+                    tools["fail"]()
+
+                # Both backends run MCP tools and send the allowed values to the model
+                self.assertEqual(SmolagentsTool.create(sort)({"order": "asc", "values": [2, 1]}), "None: [1, 2]")
+                schema = PydanticTool.schema(sort.inputs)
+                self.assertEqual(schema["properties"]["order"]["enum"], ["asc", "desc"])
+                self.assertEqual(schema["properties"]["values"]["items"], {"type": "integer"})
+                self.assertEqual(schema["required"], ["order", "values"])
 
     def testToolsQuestion(self):
         """
@@ -1211,6 +1241,27 @@ class TestAgent(unittest.TestCase):
 
         with patch.object(tool, "fetch", return_value=b"<html></html>"), self.assertRaises(ValueError):
             tool("nothing")
+
+
+class Server:
+    """
+    Runs an ASGI application on a local port for the duration of a with block.
+    """
+
+    def __init__(self, app):
+        self.server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=0, log_level="error"))
+        self.thread = Thread(target=self.server.run, daemon=True)
+
+    def __enter__(self):
+        self.thread.start()
+        while not self.server.started:
+            time.sleep(0.05)
+
+        return self.server.servers[0].sockets[0].getsockname()[1]
+
+    def __exit__(self, *args):
+        self.server.should_exit = True
+        self.thread.join()
 
 
 class CustomProcess:
