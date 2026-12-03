@@ -936,7 +936,7 @@ class Embeddings:
             True if a default model is allowed, False otherwise
         """
 
-        params = [("keyword", False), ("sparse", False), ("defaults", True)]
+        params = [("keyword", False), ("sparse", False), ("multivector", False), ("defaults", True)]
         return all(self.config.get(key, default) == default for key, default in params)
 
     def loadvectors(self):

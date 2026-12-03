@@ -4,6 +4,8 @@ Enable stored token vectors via the `multivector` parameter. `Embeddings` owns t
 
 A dictionary or `true` enables the component. `false`, `null` and `0` disable it. `true` and `{}` use `LateEncoder` defaults.
 
+Enabling the component also implicitly disables the [defaults](../general#defaults) setting for vector search.
+
 ## backend
 ```yaml
 backend: numpy|custom
@@ -61,6 +63,7 @@ from txtai import Embeddings
 
 embeddings = Embeddings(
     content=True,
+    dense=True,
     multivector={"path": "neuml/colbert-bert-tiny", "gpu": False},
 )
 embeddings.index(["lottery ticket", "ice shelf"])
@@ -68,6 +71,8 @@ results = embeddings.search("lottery ticket", 20)
 ids = [row["id"] for row in results]
 scores = embeddings.multivector.score("lottery ticket", ids, limit=5)
 ```
+
+`dense=True` loads the default dense model for the ANN search. A top-level `path` works the same way.
 
 With content disabled, use `ids = [uid for uid, _ in results]`. `score` returns `(id, score)` pairs in descending order. Unknown, deleted and non-text ids are omitted. Scoring delegates to `LateEncoder.score`, using mean MaxSim over true query tokens.
 
@@ -81,11 +86,10 @@ It returns `(id, score)` pairs in descending order and omits deleted and non-tex
 scores = embeddings.multivector.search("lottery ticket", limit=5)
 ```
 
-A component-only index uses `defaults=False` without a top-level `path`. `Embeddings.search` and `batchsearch` use exact MaxSim and omit non-positive scores. SQL `similar()` queries are supported when content storage is enabled.
+A component-only index omits a top-level `path` and `dense`. `Embeddings.search` and `batchsearch` use exact MaxSim and omit non-positive scores. SQL `similar()` queries are supported when content storage is enabled.
 
 ```python
 embeddings = Embeddings(
-    defaults=False,
     content=True,
     multivector={"path": "neuml/colbert-bert-tiny", "gpu": False},
 )
