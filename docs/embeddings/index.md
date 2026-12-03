@@ -81,8 +81,6 @@ Single element to index. In this case, unique id's will automatically be generat
 
 When the data field is a dictionary, text is passed via the `text` key, binary objects via the `object` key. Note that [content](configuration/database#content) must be enabled to store metadata and [objects](configuration/database#objects) to store binary object data. The `id` and `tags` keys will be extracted, if provided.
 
-With SQLite content storage (`content: true` or `content: sqlite`), document IDs are stored as text. For example, the integer `1` and the string `"1"` are both stored as `"1"`. If they identify different documents, assign distinct string IDs such as `"int:1"` and `"str:1"` before indexing, and use those same IDs for lookups, upserts and deletes.
-
 The input iterable can be a list or generator. [Generators](https://wiki.python.org/moin/Generators) help with indexing very large datasets as only portions of the data is in memory at any given time.
 
 More information on indexing can be found in the [index guide](indexing).
