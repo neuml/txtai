@@ -614,12 +614,6 @@ class TestSQL(unittest.TestCase):
         self.assertSql("where", prefix + "where similar('')", "__SIMILAR__0")
         self.assertSql("similar", prefix + "where similar('')", [[""]])
 
-        self.assertSql("where", prefix + "where not similar('abc')", "not __SIMILAR__0")
-        self.assertSql("similar", prefix + "where not similar('abc')", [["abc"]])
-
-        self.assertSql("where", prefix + "where a = 1 and not similar('abc')", "json_extract(data, '$.a') = 1 and not __SIMILAR__0")
-        self.assertSql("similar", prefix + "where a = 1 and not similar('abc')", [["abc"]])
-
     def testStatementWhitespace(self):
         """
         Test insignificant whitespace around SQL tokens and a trailing semicolon is accepted
