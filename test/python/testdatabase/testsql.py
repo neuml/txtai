@@ -579,6 +579,9 @@ class TestSQL(unittest.TestCase):
         self.assertSql("select", "select 'prefix' || id id from txtai", "'prefix' || s.id id")
         self.assertSql("select", "select 'prefix' || a a from txtai", "'prefix' || json_extract(data, '$.a') a")
         self.assertSql("select", "select a = 1 and b = 2 x from txtai", "json_extract(data, '$.a') = 1 and json_extract(data, '$.b') = 2 x")
+        self.assertSql("select", "select -a as neg_a from txtai", "- json_extract(data, '$.a') as neg_a")
+        self.assertSql("select", "select -a from txtai", "- json_extract(data, '$.a') as \"- a\"")
+        self.assertSql("select", "select -a, b as my_b from txtai", "- json_extract(data, '$.a') as \"- a\", json_extract(data, '$.b') as my_b")
 
     def testSimilar(self):
         """
@@ -733,6 +736,11 @@ class TestSQL(unittest.TestCase):
         self.assertSql("where", prefix + "where (id = 1 AND id = 2) OR indexid = 3", "(s.id = 1 AND s.id = 2) OR s.indexid = 3")
         self.assertSql("where", prefix + "where f(id) = b(id)", "f(s.id) = b(s.id)")
         self.assertSql("where", prefix + "WHERE f(id)", "f(s.id)")
+        self.assertSql(
+            "where",
+            prefix + "where not active and text collate nocase",
+            "not json_extract(data, '$.active') and text collate nocase",
+        )
 
     def assertSql(self, clause, query, expected):
         """
