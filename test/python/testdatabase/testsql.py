@@ -2,6 +2,7 @@
 SQL module tests
 """
 
+import re
 import unittest
 
 from txtai.database import DatabaseFactory, SQL, SQLError
@@ -613,6 +614,20 @@ class TestSQL(unittest.TestCase):
 
         self.assertSql("where", prefix + "where similar('')", "__SIMILAR__0")
         self.assertSql("similar", prefix + "where similar('')", [[""]])
+
+    def testSQLiteRegexpFunction(self):
+        """A registered regexp function can be used as a SQLite infix operator."""
+
+        def regexp(pattern, value):
+            return value is not None and re.search(pattern, value) is not None
+
+        db = DatabaseFactory.create({"content": True, "functions": [regexp]})
+        db.initialize()
+        try:
+            db.cursor.execute("insert into sections (id, text) values ('a', 'alpha'), ('b', 'beta')")
+            self.assertEqual(db.search("select id, text from txtai where text regexp '^a'"), [{"id": "a", "text": "alpha"}])
+        finally:
+            db.close()
 
     def testStatementWhitespace(self):
         """

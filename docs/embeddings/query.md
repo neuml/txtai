@@ -174,6 +174,28 @@ LIMIT 1
 """)
 ```
 
+### Regular expressions with SQLite
+
+SQLite does not provide a `REGEXP` function by default. To use `REGEXP` in a
+query with the SQLite content database, register one as a custom function.
+SQLite calls it with the pattern first and the column value second:
+
+```python
+import re
+from txtai import Embeddings
+
+def regexp(pattern, value):
+    return value is not None and re.search(pattern, value) is not None
+
+embeddings = Embeddings(content=True, keyword=True, functions=[regexp])
+embeddings.index([("a", "alpha", None), ("b", "beta", None)])
+results = embeddings.search("SELECT id, text FROM txtai WHERE text REGEXP '^a'")
+# results: [{'id': 'a', 'text': 'alpha'}]
+```
+
+This example uses Python's regular-expression syntax. Other database backends
+may provide their own `REGEXP` behavior.
+
 ## Expressions
 
 Expression shortcuts expand into more complex SQL snippets. This is useful for making SQL queries more concise. Indexing is also available on expressions as a performance improvement.
