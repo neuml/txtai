@@ -157,13 +157,25 @@ class SQL:
             x += 1
 
         # Identify sql clause token positions
-        positions = {}
+        positions, parens, brackets, last = {}, 0, 0, -1
 
-        # Get position of clause keywords. For multi-term clauses, validate next token matches as well
+        # Get position of top-level clause keywords in clause order. For multi-term clauses, validate next token matches as well
         for x, token in enumerate(tokens):
-            t = token.lower()
-            if t not in positions and t in SQL.CLAUSES and (t not in ["group", "order"] or (x + 1 < len(tokens) and tokens[x + 1].lower() == "by")):
-                positions[t] = x
+            if token == "(":
+                parens += 1
+            elif token == ")":
+                parens = max(0, parens - 1)
+            elif token == "[":
+                brackets += 1
+            elif token == "]":
+                brackets = max(0, brackets - 1)
+            elif not parens and not brackets:
+                t = token.lower()
+                clause = SQL.CLAUSES.index(t) if t in SQL.CLAUSES else -1
+                if clause > last and (t in ("select", "from") or "from" in positions):
+                    if t not in ("group", "order") or (x + 1 < len(tokens) and tokens[x + 1].lower() == "by"):
+                        positions[t] = x
+                        last = clause
 
         return (tokens, positions)
 
