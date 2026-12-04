@@ -624,7 +624,7 @@ class TestSQL(unittest.TestCase):
         db = DatabaseFactory.create({"content": True, "functions": [regexp]})
         db.initialize()
         try:
-            db.cursor.execute("insert into sections (id, text) values ('a', 'alpha'), ('b', 'beta')")
+            db.cursor.execute("insert into sections (id, text) values ('a', 'alpha'), ('b', 'beta'), ('c', NULL)")
             self.assertEqual(db.search("select id, text from txtai where text regexp '^a'"), [{"id": "a", "text": "alpha"}])
         finally:
             db.close()
