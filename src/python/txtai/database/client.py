@@ -7,7 +7,7 @@ import time
 
 # Conditional import
 try:
-    from sqlalchemy import StaticPool, Text, cast, create_engine, insert, text as textsql
+    from sqlalchemy import StaticPool, create_engine, insert, text as textsql
     from sqlalchemy.orm import Session, aliased
     from sqlalchemy.schema import CreateSchema
 
@@ -81,12 +81,12 @@ class Client(RDBMS):
         # Alias documents table
         d = aliased(Document, name="d")
 
-        # Nested fields (parent.child) are a JSON path
-        path = tuple(name.split("."))
-        column = d.data[path] if len(path) > 1 else d.data[name]
+        # Support both single keys ('status') and nested paths ('user.status')
+        keys = name.split(".")
+        target = tuple(keys) if len(keys) > 1 else keys[0]
 
         # Build JSON column expression for column
-        return str(cast(column.as_string(), Text).compile(dialect=self.engine.dialect, compile_kwargs={"literal_binds": True}))
+        return str(d.data[target].as_string().compile(dialect=self.engine.dialect, compile_kwargs={"literal_binds": True}))
 
     def createtables(self):
         # Create tables
@@ -140,7 +140,8 @@ class Client(RDBMS):
         self.engine = create_engine(content, poolclass=StaticPool, echo=False, json_serializer=lambda x: x)
         self.dbconnection = self.engine.connect()
 
-        # JSON column prefix, includes the column name to not match casts in user queries
+        # JSON column prefix, the generated SQL up to the data column. For example, CAST(JSON_EXTRACT(d.data with SQLite.
+        # Used to skip columns that are already resolved. Stopping at d.data keeps it from matching casts in user queries.
         self.prefix = self.jsoncolumn("data").partition("d.data")[0] + "d.data"
 
         # Create database session
