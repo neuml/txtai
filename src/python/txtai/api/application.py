@@ -6,7 +6,7 @@ import inspect
 import os
 import sys
 
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, nullcontext
 
 from fastapi import APIRouter, Depends, FastAPI
 from fastmcp import FastMCP
@@ -88,10 +88,7 @@ async def lifespan(application):
     mcp = initialize(application)
 
     # Run the MCP service lifespan, if applicable. It manages the MCP session state.
-    if mcp:
-        async with mcp.lifespan(mcp):
-            yield
-    else:
+    async with mcp.lifespan(mcp) if mcp else nullcontext():
         yield
 
 
