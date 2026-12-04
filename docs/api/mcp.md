@@ -13,15 +13,17 @@ When `mcp` is a boolean, default arguments are used. When `mcp` is a dictionary 
 ```yaml
 mcp:
   clientargs: http client options (dict)
-  mcpargs: FastApiMCP options (dict)
+  mcpargs: FastMCP.from_fastapi options (dict)
 ```
 
 See the following links for details on the options.
 
 - [HTTP Client Arguments](https://www.python-httpx.org/api/#asyncclient)
-- [FastApiMCP Arguments](https://github.com/tadata-org/fastapi_mcp/blob/main/fastapi_mcp/server.py#L22)
+- [FastMCP.from_fastapi Arguments](https://gofastmcp.com/integrations/fastapi)
 
-Once this configuration option is added, a new route is added to the application `/mcp`. 
+Once this configuration option is added, a new route is added to the application `/mcp`. It serves MCP over the [Streamable HTTP](https://modelcontextprotocol.io/specification/2025-06-18/basic/transports#streamable-http) transport.
+
+When the API requires an authorization token, MCP clients send the same `Authorization: Bearer <token>` header. Tool calls are authorized with it.
 
 The [Model Context Protocol Inspector tool](https://www.npmjs.com/package/@modelcontextprotocol/inspector) is a quick way to explore how the MCP tools are exported through this interface.
 
