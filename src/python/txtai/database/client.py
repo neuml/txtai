@@ -26,6 +26,9 @@ class Client(RDBMS):
     that is supported by SQLAlchemy (PostgreSQL, MariaDB, etc) and has JSON support.
     """
 
+    # Section placeholder for an object replaced by a later document with the same id
+    SECTION = object()
+
     def __init__(self, config):
         """
         Creates a new Database.
@@ -41,6 +44,9 @@ class Client(RDBMS):
 
         # SQLAlchemy parameters
         self.engine, self.dbconnection = None, None
+
+        # Ids inserted with this client
+        self.uids = set()
 
     def save(self, path):
         # Commit session and database connection
@@ -60,18 +66,33 @@ class Client(RDBMS):
         # Initialize connection if not open
         self.initialize()
 
-        # Split documents into batches with unique ids. Documents with the same id replace earlier documents.
-        batch, uids = [], set()
-        for document in documents:
-            if document[0] in uids:
-                index = self.insertunique(batch, index)
-                batch, uids = [], set()
+        # Position of the last document for each id
+        documents = list(documents)
+        last = {uid: x for x, (uid, _, _) in enumerate(documents)}
 
-            batch.append(document)
-            uids.add(document[0])
+        # Keep the last document for each id. Earlier documents with the same id only keep their section, so that
+        # index ids still line up with the vectors.
+        unique = []
+        for x, (uid, document, tags) in enumerate(documents):
+            if last[uid] != x:
+                if isinstance(document, dict):
+                    document = document.get(self.text) if document.get(self.text) is not None else document.get(self.object)
 
-        if batch:
-            self.insertunique(batch, index)
+                # Objects only keep an empty section
+                document = Client.SECTION if document is not None and not isinstance(document, (str, list)) else document
+
+            unique.append((uid, document, tags))
+
+        # Replace documents and objects stored by an earlier insert call
+        uids = [uid for uid in last if uid in self.uids]
+        if uids:
+            self.batch(ids=uids)
+            self.cursor.execute(Statement.DELETE_DOCUMENTS)
+            self.cursor.execute(Statement.DELETE_OBJECTS)
+
+        self.uids.update(last)
+
+        super().insert(unique, index)
 
     def reindexstart(self):
         # Working table name
@@ -112,6 +133,11 @@ class Client(RDBMS):
 
     def insertdocument(self, uid, data, tags, entry):
         self.connection.add(Document(id=uid, data=data, tags=tags, entry=entry))
+
+    def loadobject(self, uid, obj, tags, entry):
+        # Skip objects replaced by a later document with the same id
+        if obj is not Client.SECTION:
+            super().loadobject(uid, obj, tags, entry)
 
     def insertobject(self, uid, data, tags, entry):
         self.connection.add(Object(id=uid, object=data, tags=tags, entry=entry))
@@ -171,35 +197,6 @@ class Client(RDBMS):
 
     def addfunctions(self):
         return
-
-    def insertunique(self, documents, index):
-        """
-        Inserts a batch of documents with unique ids. Existing documents and objects with the same ids are replaced.
-
-        Args:
-            documents: list of (id, data, tags) with unique ids
-            index: indexid offset
-
-        Returns:
-            indexid offset for the next batch
-        """
-
-        # Delete existing documents and objects with the same ids
-        self.batch(ids=[uid for uid, _, _ in documents])
-        self.cursor.execute(Statement.DELETE_DOCUMENTS)
-        self.cursor.execute(Statement.DELETE_OBJECTS)
-
-        # Insert documents
-        super().insert(documents, index)
-
-        # Index offset increments by count of documents with a text or object field
-        for _, document, _ in documents:
-            if isinstance(document, dict):
-                document = document.get(self.text) if document.get(self.text) is not None else document.get(self.object)
-
-            index += 1 if document is not None else 0
-
-        return index
 
     def sqldialect(self, database, sql, parameters=None):
         """
