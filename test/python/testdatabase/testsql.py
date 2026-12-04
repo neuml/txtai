@@ -437,6 +437,58 @@ class TestSQL(unittest.TestCase):
             "cast(json_extract(data, '$.a') * (json_extract(data, '$.b') + json_extract(data, '$.c')) as text) = '1'",
         )
 
+    def testClauseKeywords(self):
+        """
+        Test clause keywords inside brackets, parentheses, or out of clause order do not split SQL clauses
+        """
+
+        self.assertSql("select", "select [from] from txtai", "json_extract(data, '$.from') as \"from\"")
+        self.assertSql(
+            "select",
+            "select [limit], [offset] from txtai limit 5 offset 1",
+            "json_extract(data, '$.limit') as \"limit\", json_extract(data, '$.offset') as \"offset\"",
+        )
+        self.assertSql("limit", "select [limit], [offset] from txtai limit 5 offset 1", "5")
+        self.assertSql("offset", "select [limit], [offset] from txtai limit 5 offset 1", "1")
+        self.assertSql(
+            "select",
+            "select [order by], [group by] from txtai",
+            "json_extract(data, '$.order by') as \"order by\", json_extract(data, '$.group by') as \"group by\"",
+        )
+        self.assertSql("where", "select * from txtai where [limit] > 5 limit 10", "json_extract(data, '$.limit') > 5")
+        self.assertSql("limit", "select * from txtai where [limit] > 5 limit 10", "10")
+        self.assertSql("where", "select [where] from txtai where [from] = 'alice'", "json_extract(data, '$.from') = 'alice'")
+        self.assertSql("orderby", "select * from txtai where [from] = 'alice' order by [offset] desc", "json_extract(data, '$.offset') desc")
+
+        # Clause keywords inside function calls
+        self.assertSql("select", "select coalesce(limit, 0) from txtai", "coalesce(json_extract(data, '$.limit'), 0) as \"coalesce(limit, 0)\"")
+        self.assertSql(
+            "select",
+            "select substr(text, offset, limit) from txtai",
+            "substr(text, json_extract(data, '$.offset'), json_extract(data, '$.limit')) as \"substr(text, offset, limit)\"",
+        )
+        self.assertSql("where", "select * from txtai where coalesce(limit, 10) > 5 limit 2", "coalesce(json_extract(data, '$.limit'), 10) > 5")
+        self.assertSql("limit", "select * from txtai where coalesce(limit, 10) > 5 limit 2", "2")
+
+        # Clause keywords appearing before FROM or after a later clause
+        self.assertSql(
+            "select",
+            "select limit, offset from txtai limit 5 offset 1",
+            "json_extract(data, '$.limit') as \"limit\", json_extract(data, '$.offset') as \"offset\"",
+        )
+        self.assertSql("limit", "select limit, offset from txtai limit 5 offset 1", "5")
+        self.assertSql("offset", "select limit, offset from txtai limit 5 offset 1", "1")
+        self.assertSql("select", "select count(*) as limit from txtai limit 1", "count(*) as limit")
+        self.assertSql("limit", "select count(*) as limit from txtai limit 1", "1")
+        self.assertSql("orderby", "select * from txtai order by where", "json_extract(data, '$.where')")
+
+        # End-to-end execution against SQLite with JSON fields named after SQL clauses
+        db = DatabaseFactory.create({"content": True})
+        db.initialize()
+        db.insert([(0, {"text": "alpha", "from": "alice", "limit": 10, "offset": 2}, None)])
+        self.assertEqual(db.search("select [from], [limit] from txtai where [limit] > 5 limit 1"), [{"from": "alice", "limit": 10}])
+        db.close()
+
     def testDistinct(self):
         """
         Test distinct expressions
