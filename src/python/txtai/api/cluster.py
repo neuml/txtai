@@ -8,7 +8,13 @@ import random
 import urllib.parse
 import zlib
 
-import aiohttp
+# Conditional import
+try:
+    import aiohttp
+
+    AIOHTTP = True
+except ImportError:
+    AIOHTTP = False
 
 from ..database.sql import Aggregate, SQL
 
@@ -26,6 +32,9 @@ class Cluster:
         Args:
             config: cluster configuration
         """
+
+        if not AIOHTTP:
+            raise ImportError('Clustering is not available - install "api-cluster" extra to enable')
 
         # Configuration
         self.config = config
