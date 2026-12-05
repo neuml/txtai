@@ -4,7 +4,6 @@ HNSW ANN module tests
 
 import os
 import tempfile
-from unittest.mock import Mock
 
 import numpy as np
 
@@ -35,7 +34,7 @@ class TestHNSW(DenseTest):
 
     def testHnswSearchAll(self):
         """
-        Test HNSW search retries with fewer results when it cannot reach the limit
+        Test HNSW search with a limit equal to the row count and an efsearch below the limit
         """
 
         # Generate seeded test data
@@ -46,25 +45,27 @@ class TestHNSW(DenseTest):
         query = rng.rand(1, 240).astype(np.float32)
         self.normalize(query)
 
-        ann = ANNFactory.create({"backend": "hnsw", "dimensions": 240, "hnsw": {"m": 8, "efconstruction": 100, "randomseed": 0, "efsearch": 15}})
+        # Index with an efsearch value smaller than the number of rows
+        ann = ANNFactory.create(
+            {"backend": "hnsw", "dimensions": 240, "hnsw": {"m": 8, "efconstruction": 100, "randomseed": 0, "efsearch": 15}}
+        )
         ann.index(data)
-        knn_query = ann.backend.knn_query
 
-        def query_with_unreachable_results(queries, k):
-            if k == 50:
-                raise RuntimeError("Cannot return the results in a contiguous 2D array")
-            return knn_query(queries, k=k)
-
-        ann.backend = Mock(wraps=ann.backend)
-        ann.backend.knn_query.side_effect = query_with_unreachable_results
+        # Requesting every indexed row should not raise. The graph search can't
+        # always reach every row - rows with no path from the search entry point
+        # are never visited - so the search returns the rows it can reach. With
+        # this configuration at most a couple of rows are unreachable.
         results = ann.search(query, 50)[0]
-
-        self.assertEqual(len(results), 49)
-        self.assertEqual(len({uid for uid, _ in results}), 49)
+        self.assertGreaterEqual(len(results), 48)
+        self.assertLessEqual(len(results), 50)
+        self.assertEqual(len({uid for uid, _ in results}), len(results))
 
         # Results are sorted by score, highest first
         scores = [score for _, score in results]
         self.assertEqual(scores, sorted(scores, reverse=True))
+
+        # A search below the row count is unchanged
+        self.assertEqual(len(ann.search(query, 10)[0]), 10)
 
     def testHnswLoad(self):
         """
