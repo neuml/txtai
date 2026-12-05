@@ -130,6 +130,7 @@ nav:
             - Workflow: workflow/task/workflow.md
     - API:
         - api/index.md
+        - Anthropic: api/anthropic.md
         - Cluster: api/cluster.md
         - Configuration: api/configuration.md
         - Customization: api/customization.md
