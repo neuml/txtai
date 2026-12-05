@@ -55,6 +55,7 @@ class ToolFactory:
           - Dictionary with `name`, `description`, `inputs`, `output` and `target` function configuration
           - String with a tool alias name
           - String with a Model Context Protocol (MCP) server url, which adds the tools of that server
+          - Dictionary with a MCP server `url` and optional `headers`, for servers that require authorization
 
         Args:
             config: agent configuration
@@ -72,6 +73,11 @@ class ToolFactory:
             # Create tool from function and it's documentation
             if not ToolFactory.istool(tool) and (isinstance(tool, (FunctionType, MethodType)) or hasattr(tool, "__call__")):
                 tool = ToolFactory.createtool(tool)
+
+            # Load the tools of a MCP server with request headers
+            elif isinstance(tool, dict) and str(tool.get("url", "")).startswith("http"):
+                tools.extend(MCPTool.load(tool["url"], tool.get("headers")))
+                tool = None
 
             # Create tool from input dictionary
             elif isinstance(tool, dict):

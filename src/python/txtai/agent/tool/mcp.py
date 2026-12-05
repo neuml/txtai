@@ -5,12 +5,14 @@ MCP imports
 import asyncio
 
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import AsyncExitStack
 
 # Conditional import
 try:
     from mcp import ClientSession
     from mcp.client.sse import sse_client
     from mcp.client.streamable_http import streamable_http_client
+    from mcp.shared._httpx_utils import create_mcp_http_client
 
     MCP = True
 except ImportError:
@@ -25,7 +27,7 @@ class MCPTool(Tool):
     """
 
     # pylint: disable=W0231
-    def __init__(self, url, tool, transport):
+    def __init__(self, url, tool, transport, headers=None):
         """
         Creates a MCPTool.
 
@@ -33,10 +35,12 @@ class MCPTool(Tool):
             url: MCP server url
             tool: MCP tool definition, as listed by the server
             transport: MCP transport, "streamable-http" or "sse"
+            headers: optional HTTP headers sent with each request, such as Authorization
         """
 
         self.url = url
         self.transport = transport
+        self.headers = headers
 
         # Read by the protocol's field names, which are the same in every version of the MCP SDK
         tool = tool.model_dump(by_alias=True)
@@ -62,7 +66,7 @@ class MCPTool(Tool):
             text content of the tool result
         """
 
-        result = MCPTool.run(self.url, self.transport, lambda session: session.call_tool(self.name, kwargs)).model_dump(by_alias=True)
+        result = MCPTool.run(self.url, self.transport, lambda session: session.call_tool(self.name, kwargs), self.headers).model_dump(by_alias=True)
         text = "\n".join(content["text"] for content in result["content"] if content["type"] == "text")
 
         if result["isError"]:
@@ -71,12 +75,13 @@ class MCPTool(Tool):
         return text
 
     @staticmethod
-    def load(url):
+    def load(url, headers=None):
         """
         Loads the tools of a MCP server.
 
         Args:
             url: MCP server url
+            headers: optional HTTP headers sent with each request, such as Authorization
 
         Returns:
             list of MCPTool
@@ -88,11 +93,11 @@ class MCPTool(Tool):
         # Streamable HTTP is the current transport. Servers that don't accept it are tried with the
         # HTTP+SSE transport it replaced, as the MCP specification recommends for backwards compatibility.
         try:
-            transport, tools = "streamable-http", MCPTool.run(url, "streamable-http", lambda session: session.list_tools())
+            transport, tools = "streamable-http", MCPTool.run(url, "streamable-http", lambda session: session.list_tools(), headers)
         except Exception:  # pylint: disable=W0718
-            transport, tools = "sse", MCPTool.run(url, "sse", lambda session: session.list_tools())
+            transport, tools = "sse", MCPTool.run(url, "sse", lambda session: session.list_tools(), headers)
 
-        return [MCPTool(url, tool, transport) for tool in tools.tools]
+        return [MCPTool(url, tool, transport, headers) for tool in tools.tools]
 
     @staticmethod
     def parameters(schema):
@@ -119,7 +124,7 @@ class MCPTool(Tool):
         return inputs
 
     @staticmethod
-    def run(url, transport, action):
+    def run(url, transport, action, headers=None):
         """
         Connects to a MCP server and runs an action with the client session.
 
@@ -127,14 +132,23 @@ class MCPTool(Tool):
             url: MCP server url
             transport: MCP transport, "streamable-http" or "sse"
             action: function that takes a client session and returns an awaitable
+            headers: optional HTTP headers sent with each request
 
         Returns:
             action result
         """
 
         async def connect():
-            client = streamable_http_client(url) if transport == "streamable-http" else sse_client(url)
-            async with client as streams, ClientSession(streams[0], streams[1]) as session:
+            async with AsyncExitStack() as stack:
+                if transport == "streamable-http":
+                    # The streamable HTTP client takes headers through its HTTP client. The MCP SDK creates it, since
+                    # the HTTP library it uses differs between SDK versions.
+                    client = await stack.enter_async_context(create_mcp_http_client(headers=headers))
+                    streams = await stack.enter_async_context(streamable_http_client(url, http_client=client))
+                else:
+                    streams = await stack.enter_async_context(sse_client(url, headers=headers))
+
+                session = await stack.enter_async_context(ClientSession(streams[0], streams[1]))
                 await session.initialize()
                 return await action(session)
 

@@ -127,6 +127,15 @@ The following shortcut strings load tools directly. Passing a Tool instance is a
 | write       | Writes content to file                                    |
 | *.md        | Loads a [`skill.md`](https://agentskills.io/specification) file |
 
+A MCP server that requires authorization can be set as a dictionary with a `url` and the `headers` to send with each request.
+
+```python
+agent = Agent(
+    model="Qwen/Qwen3-4B-Instruct-2507",
+    tools=[{"url": "http://localhost:8000/mcp", "headers": {"Authorization": f"Bearer {token}"}}]
+)
+```
+
 ## instructions
 
 ```yaml

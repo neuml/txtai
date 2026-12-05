@@ -1011,6 +1011,43 @@ class TestAgent(unittest.TestCase):
                 self.assertEqual(schema["properties"]["values"]["items"], {"type": "integer"})
                 self.assertEqual(schema["required"], ["order", "values"])
 
+    def testToolsMCPHeaders(self):
+        """
+        Test loading and running the tools of a MCP server that requires an Authorization header
+        """
+
+        server = MCPServer("test")
+
+        # pylint: disable=W0612
+        @server.tool(description="Echoes a value")
+        def echo(value: str) -> str:
+            return value
+
+        def authorize(app):
+            async def asgi(scope, receive, send):
+                # Reject HTTP requests without the expected bearer token
+                if scope["type"] == "http" and (b"authorization", b"Bearer secret") not in scope["headers"]:
+                    await send({"type": "http.response.start", "status": 401, "headers": []})
+                    await send({"type": "http.response.body", "body": b"unauthorized"})
+                    return
+
+                await app(scope, receive, send)
+
+            return asgi
+
+        for app, path, transport in [(server.streamable_http_app(), "/mcp", "streamable-http"), (server.sse_app(), "/sse", "sse")]:
+            with self.subTest(transport=transport), Server(authorize(app)) as port:
+                url = f"http://127.0.0.1:{port}{path}"
+
+                # Headers are sent when loading and running tools
+                tool = ToolFactory.create({"tools": [{"url": url, "headers": {"Authorization": "Bearer secret"}}]})[0]
+                self.assertEqual(tool.transport, transport)
+                self.assertEqual(tool({"value": "txtai"}), "txtai")
+
+                # Loading fails without the header
+                with self.assertRaises(Exception):
+                    ToolFactory.create({"tools": [url]})
+
     def testToolsQuestion(self):
         """
         Test the question tool asks the user
