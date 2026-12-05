@@ -89,33 +89,7 @@ class HNSW(ANN):
             self.backend.set_ef(ef)
 
         # Run the query, clamp k to the current element count as hnswlib errors when k exceeds it
-        count = self.count()
-        k = min(limit, count)
-        try:
-            ids, distances = self.backend.knn_query(queries, k=k)
-        except RuntimeError as error:
-            if k < count:
-                # The search didn't ask for every element, so this is not the
-                # insufficient-results case below - pass the error through
-                raise
-
-            # A search asking for every element can come back short: elements
-            # with no path from the search entry point are never visited, so
-            # hnswlib raises rather than return fewer than k results. hnswlib
-            # exposes no way to detect unreachable elements upfront, so retry
-            # with a smaller k until the search returns the elements the graph
-            # can reach.
-            ids, distances = None, None
-            while ids is None and k > 1:
-                k -= 1
-                try:
-                    ids, distances = self.backend.knn_query(queries, k=k)
-                except RuntimeError:
-                    continue
-
-            # The search failed at every size - surface the original error
-            if ids is None:
-                raise error
+        ids, distances = self.backend.knn_query(queries, k=min(limit, self.count()))
 
         # Map results to [(id, score)]
         results = []
