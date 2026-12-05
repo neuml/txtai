@@ -1044,6 +1044,14 @@ class TestAgent(unittest.TestCase):
                 self.assertEqual(tool.transport, transport)
                 self.assertEqual(tool({"value": "txtai"}), "txtai")
 
+                # A token is sent as a bearer token, from the configuration or the MCP_TOKEN environment variable
+                tool = ToolFactory.create({"tools": [{"url": url, "token": "secret"}]})[0]
+                self.assertEqual(tool({"value": "token"}), "token")
+
+                with patch.dict(os.environ, {"MCP_TOKEN": "secret"}):
+                    tool = ToolFactory.create({"tools": [{"url": url}]})[0]
+                    self.assertEqual(tool({"value": "environment"}), "environment")
+
                 # Loading fails without the header
                 with self.assertRaises(Exception):
                     ToolFactory.create({"tools": [url]})

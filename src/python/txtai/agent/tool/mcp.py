@@ -3,6 +3,7 @@ MCP imports
 """
 
 import asyncio
+import os
 
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import AsyncExitStack
@@ -98,6 +99,28 @@ class MCPTool(Tool):
             transport, tools = "sse", MCPTool.run(url, "sse", lambda session: session.list_tools(), headers)
 
         return [MCPTool(url, tool, transport, headers) for tool in tools.tools]
+
+    @staticmethod
+    def authorization(config):
+        """
+        Gets the HTTP headers for a MCP server configuration. A `token` is sent as a bearer token in the Authorization header.
+        When no token is configured, the MCP_TOKEN environment variable is used, so the token doesn't need to be stored in the
+        configuration. Explicit headers take precedence.
+
+        Args:
+            config: MCP server configuration with a `url` and optional `headers` and `token`
+
+        Returns:
+            HTTP headers or None if there aren't any
+        """
+
+        headers = dict(config.get("headers") or {})
+        token = config.get("token", os.environ.get("MCP_TOKEN"))
+
+        if token and not any(name.lower() == "authorization" for name in headers):
+            headers["Authorization"] = f"Bearer {token}"
+
+        return headers if headers else None
 
     @staticmethod
     def parameters(schema):

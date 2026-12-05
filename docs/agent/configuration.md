@@ -136,6 +136,16 @@ agent = Agent(
 )
 ```
 
+A bearer token can also be set with `token`. When neither `token` nor an Authorization header is set, the `MCP_TOKEN` environment variable is used, which keeps the token out of the configuration. This is the client side of the API's `TOKEN` setting.
+
+```python
+# export MCP_TOKEN=<token>
+agent = Agent(
+    model="Qwen/Qwen3-4B-Instruct-2507",
+    tools=[{"url": "http://localhost:8000/mcp"}]
+)
+```
+
 ## instructions
 
 ```yaml
