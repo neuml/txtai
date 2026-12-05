@@ -6,9 +6,11 @@ import inspect
 import os
 import sys
 
+from contextlib import asynccontextmanager, nullcontext
+
 from fastapi import APIRouter, Depends, FastAPI
-from fastapi_mcp import FastApiMCP
-from httpx import AsyncClient, ASGITransport
+from fastmcp import FastMCP
+from fastmcp.server.dependencies import get_http_headers
 
 from .authorization import Authorization
 from .base import API
@@ -73,12 +75,32 @@ def apirouters():
     return available
 
 
-def lifespan(application):
+@asynccontextmanager
+async def lifespan(application):
     """
     FastAPI lifespan event handler.
 
     Args:
         application: FastAPI application to initialize
+    """
+
+    # Initialize application
+    mcp = initialize(application)
+
+    # Run the MCP service lifespan, if applicable. It manages the MCP session state.
+    async with mcp.lifespan(mcp) if mcp else nullcontext():
+        yield
+
+
+def initialize(application):
+    """
+    Initializes the API instance and adds routes to application.
+
+    Args:
+        application: FastAPI application to initialize
+
+    Returns:
+        MCP ASGI application if MCP is enabled, None otherwise
     """
 
     # pylint: disable=W0603
@@ -116,9 +138,7 @@ def lifespan(application):
             extension(application)
 
     # Add Model Context Protocol (MCP) service, if applicable
-    createmcp(application, config)
-
-    yield
+    return createmcp(application, config)
 
 
 def enabled(config, name):
@@ -143,6 +163,9 @@ def createmcp(application, config):
     Args:
         application: FastAPI Application
         config: configuration
+
+    Returns:
+        MCP ASGI application if MCP is enabled, None otherwise
     """
 
     mcp = config.get("mcp")
@@ -152,22 +175,46 @@ def createmcp(application, config):
         clientargs = mcp.get("clientargs", {}) if isinstance(mcp, dict) else {}
         clientargs = {**defaults, **clientargs}
 
-        # Create HTTP client with custom options
-        client = AsyncClient(transport=ASGITransport(app=application, raise_app_exceptions=False), **clientargs)
+        # Forward the caller's Authorization header, so API dependencies such as TOKEN authorize tool calls
+        hooks = dict(clientargs.get("event_hooks", {}))
+        hooks["request"] = [authorization, *hooks.get("request", [])]
+        clientargs["event_hooks"] = hooks
 
         # MCP service arguments
         mcpargs = mcp.get("mcpargs", {}) if isinstance(mcp, dict) else {}
 
-        mcp = FastApiMCP(application, http_client=client, **mcpargs)
-        mcp.mount()
+        # Create MCP server with a tool for each API endpoint
+        server = FastMCP.from_fastapi(application, httpx_client_kwargs=clientargs, **mcpargs)
+
+        # Serve MCP over streamable HTTP at /mcp
+        mcp = server.http_app(path="/mcp")
+        application.mount("/", mcp)
+
+        return mcp
+
+    return None
+
+
+async def authorization(request):
+    """
+    Copies the Authorization header of the incoming MCP request to an API request made by a MCP tool.
+    FastMCP forwards client headers to the API but excludes credential headers.
+
+    Args:
+        request: API request
+    """
+
+    headers = get_http_headers(include={"authorization"})
+    if "authorization" in headers and "authorization" not in request.headers:
+        request.headers["authorization"] = headers["authorization"]
 
 
 def start():
     """
-    Runs application lifespan handler.
+    Initializes the application without starting a server. Used for testing.
     """
 
-    list(lifespan(app))
+    initialize(app)
 
 
 # FastAPI instance txtai API instances
