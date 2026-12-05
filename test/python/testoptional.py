@@ -46,6 +46,7 @@ class TestOptional(unittest.TestCase):
             "llama_cpp",
             "mcp",
             "milvus_lite",
+            "mlxvs",
             "model2vec",
             "msgpack",
             "networkx",
