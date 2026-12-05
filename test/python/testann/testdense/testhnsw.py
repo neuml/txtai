@@ -32,6 +32,34 @@ class TestHNSW(DenseTest):
         # Test with custom settings
         self.runTests("hnsw", {"hnsw": {"efconstruction": 100, "m": 8, "randomseed": 0, "efsearch": 15}})
 
+    def testHnswSearchAll(self):
+        """
+        Test HNSW search with a limit equal to the row count and an efsearch below the limit
+        """
+
+        # Generate seeded test data
+        rng = np.random.RandomState(134)
+        data = rng.rand(50, 240).astype(np.float32)
+        self.normalize(data)
+
+        query = rng.rand(1, 240).astype(np.float32)
+        self.normalize(query)
+
+        # Index with an efsearch value smaller than the number of rows
+        ann = ANNFactory.create(
+            {"backend": "hnsw", "dimensions": 240, "hnsw": {"m": 8, "efconstruction": 100, "randomseed": 0, "efsearch": 15}}
+        )
+        ann.index(data)
+
+        # Requesting every indexed row should return all rows rather than raise
+        results = ann.search(query, 50)[0]
+        self.assertEqual(len(results), 50)
+        self.assertEqual(len({uid for uid, _ in results}), 50)
+
+        # Results are sorted by score, highest first
+        scores = [score for _, score in results]
+        self.assertEqual(scores, sorted(scores, reverse=True))
+
     def testHnswLoad(self):
         """
         Test Hnswlib backend with a configuration that doesn't have a delete counter
