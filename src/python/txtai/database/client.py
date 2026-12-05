@@ -140,8 +140,7 @@ class Client(RDBMS):
         self.engine = create_engine(content, poolclass=StaticPool, echo=False, json_serializer=lambda x: x)
         self.dbconnection = self.engine.connect()
 
-        # JSON column prefix, the generated SQL up to the data column. For example, CAST(JSON_EXTRACT(d.data with SQLite.
-        # Used to skip columns that are already resolved. Stopping at d.data keeps it from matching casts in user queries.
+        # JSON column prefix, includes the column name to not match casts in user queries
         self.prefix = self.jsoncolumn("data").partition("d.data")[0] + "d.data"
 
         # Create database session
