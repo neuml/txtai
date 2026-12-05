@@ -22,6 +22,7 @@ class TestOptional(unittest.TestCase):
         """
 
         modules = [
+            "aiohttp",
             "ai_edge_litert.compiled_model",
             "annoy",
             "bitsandbytes",
@@ -32,6 +33,7 @@ class TestOptional(unittest.TestCase):
             "duckdb",
             "faiss",
             "fastapi",
+            "fastmcp",
             "ggml",
             "gliner",
             "grandcypher",
@@ -182,8 +184,14 @@ class TestOptional(unittest.TestCase):
         Test missing api dependencies
         """
 
+        from txtai.api import API, Cluster
+
+        self.assertIsNone(API({}).cluster)
+        with self.assertRaisesRegex(ImportError, "api-cluster"):
+            Cluster({"shards": []})
+
         with self.assertRaises(ImportError):
-            import txtai.api
+            from txtai.api import app
 
     def testCloud(self):
         """

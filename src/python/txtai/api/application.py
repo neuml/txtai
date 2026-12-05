@@ -9,8 +9,15 @@ import sys
 from contextlib import asynccontextmanager, nullcontext
 
 from fastapi import APIRouter, Depends, FastAPI
-from fastmcp import FastMCP
-from fastmcp.server.dependencies import get_http_headers
+
+# Conditional import
+try:
+    from fastmcp import FastMCP
+    from fastmcp.server.dependencies import get_http_headers
+
+    FASTMCP = True
+except ImportError:
+    FASTMCP = False
 
 from .authorization import Authorization
 from .base import API
@@ -170,6 +177,9 @@ def createmcp(application, config):
 
     mcp = config.get("mcp")
     if mcp:
+        if not FASTMCP:
+            raise ImportError('MCP is not available - install "api-mcp" extra to enable')
+
         # HTTP Client arguments
         defaults = {"base_url": "http://apiserver", "timeout": 100}
         clientargs = mcp.get("clientargs", {}) if isinstance(mcp, dict) else {}
