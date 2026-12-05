@@ -216,6 +216,15 @@ def mcpoptions(application, tools, mcpargs):
     names = {operation["operationId"]: toolname(path) for path, methods in paths.items() for operation in methods.values()}
     names = {**names, **mcpargs.get("mcp_names", {})}
 
+    # Endpoints that change the index or stored files
+    writes = {"add", "addimage", "addobject", "delete", "index", "reindex", "upload", "upsert"}
+
+    # Endpoints that remove or replace indexed data
+    destructive = {"delete", "index", "reindex"}
+
+    # Endpoints whose effects depend on the tasks they're configured with
+    openended = {"agent", "workflow"}
+
     def routemap(route, mcptype):
         # Exclude endpoints not listed in tools
         return MCPType.EXCLUDE if tools is not None and toolname(route.path) not in tools else mcptype
@@ -224,9 +233,9 @@ def mcpoptions(application, tools, mcpargs):
         name = toolname(route.path)
 
         # Agents and workflows run configured tasks, so their effects aren't known
-        if name not in OPENENDED:
-            write = name in WRITES
-            component.annotations = ToolAnnotations(readOnlyHint=not write, destructiveHint=name in DESTRUCTIVE if write else None)
+        if name not in openended:
+            write = name in writes
+            component.annotations = ToolAnnotations(readOnlyHint=not write, destructiveHint=name in destructive if write else None)
 
     return {"mcp_names": names, "route_map_fn": routemap, "mcp_component_fn": annotate}
 
@@ -266,15 +275,6 @@ def start():
 
     initialize(app)
 
-
-# Endpoints that change the index or stored files
-WRITES = {"add", "addimage", "addobject", "delete", "index", "reindex", "upload", "upsert"}
-
-# Endpoints that remove or replace indexed data
-DESTRUCTIVE = {"delete", "index", "reindex"}
-
-# Endpoints whose effects depend on the tasks they're configured with
-OPENENDED = {"agent", "workflow"}
 
 # FastAPI instance txtai API instances
 app, INSTANCE = create(), None
