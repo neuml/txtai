@@ -11,6 +11,8 @@ from contextlib import asynccontextmanager, nullcontext
 from fastapi import APIRouter, Depends, FastAPI
 from fastmcp import FastMCP
 from fastmcp.server.dependencies import get_http_headers
+from fastmcp.server.providers.openapi import MCPType
+from mcp.types import ToolAnnotations
 
 from .authorization import Authorization
 from .base import API
@@ -182,9 +184,10 @@ def createmcp(application, config):
 
         # MCP service arguments
         mcpargs = mcp.get("mcpargs", {}) if isinstance(mcp, dict) else {}
+        tools = mcp.get("tools") if isinstance(mcp, dict) else None
 
-        # Create MCP server with a tool for each API endpoint
-        server = FastMCP.from_fastapi(application, httpx_client_kwargs=clientargs, **mcpargs)
+        # Create MCP server with a tool for each API endpoint, or for each endpoint listed in tools
+        server = FastMCP.from_fastapi(application, httpx_client_kwargs=clientargs, **{**mcpargs, **mcpoptions(application, tools, mcpargs)})
 
         # Serve MCP over streamable HTTP at /mcp
         mcp = server.http_app(path="/mcp")
@@ -193,6 +196,53 @@ def createmcp(application, config):
         return mcp
 
     return None
+
+
+def mcpoptions(application, tools, mcpargs):
+    """
+    Builds the MCP service options that name, select and annotate the MCP tools.
+
+    Args:
+        application: FastAPI Application
+        tools: list of tool names to expose, all tools if None
+        mcpargs: MCP service arguments from the configuration
+
+    Returns:
+        FastMCP.from_fastapi options
+    """
+
+    # Name each tool after its route path. Configured names take precedence.
+    paths = application.openapi()["paths"]
+    names = {operation["operationId"]: toolname(path) for path, methods in paths.items() for operation in methods.values()}
+    names = {**names, **mcpargs.get("mcp_names", {})}
+
+    def routemap(route, mcptype):
+        # Exclude endpoints not listed in tools
+        return MCPType.EXCLUDE if tools is not None and toolname(route.path) not in tools else mcptype
+
+    def annotate(route, component):
+        name = toolname(route.path)
+
+        # Agents and workflows run configured tasks, so their effects aren't known
+        if name not in OPENENDED:
+            write = name in WRITES
+            component.annotations = ToolAnnotations(readOnlyHint=not write, destructiveHint=name in DESTRUCTIVE if write else None)
+
+    return {"mcp_names": names, "route_map_fn": routemap, "mcp_component_fn": annotate}
+
+
+def toolname(path):
+    """
+    Gets a MCP tool name for a route path. For example, /search is search and /v1/chat/completions is v1_chat_completions.
+
+    Args:
+        path: route path
+
+    Returns:
+        tool name
+    """
+
+    return path.strip("/").replace("/", "_")
 
 
 async def authorization(request):
@@ -216,6 +266,15 @@ def start():
 
     initialize(app)
 
+
+# Endpoints that change the index or stored files
+WRITES = {"add", "addimage", "addobject", "delete", "index", "reindex", "upload", "upsert"}
+
+# Endpoints that remove or replace indexed data
+DESTRUCTIVE = {"delete", "index", "reindex"}
+
+# Endpoints whose effects depend on the tasks they're configured with
+OPENENDED = {"agent", "workflow"}
 
 # FastAPI instance txtai API instances
 app, INSTANCE = create(), None
