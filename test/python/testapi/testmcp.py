@@ -131,21 +131,18 @@ class TestMCP(unittest.TestCase):
 
     def testResource(self):
         """
-        Test the embeddings information resource
+        Test the application description resource
         """
 
         resources = [resource["uri"] for resource in self.rpc(self.client, "resources/list")["resources"]]
-        self.assertEqual(resources, ["txtai://embeddings/info"])
+        self.assertEqual(resources, ["txtai://application"])
 
-        result = self.rpc(self.client, "resources/read", {"uri": "txtai://embeddings/info"})
-        info = json.loads(result["contents"][0]["text"])
-        self.assertEqual(info["count"], 2)
-        self.assertTrue(info["sparse"])
-        self.assertFalse(info["content"])
-
-        # No embeddings index
-        with patch.object(application, "INSTANCE", None):
-            self.assertIsNone(application.embeddingsinfo())
+        result = self.rpc(self.client, "resources/read", {"uri": "txtai://application"})
+        description = json.loads(result["contents"][0]["text"])
+        self.assertEqual(description["embeddings"]["count"], 2)
+        self.assertTrue(description["embeddings"]["sparse"])
+        self.assertFalse(description["embeddings"]["content"])
+        self.assertEqual(description["workflows"], [])
 
     def testSearch(self):
         """
@@ -176,14 +173,14 @@ class TestMCP(unittest.TestCase):
                 async with Client(server) as client:
                     tools = sorted(tool.name for tool in await client.list_tools())
                     result = await client.call_tool("total", {})
-                    info = json.loads((await client.read_resource("txtai://embeddings/info"))[0].text)
+                    info = json.loads((await client.read_resource("txtai://application"))[0].text)
                     return tools, result.structured_content["result"], info
 
             # Tools use the configured names and selection, and call the API in-process
             tools, total, info = asyncio.run(session())
             self.assertEqual(tools, ["delete", "search", "total"])
             self.assertEqual(total, 0)
-            self.assertEqual(info["count"], 0)
+            self.assertEqual(info["embeddings"]["count"], 0)
 
     def testToken(self):
         """

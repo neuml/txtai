@@ -197,7 +197,7 @@ def createmcp(application, config):
 
 def mcpserver(application, mcp):
     """
-    Creates a MCP server with a tool for each API endpoint and a resource with information about the embeddings index.
+    Creates a MCP server with a tool for each API endpoint and a resource that describes the application.
 
     Args:
         application: FastAPI Application
@@ -224,36 +224,22 @@ def mcpserver(application, mcp):
     # Create MCP server with a tool for each API endpoint, or for each endpoint listed in tools
     server = FastMCP.from_fastapi(application, httpx_client_kwargs=clientargs, **{**mcpargs, **mcpoptions(application, tools, mcpargs)})
 
-    # Read-only information about the embeddings index, so clients can see what they're connected to
-    server.resource("txtai://embeddings/info", name="embeddings_info", mime_type="application/json")(embeddingsinfo)
+    # Read-only description of the application, so clients can see the index they're connected to and the names
+    # of the pipelines, workflows and agents that the tools accept
+    server.resource("txtai://application", name="application", mime_type="application/json")(describe)
 
     return server
 
 
-def embeddingsinfo():
+def describe():
     """
-    Gets information about the embeddings index of the API instance. Only fields that describe the index are included,
-    since the configuration can hold credentials such as database urls.
+    Describes the API instance, see Application.describe.
 
     Returns:
-        embeddings index information, None if the API instance doesn't have an embeddings index
+        application description
     """
 
-    embeddings = INSTANCE.embeddings if INSTANCE else None
-    if not embeddings:
-        return None
-
-    config = embeddings.config if embeddings.config else {}
-    return {
-        "count": embeddings.count(),
-        "path": config.get("path"),
-        "dimensions": config.get("dimensions"),
-        "backend": config.get("backend"),
-        "dense": bool(embeddings.isdense()),
-        "sparse": bool(embeddings.issparse()),
-        "content": bool(config.get("content")),
-        "graph": bool(config.get("graph")),
-    }
+    return INSTANCE.describe()
 
 
 def mcpoptions(application, tools, mcpargs):
