@@ -11,7 +11,7 @@ try:
     from sqlalchemy.orm import Session, aliased
     from sqlalchemy.schema import CreateSchema
 
-    from .schema import Base, Batch, Document, Object, Section, SectionBase, Score
+    from .schema import Base, Batch, Document, Object, Section, SectionBase, Score, Statement
 
     ORM = True
 except ImportError:
@@ -25,6 +25,9 @@ class Client(RDBMS):
     Database client instance. This class connects to an external database using SQLAlchemy. It supports any database
     that is supported by SQLAlchemy (PostgreSQL, MariaDB, etc) and has JSON support.
     """
+
+    # Section placeholder for an object replaced by a later document with the same id
+    SECTION = object()
 
     def __init__(self, config):
         """
@@ -45,6 +48,9 @@ class Client(RDBMS):
         # SQLAlchemy parameters
         self.engine, self.dbconnection = None, None
 
+        # Ids inserted with this client
+        self.uids = set()
+
     def save(self, path):
         # Commit session and database connection
         super().save(path)
@@ -58,6 +64,38 @@ class Client(RDBMS):
         # Dispose of engine, which also closes dbconnection
         if self.engine:
             self.engine.dispose()
+
+    def insert(self, documents, index=0):
+        # Initialize connection if not open
+        self.initialize()
+
+        # Position of the last document for each id
+        documents = list(documents)
+        last = {uid: x for x, (uid, _, _) in enumerate(documents)}
+
+        # Keep the last document for each id. Earlier documents with the same id only keep their section, so that
+        # index ids still line up with the vectors.
+        unique = []
+        for x, (uid, document, tags) in enumerate(documents):
+            if last[uid] != x:
+                if isinstance(document, dict):
+                    document = document.get(self.text) if document.get(self.text) is not None else document.get(self.object)
+
+                # Objects only keep an empty section
+                document = Client.SECTION if document is not None and not isinstance(document, (str, list)) else document
+
+            unique.append((uid, document, tags))
+
+        # Replace documents and objects stored by an earlier insert call
+        uids = [uid for uid in last if uid in self.uids]
+        if uids:
+            self.batch(ids=uids)
+            self.cursor.execute(Statement.DELETE_DOCUMENTS)
+            self.cursor.execute(Statement.DELETE_OBJECTS)
+
+        self.uids.update(last)
+
+        super().insert(unique, index)
 
     def reindexstart(self):
         # Working table name
@@ -102,6 +140,11 @@ class Client(RDBMS):
 
     def insertdocument(self, uid, data, tags, entry):
         self.connection.add(Document(id=uid, data=data, tags=tags, entry=entry))
+
+    def loadobject(self, uid, obj, tags, entry):
+        # Skip objects replaced by a later document with the same id
+        if obj is not Client.SECTION:
+            super().loadobject(uid, obj, tags, entry)
 
     def insertobject(self, uid, data, tags, entry):
         self.connection.add(Object(id=uid, object=data, tags=tags, entry=entry))

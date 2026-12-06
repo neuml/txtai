@@ -1177,6 +1177,33 @@ class Common:
             finally:
                 del self.embeddings.config["batch"]
 
+        def testUpsertDocuments(self):
+            """
+            Test index and upsert with documents that share the same id
+            """
+
+            embeddings = Embeddings({"path": "sentence-transformers/nli-mpnet-base-v2", "content": self.backend})
+
+            # Create an index with two documents for the same id in the same batch
+            data = [{"id": uid, "text": text} for uid, text in enumerate(self.data)]
+            data.append({"id": 5, "text": "Make huge profits without work", "category": "spam"})
+            embeddings.index(data)
+
+            # Update data, with documents for the same id in separate batches
+            embeddings.config["batch"] = 1
+            data = [{"id": 0, "text": "Feel good story: baby panda born", "category": "old"}, {"id": 0, "text": "Not good news", "category": "new"}]
+            embeddings.upsert(data)
+
+            # Search for best match
+            result = embeddings.search("select text, category from txtai where similar('feel good story')", 1)[0]
+            self.assertEqual(result["text"], "Feel good story: baby panda born")
+            self.assertEqual(result["category"], "new")
+
+            # Each id has a single document
+            self.assertEqual(embeddings.search("select category from txtai where id = '5'"), [{"category": "spam"}] * 2)
+
+            embeddings.close()
+
         def category(self):
             """
             Content backend category.
