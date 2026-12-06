@@ -8,6 +8,7 @@ import tempfile
 import unittest
 import weakref
 
+from contextlib import contextmanager
 from unittest.mock import patch
 
 import numpy as np
@@ -37,6 +38,118 @@ class TestMultiVector(unittest.TestCase):
             "Maine man wins $1M from $25 lottery ticket",
             "Make huge profits without work, earn up to $100,000 a day",
         ]
+
+    def testCandidateScoreBatches(self):
+        """
+        Test that candidate scoring bounds document batches and ranks ties across batch boundaries.
+        """
+
+        # A long document increases padding only for its own batch. The best match is in the last batch.
+        texts = ["north"] * 257
+        texts[0], texts[128], texts[-1] = " ".join(["north"] * 32), "west", "east"
+        ids = [f"doc{i:03}" for i in range(len(texts))]
+        documents = dict(zip(ids, texts))
+        shapes, einsum = [], torch.einsum
+
+        def record(equation, queries, data):
+            shapes.append(data.shape)
+            return einsum(equation, queries, data)
+
+        for content in [False, True]:
+            with self.subTest(content=content), self.localvectors(content) as embeddings:
+                embeddings.index(list(documents.items()))
+                store = embeddings.multivector
+
+                # These unit vectors are exactly representable with the store's quantization.
+                # A single LateEncoder.score call gives the original ranking, including ties at the cutoff.
+                ordered = [uid for _, uid in embeddings.database.ids(ids)] if content else embeddings.ids
+                rows = store.encoder.encode([documents[uid] for uid in ordered], "data")
+                query = store.encoder.encode(["east"], "query")
+                for limit in [None, 0, 1, 4, 128, len(ids) + 1]:
+                    with self.subTest(limit=limit):
+                        expected = [(ordered[i], score) for i, score in store.encoder.score(query, rows, limit)[0]]
+                        store.encoder.model.encode.reset_mock()
+                        shapes.clear()
+                        with patch.object(torch, "einsum", record):
+                            actual = store.score("east", ids, limit)
+                        self.assertEqual(actual, expected)
+
+                        if limit == 4:
+                            store.encoder.model.encode.assert_called_once_with(["east"], category="query")
+                            self.assertEqual(sum(count for count, _, _ in shapes), len(ids))
+                            self.assertLessEqual(max(count for count, _, _ in shapes), 128)
+                            self.assertLess(sum(count * length for count, length, _ in shapes), len(ids) * 32)
+
+    def testCandidateScoreRoundTrip(self):
+        """
+        Compare both scoring paths to per-document MaxSim after loading quantized token rows.
+        """
+
+        documents = [("a", "rising falling"), ("b", "falling"), ("c", "west"), ("d", "southwest")]
+        ids = [uid for uid, _ in documents]
+        queries = ["north", "east north"]
+        with tempfile.TemporaryDirectory() as directory, self.localvectors(True) as embeddings:
+            embeddings.index(documents)
+            embeddings.save(directory)
+            embeddings.load(directory)
+            store = embeddings.multivector
+
+            # The reference uses each document's own unpadded rows and per-row scales.
+            # The two query lengths also exercise the padded query dimension in batchsearch.
+            expected = [self.reference(store, query, ids) for query in queries]
+            self.assertGreater(len(np.unique(store.scales)), 1)
+            self.assertLess(expected[0][-1][1], 0)
+
+            candidates = ["d", "b", "a"]
+            for size in [1, 2, len(ids)]:
+                with self.subTest(batchsize=size), patch.object(store, "batchsize", size):
+                    scanned = store.batchsearch(queries, 3)
+                    for query, ranked, matches in zip(queries, expected, scanned):
+                        # Batch search returns internal slots, candidate scoring resolves external ids.
+                        self.assertResults([(ids[i], score) for i, score in matches], ranked[:3])
+                        self.assertResults(store.score(query, candidates), [(uid, score) for uid, score in ranked if uid in candidates])
+
+    def testCandidateScoreSections(self):
+        """
+        Test that a candidate id resolves to every indexed section even across scoring batches.
+        """
+
+        # The first and third sections share an external id but point to different token rows.
+        documents = [("article", "east"), ("other", "north"), ("article", "west"), ("outside", "east")]
+        expected = [("article", 1.0), ("other", 0.0), ("article", -1.0)]
+        for content in [False, True]:
+            with self.subTest(content=content), self.localvectors(content) as embeddings:
+                embeddings.index(documents)
+                store = embeddings.multivector
+                with patch.object(store, "batchsize", 1):
+                    # Repeated requested ids must neither duplicate nor collapse the stored sections.
+                    ids = ["article", "other", "article"]
+                    self.assertEqual(store.score("east", ids), expected)
+                    self.assertEqual(store.score("east", ids, 2), expected[:2])
+                    self.assertEqual(store.score("east", ["article"]), [expected[0], expected[2]])
+
+    def testCandidateScoreSubset(self):
+        """
+        Test external candidate resolution across deleted and non-text slots with different batch sizes.
+        """
+
+        documents = [("a", "west"), ("removed", "east"), ("object", {"object": b"bytes"}), ("b", "north"), ("omitted", "east"), ("c", "east north")]
+        for content in [False, True]:
+            with self.subTest(content=content), self.localvectors(content) as embeddings:
+                embeddings.index(documents)
+                embeddings.delete(["removed"])
+                store = embeddings.multivector
+                ids = ["c", "missing", "removed", "object", "a", "b"]
+
+                # Two query tokens distinguish mean MaxSim from taking the single largest dot product.
+                expected = [("c", 1.0), ("b", 0.5), ("a", -0.5)]
+                for size in [1, 2, len(ids)]:
+                    with self.subTest(batchsize=size), patch.object(store, "batchsize", size):
+                        self.assertEqual(store.score("east north", iter(ids)), expected)
+                        self.assertEqual(store.score("east north", ids, 2), expected[:2])
+                store.encoder.model.encode.reset_mock()
+                self.assertEqual(store.score("east north", ["removed", "missing", "object"]), [])
+                store.encoder.model.encode.assert_not_called()
 
     def testFactoryCustom(self):
         """
@@ -755,6 +868,32 @@ class TestMultiVector(unittest.TestCase):
         """
 
         return Embeddings(content=content, multivector={"path": "neuml/colbert-bert-tiny", "gpu": False}, **kwargs)
+
+    @contextmanager
+    def localvectors(self, content):
+        """
+        Build a local multi-vector index with axis-aligned and oblique unit vectors.
+        """
+
+        def encode(texts, **_):
+            vectors = {
+                "east": [1, 0],
+                "west": [-1, 0],
+                "north": [0, 1],
+                "rising": [0.6, 0.8],
+                "falling": [12 / 13, -5 / 13],
+                "southwest": [-0.8, -0.6],
+            }
+            tokens = [text.split() for text in texts]
+            rows = np.zeros((len(tokens), max(len(words) for words in tokens), 2), dtype=np.float32)
+            for i, words in enumerate(tokens):
+                rows[i, : len(words)] = [vectors[word] for word in words]
+            return rows
+
+        with patch("txtai.pipeline.text.lateencoder.PoolingFactory.create") as create:
+            create.return_value.encode.side_effect = encode
+            with self.componentonly(content) as embeddings:
+                yield embeddings
 
     def multivector(self, content=True, **kwargs):
         """
