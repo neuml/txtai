@@ -174,11 +174,13 @@ LIMIT 1
 """)
 ```
 
-### Regular expressions with SQLite
+### Regular expressions
 
-The SQLite content database provides `REGEXP` using Python regular-expression
-syntax. NULL values do not match. A custom function named `regexp` can override
-the default; SQLite passes the pattern first and the column value second:
+`REGEXP` is a supported operator. SQLite internally maps it as a function
+that is to be user defined. The SQLite content database provides `REGEXP`
+using Python regular-expression syntax. NULL values do not match. A custom
+function named `regexp` can override the default; SQLite passes the pattern
+first and the column value second:
 
 ```python
 import re
