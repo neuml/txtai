@@ -191,3 +191,24 @@ class TestFaiss(DenseTest):
             with self.subTest(quantize=quantize):
                 ann = ANNFactory.create({"backend": "faiss", "dimensions": 4, "quantize": quantize})
                 self.assertEqual(ann.configure(100, 100), expected)
+
+    def faissmodel(self, length, settings):
+        """
+        Builds a seeded Faiss model.
+
+        Args:
+            length: number of rows to generate
+            settings: Faiss settings
+
+        Returns:
+            Faiss model and random number generator
+        """
+
+        rng = np.random.default_rng(0)
+        data = rng.random((length, 8), dtype=np.float32)
+        self.normalize(data)
+
+        model = ANNFactory.create({"backend": "faiss", "dimensions": data.shape[1], "faiss": settings})
+        model.index(data)
+
+        return model, rng
