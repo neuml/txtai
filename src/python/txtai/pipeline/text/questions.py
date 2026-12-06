@@ -53,8 +53,7 @@ class Questions(HFModel):
                 startlogits, endlogits = (outputs.start_logits, outputs.end_logits) if hasattr(outputs, "start_logits") else outputs
 
                 # Get best span as answer
-                start = startlogits.argmax()
-                end = endlogits.argmax()
+                start, end = self.span(startlogits[0], endlogits[0])
                 answer = self.answer(contexts[x], tokens, start, end)
 
                 # Calculate span score
@@ -72,6 +71,25 @@ class Questions(HFModel):
                 answers.append(None)
 
         return answers
+
+    def span(self, startlogits, endlogits):
+        """
+        Finds the best answer span. This is the (start, end) token pair with the highest combined
+        score where the end token doesn't come before the start token.
+
+        Args:
+            startlogits: start token logits
+            endlogits: end token logits
+
+        Returns:
+            (start, end) token indices
+        """
+
+        # Score all (start, end) token pairs and exclude pairs that end before they start
+        scores = startlogits.unsqueeze(1) + endlogits.unsqueeze(0)
+        scores = scores.masked_fill(torch.ones_like(scores, dtype=torch.bool).tril(-1), float("-inf"))
+
+        return divmod(scores.argmax().item(), scores.shape[1])
 
     def answer(self, context, tokens, start, end):
         """
