@@ -127,6 +127,59 @@ class TestKeyword(unittest.TestCase):
         scoring.delete([0, len(self.data) + 100])
         self.assertNotIn(0, scoring.documents)
 
+    def testDeleteStatsConsistency(self):
+        """
+        Test that delete and upsert update scoring stats to match a fresh index
+        """
+
+        data = [
+            (0, "capital ratio report", None),
+            (1, "liquidity rule", None),
+            (2, "audit penalty deadline", None),
+        ]
+
+        for method in ["bm25", "tfidf", "sif"]:
+            for terms in [False, True]:
+                with self.subTest(method=method, terms=terms):
+                    config = {"method": method, "content": True}
+                    if terms:
+                        config["terms"] = True
+
+                    # Delete case: index 3 documents then delete one
+                    deleted = ScoringFactory.create(config)
+                    deleted.index(data)
+                    deleted.delete([2])
+
+                    # Fresh case: index the remaining 2 documents
+                    fresh = ScoringFactory.create(config)
+                    fresh.index(data[:2])
+
+                    # Stats must match
+                    self.assertEqual(deleted.total, fresh.total)
+                    self.assertEqual(dict(deleted.wordfreq), dict(fresh.wordfreq))
+                    self.assertEqual(dict(deleted.docfreq), dict(fresh.docfreq))
+
+                    # Scores must match
+                    self.assertEqual(deleted.search("liquidity", 5), fresh.search("liquidity", 5))
+
+                    # Upsert case: index 3 documents then upsert (delete + re-insert) the first
+                    upserted = ScoringFactory.create(config)
+                    upserted.index(data)
+                    upserted.delete([0])
+                    upserted.upsert([(0, "liquidity rule amend", None)])
+
+                    # Fresh case: index the same final documents
+                    freshupsert = ScoringFactory.create(config)
+                    freshupsert.index([(0, "liquidity rule amend", None), data[1], data[2]])
+
+                    # Stats must match
+                    self.assertEqual(upserted.total, freshupsert.total)
+                    self.assertEqual(dict(upserted.wordfreq), dict(freshupsert.wordfreq))
+                    self.assertEqual(dict(upserted.docfreq), dict(freshupsert.docfreq))
+
+                    # Scores must match
+                    self.assertEqual(upserted.search("liquidity", 5), freshupsert.search("liquidity", 5))
+
     def testDeleteMixedTerms(self):
         """
         Test that common term scoring cannot restore deleted keyword results
@@ -392,7 +445,10 @@ class TestKeyword(unittest.TestCase):
                                 self.assertEqual(scoring.batchsearch(texts), expected)
 
                             # IDs must still identify the same document when deleting after a reload.
+                            # Deletes also refresh the scoring stats, hence expected scores are
+                            # recomputed against a fresh index of the remaining documents.
                             scoring.delete([ids[0]])
+                            expected = scoring.batchsearch(texts)
                             scoring.save(copy)
                             scoring.close()
                             scoring = ScoringFactory.create(config)

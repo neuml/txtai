@@ -1022,7 +1022,9 @@ class Embeddings:
         if self.ann:
             self.ann.close()
 
-        return ANNFactory.create(self.config) if self.config.get("path") or self.defaultallowed() else None
+        # Create ANN when a dense vector model path is set or a dimensions is available from indexed vectors.
+        # Note that dimensions is only set when dense vectors were built (i.e. index() ran with a vector model)
+        return ANNFactory.create(self.config) if self.config.get("path") or self.config.get("dimensions") or self.defaultallowed() else None
 
     def createdatabase(self):
         """

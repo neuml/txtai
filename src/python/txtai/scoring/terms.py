@@ -38,6 +38,7 @@ class Terms:
 
     INSERT_TERM = "INSERT OR REPLACE INTO terms VALUES (?, ?, ?)"
     SELECT_TERMS = "SELECT ids, freqs FROM terms WHERE term = ?"
+    SELECT_ALL_TERMS = "SELECT term, ids, freqs FROM terms"
     WILDCARD_TERMS = "SELECT term FROM terms WHERE term LIKE ? ESCAPE '\\'"
 
     # Documents table
@@ -128,18 +129,93 @@ class Terms:
 
         Args:
             ids: ids to delete
+
+        Returns:
+            list of ids deleted
         """
 
         # Single pass over the ids to mark every index id for the requested ids, including re-added ids
         requested = set(ids)
         if not requested:
-            return
+            return []
 
-        deletes = set(self.deletes)
+        # List of deleted ids
+        deletes = []
+
+        # Set of deleted index ids
+        deleted = set(self.deletes)
         for indexid, uid in enumerate(self.ids):
-            if uid in requested and indexid not in deletes:
+            if uid in requested and indexid not in deleted:
                 self.deletes.append(indexid)
-                deletes.add(indexid)
+                deleted.add(indexid)
+                deletes.append(uid)
+
+        return deletes
+
+    def deletestats(self, ids):
+        """
+        Retrieves the tokens for each id. This method reads the tokens for each document
+        from the underlying term frequency sparse arrays. It's used to update scoring stats
+        on delete.
+
+        Args:
+            ids: ids to delete
+
+        Returns:
+            list of token lists, one per id
+        """
+
+        # Nothing to do if there is no data
+        if not self.ids:
+            return []
+
+        # Map from id to index ids
+        requested = set(ids)
+
+        # Build token lists for each matching index id. This must run BEFORE the ids are marked
+        # as deleted to capture the tokens from the documents being deleted.
+        documents = {}
+        if ids:
+            requested = set(ids)
+            for indexid, uid in enumerate(self.ids):
+                if uid in requested and indexid not in self.deletes:
+                    documents[indexid] = []
+
+            # Retrieve term frequency entries for all documents
+            if documents:
+                self.index()
+
+                # Read each term frequency entry and group tokens by document
+                for term in self.cursor.execute(Terms.SELECT_ALL_TERMS):
+                    uids = self.buffer(term[1])
+                    freqs = self.buffer(term[2])
+                    for indexid, freq in zip(uids, freqs):
+                        if indexid in documents:
+                            documents[indexid].extend([term[0]] * freq)
+
+        # Sort by index id to preserve document order
+        return [tokens for indexid, tokens in sorted(documents.items()) if tokens]
+
+    def buffer(self, value):
+        """
+        Converts a stored term frequency array to a list of integers.
+
+        Args:
+            value: stored term frequency array bytes
+
+        Returns:
+            list of ints
+        """
+
+        # Convert to array
+        values = array("q")
+        values.frombytes(value)
+
+        # Storage format is always little endian
+        if sys.byteorder == "big":
+            values.byteswap()
+
+        return values.tolist()
 
     def index(self):
         """
