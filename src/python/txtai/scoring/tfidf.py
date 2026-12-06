@@ -91,6 +91,11 @@ class TFIDF(Scoring):
                 index = index + 1 if index is not None else None
 
     def delete(self, ids):
+        # Subtract stats for deleted documents, if necessary. This must run BEFORE the ids are
+        # deleted from the terms index to capture the tokens from the documents being deleted.
+        if self.total:
+            self.deletestats(ids)
+
         # Delete from terms index
         if self.terms:
             self.terms.delete(ids)
@@ -99,6 +104,54 @@ class TFIDF(Scoring):
         if self.documents:
             for uid in ids:
                 self.documents.pop(uid, None)
+
+    def deletestats(self, ids):
+        """
+        Subtracts word frequency, document frequency and document count stats for ids.
+        This keeps the scoring statistics consistent with the remaining documents,
+        ensuring scores match a freshly built index with the same documents.
+
+        Args:
+            ids: ids to delete
+        """
+
+        # Nothing to do if there is no data to remove
+        if not self.total:
+            return
+
+        # Document token counts - stored terms index when available, document content otherwise
+        lengths = []
+
+        # Retrieve tokens per document from the terms index
+        if self.terms:
+            lengths = self.terms.deletestats(ids)
+        elif self.documents:
+            # Tokenize documents, if necessary
+            for uid in ids:
+                document = self.documents.get(uid)
+                if document is not None:
+                    if isinstance(document, str):
+                        document = self.tokenize(document)
+                    elif document and not isinstance(document, list):
+                        document = self.tokenize(str(document))
+                    lengths.append(document)
+
+        if lengths:
+            # Subtract token frequency and document frequency stats
+            for tokens in lengths:
+                if tokens:
+                    self.wordfreq.subtract(Counter(tokens))
+                    self.docfreq.subtract(Counter(set(tokens)))
+
+            # Subtract document count and remove terms no longer in the index
+            self.total -= len(lengths)
+            self.wordfreq += Counter()
+            self.docfreq += Counter()
+            self.wordfreq = Counter({word: count for word, count in self.wordfreq.items() if count > 0})
+            self.docfreq = Counter({word: count for word, count in self.docfreq.items() if count > 0})
+
+            # Recompute index stats and idf
+            self.index()
 
     def index(self, documents=None):
         # Call base method

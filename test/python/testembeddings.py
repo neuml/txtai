@@ -15,6 +15,15 @@ from txtai.embeddings import Documents, Embeddings, IndexIds, Reducer
 from txtai.serialize import SerializeFactory
 
 
+class CatTransform:
+    """
+    Transform function that maps text to vectors based on the presence of a word.
+    """
+
+    def __call__(self, data):
+        return np.array([[1.0, 0.0] if "cat" in text else [0.0, 1.0] for text in data], dtype=np.float32)
+
+
 class TestEmbeddings(unittest.TestCase):
     """
     Embeddings tests.
@@ -178,6 +187,49 @@ class TestEmbeddings(unittest.TestCase):
 
         self.assertEqual(self.embeddings.count(), 5)
         self.assertEqual(uid, 5)
+
+    def testDeleteKeywordStats(self):
+        """
+        Test that delete and upsert update keyword scoring stats to match a fresh index
+        """
+
+        data = [
+            (0, "capital ratio report", None),
+            (1, "liquidity rule", None),
+            (2, "audit penalty deadline", None),
+        ]
+
+        for terms in [False, True]:
+            with self.subTest(terms=terms):
+                config = {"keyword": True, "content": True}
+                if terms:
+                    config["scoring"] = {"method": "bm25", "terms": True}
+
+                # Delete case: index 3 documents then delete one
+                deleted = Embeddings(config)
+                deleted.index(data)
+                deleted.delete([2])
+
+                # Fresh case: index the remaining 2 documents
+                fresh = Embeddings(config)
+                fresh.index(data[:2])
+
+                # Scoring stats and search results must match
+                self.assertEqual(deleted.scoring.total, fresh.scoring.total)
+                self.assertEqual(deleted.search("liquidity", 5), fresh.search("liquidity", 5))
+
+                # Upsert case: index 3 documents then upsert the first
+                upserted = Embeddings(config)
+                upserted.index(data)
+                upserted.upsert([(0, "liquidity rule amend", None)])
+
+                # Fresh case: index the same final documents
+                freshupsert = Embeddings(config)
+                freshupsert.index([(0, "liquidity rule amend", None), data[1], data[2]])
+
+                # Scoring stats and search results must match
+                self.assertEqual(upserted.scoring.total, freshupsert.scoring.total)
+                self.assertEqual(upserted.search("liquidity", 5), freshupsert.search("liquidity", 5))
 
     def testDeleteIds(self):
         """
@@ -367,6 +419,38 @@ class TestEmbeddings(unittest.TestCase):
             results = embeddings.similarity(query, list(rows))
             self.assertEqual([uid for uid, _ in results], [0, 1, 2])
             self.assertTrue(np.allclose([score for _, score in results], [0.989949, 0.948683, 0.707107]))
+
+    @patch.dict(os.environ, {"ALLOW_RESOLVE_TRANSFORM": "True"})
+    def testExternalNoModelPath(self):
+        """
+        Test external vectors with keyword, defaults=False and hybrid configurations
+        """
+
+        data = [(0, "the cat sat", None), (1, "a dog barked", None)]
+
+        for config in [{"keyword": True}, {"defaults": False}, {"hybrid": True}]:
+            with self.subTest(config=config):
+                # External vectors have no model path. An ANN must still be created when
+                # keyword=True or defaults=False is set since dense vectors are indexed.
+                embeddings = Embeddings({"method": "external", "transform": "testembeddings.CatTransform", "content": True, **config})
+                embeddings.index(data)
+
+                # ANN must be created and search must work
+                self.assertIsNotNone(embeddings.ann)
+                self.assertEqual(embeddings.search("cat", 1)[0]["id"], "0")
+
+                # Generate temp file path
+                index = os.path.join(tempfile.gettempdir(), "embeddings.externalnomodelpath")
+
+                # Test save/load
+                embeddings.save(index)
+                embeddings.close()
+                embeddings = Embeddings({"method": "external", "transform": "testembeddings.CatTransform", "content": True, **config})
+                embeddings.load(index)
+
+                # ANN must be loaded and search must work
+                self.assertIsNotNone(embeddings.ann)
+                self.assertEqual(embeddings.search("cat", 1)[0]["id"], "0")
 
     def testHybrid(self):
         """
