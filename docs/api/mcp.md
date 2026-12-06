@@ -2,7 +2,7 @@
 
 The [Model Context Protocol (MCP)](https://modelcontextprotocol.io/introduction) is an open standard that enables developers to build secure, two-way connections between their data sources and AI-powered tools.
 
-The API can be configured to handle MCP requests. All enabled endpoints set in the API configuration are automatically added as MCP tools.
+The API can be configured to handle MCP requests. All enabled endpoints set in the API configuration are automatically added as MCP tools. Each tool is named after its endpoint path, for example `search` for `/search` and `v1_chat_completions` for `/v1/chat/completions`.
 
 ```yaml
 mcp: boolean|dict
@@ -12,9 +12,23 @@ When `mcp` is a boolean, default arguments are used. When `mcp` is a dictionary 
 
 ```yaml
 mcp:
+  tools: list of tools to expose, defaults to all enabled endpoints (list)
   clientargs: http client options (dict)
   mcpargs: FastMCP.from_fastapi options (dict)
 ```
+
+`tools` limits which endpoints are exposed over MCP. The other endpoints are still served over the REST API. For example, the following configuration accepts writes over REST but only gives MCP clients search tools.
+
+```yaml
+writable: true
+
+mcp:
+  tools: [search, batchsearch, count]
+```
+
+Tools are annotated so that MCP clients can tell what they do. Endpoints that only read are marked `readOnlyHint`. Endpoints that change the index are marked as writes, and `delete`, `index` and `reindex` are also marked `destructiveHint`, since they remove or replace indexed data. `agent` and `workflow` run configured tasks, so they aren't annotated.
+
+Tool names can be overridden with `mcpargs.mcp_names`, which maps an endpoint's operation id (for example `search_search_get`) to a tool name.
 
 See the following links for details on the options.
 
