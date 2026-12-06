@@ -1022,7 +1022,11 @@ class Embeddings:
         if self.ann:
             self.ann.close()
 
-        return ANNFactory.create(self.config) if self.config.get("path") or self.defaultallowed() else None
+        return (
+            ANNFactory.create(self.config)
+            if self.config.get("path") or self.config.get("dimensions") or self.defaultallowed()
+            else None
+        )
 
     def createdatabase(self):
         """
