@@ -3,6 +3,7 @@ SQLite module
 """
 
 import os
+import re
 import sqlite3
 
 from .embedded import Embedded
@@ -30,6 +31,10 @@ class SQLite(Embedded):
         return self.cursor
 
     def addfunctions(self):
+        if self.connection:
+            if not any(name.lower() == "regexp" for name, _, _, _ in self.functions or []):
+                self.connection.create_function("regexp", 2, self.regexp)
+
         if self.connection and self.functions:
             # Enable callback tracebacks to show user-defined function errors
             sqlite3.enable_callback_tracebacks(True)
@@ -37,6 +42,11 @@ class SQLite(Embedded):
             # Create database functions
             for name, argcount, fn, deterministic in self.functions:
                 self.connection.create_function(name, argcount, fn, deterministic=deterministic if deterministic is not None else False)
+
+    @staticmethod
+    def regexp(pattern, value):
+        """Match a SQLite REGEXP pattern against a non-null value."""
+        return pattern is not None and value is not None and re.search(pattern, value) is not None
 
     def copy(self, path):
         # Delete existing file, if necessary

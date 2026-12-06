@@ -629,6 +629,22 @@ class TestSQL(unittest.TestCase):
         finally:
             db.close()
 
+    def testSQLiteRegexpDefaultAndOverride(self):
+        """SQLite provides REGEXP by default and respects a custom implementation."""
+        db = DatabaseFactory.create({"content": True})
+        db.initialize()
+        try:
+            self.assertEqual(db.cursor.execute("select 'alpha' regexp '^a', 'beta' regexp '^a', NULL regexp '^a'").fetchone(), (1, 0, 0))
+        finally:
+            db.close()
+
+        db = DatabaseFactory.create({"content": True, "functions": [{"name": "REGEXP", "argcount": 2, "function": lambda p, v: 7}]})
+        db.initialize()
+        try:
+            self.assertEqual(db.cursor.execute("select 'alpha' regexp '^a'").fetchone(), (7,))
+        finally:
+            db.close()
+
     def testStatementWhitespace(self):
         """
         Test insignificant whitespace around SQL tokens and a trailing semicolon is accepted

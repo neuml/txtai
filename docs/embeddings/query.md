@@ -176,9 +176,9 @@ LIMIT 1
 
 ### Regular expressions with SQLite
 
-SQLite does not provide a `REGEXP` function by default. To use `REGEXP` in a
-query with the SQLite content database, register one as a custom function.
-SQLite calls it with the pattern first and the column value second:
+The SQLite content database provides `REGEXP` using Python regular-expression
+syntax. NULL values do not match. A custom function named `regexp` can override
+the default; SQLite passes the pattern first and the column value second:
 
 ```python
 import re
