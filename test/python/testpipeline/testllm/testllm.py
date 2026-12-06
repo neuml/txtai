@@ -178,6 +178,10 @@ class TestLLM(unittest.TestCase):
         model = LLM("sshleifer/tiny-gpt2")
         self.assertIsNotNone(model("Hello, how are", stop=["you"]))
 
+        # Generation ends at the first stop string, with and without streaming
+        self.assertEqual(model("Hello, how are", maxlength=20, do_sample=False, stop=["factors"]), "factors")
+        self.assertEqual("".join(model("Hello, how are", maxlength=20, do_sample=False, stop=["factors"], stream=True)).strip(), "factors")
+
     def testStream(self):
         """
         Test streaming generation
