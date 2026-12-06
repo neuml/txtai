@@ -105,6 +105,21 @@ def initialize(application):
         MCP ASGI application if MCP is enabled, None otherwise
     """
 
+    # Add Model Context Protocol (MCP) service, if applicable
+    return createmcp(application, configure(application))
+
+
+def configure(application):
+    """
+    Loads the configuration, creates the API instance and adds routes to application.
+
+    Args:
+        application: FastAPI application to configure
+
+    Returns:
+        configuration
+    """
+
     # pylint: disable=W0603
     global INSTANCE
 
@@ -139,8 +154,7 @@ def initialize(application):
             extension = APIFactory.get(extension.strip(), Extension)()
             extension(application)
 
-    # Add Model Context Protocol (MCP) service, if applicable
-    return createmcp(application, config)
+    return config
 
 
 def enabled(config, name):
@@ -172,30 +186,74 @@ def createmcp(application, config):
 
     mcp = config.get("mcp")
     if mcp:
-        # HTTP Client arguments
-        defaults = {"base_url": "http://apiserver", "timeout": 100}
-        clientargs = mcp.get("clientargs", {}) if isinstance(mcp, dict) else {}
-        clientargs = {**defaults, **clientargs}
-
-        # Forward the caller's Authorization header, so API dependencies such as TOKEN authorize tool calls
-        hooks = dict(clientargs.get("event_hooks", {}))
-        hooks["request"] = [authorization, *hooks.get("request", [])]
-        clientargs["event_hooks"] = hooks
-
-        # MCP service arguments
-        mcpargs = mcp.get("mcpargs", {}) if isinstance(mcp, dict) else {}
-        tools = mcp.get("tools") if isinstance(mcp, dict) else None
-
-        # Create MCP server with a tool for each API endpoint, or for each endpoint listed in tools
-        server = FastMCP.from_fastapi(application, httpx_client_kwargs=clientargs, **{**mcpargs, **mcpoptions(application, tools, mcpargs)})
-
         # Serve MCP over streamable HTTP at /mcp
-        mcp = server.http_app(path="/mcp")
+        mcp = mcpserver(application, mcp).http_app(path="/mcp")
         application.mount("/", mcp)
 
         return mcp
 
     return None
+
+
+def mcpserver(application, mcp):
+    """
+    Creates a MCP server with a tool for each API endpoint and a resource with information about the embeddings index.
+
+    Args:
+        application: FastAPI Application
+        mcp: MCP configuration, True or a dictionary of options
+
+    Returns:
+        FastMCP server
+    """
+
+    # HTTP Client arguments
+    defaults = {"base_url": "http://apiserver", "timeout": 100}
+    clientargs = mcp.get("clientargs", {}) if isinstance(mcp, dict) else {}
+    clientargs = {**defaults, **clientargs}
+
+    # Forward the caller's Authorization header, so API dependencies such as TOKEN authorize tool calls
+    hooks = dict(clientargs.get("event_hooks", {}))
+    hooks["request"] = [authorization, *hooks.get("request", [])]
+    clientargs["event_hooks"] = hooks
+
+    # MCP service arguments
+    mcpargs = mcp.get("mcpargs", {}) if isinstance(mcp, dict) else {}
+    tools = mcp.get("tools") if isinstance(mcp, dict) else None
+
+    # Create MCP server with a tool for each API endpoint, or for each endpoint listed in tools
+    server = FastMCP.from_fastapi(application, httpx_client_kwargs=clientargs, **{**mcpargs, **mcpoptions(application, tools, mcpargs)})
+
+    # Read-only information about the embeddings index, so clients can see what they're connected to
+    server.resource("txtai://embeddings/info", name="embeddings_info", mime_type="application/json")(embeddingsinfo)
+
+    return server
+
+
+def embeddingsinfo():
+    """
+    Gets information about the embeddings index of the API instance. Only fields that describe the index are included,
+    since the configuration can hold credentials such as database urls.
+
+    Returns:
+        embeddings index information, None if the API instance doesn't have an embeddings index
+    """
+
+    embeddings = INSTANCE.embeddings if INSTANCE else None
+    if not embeddings:
+        return None
+
+    config = embeddings.config if embeddings.config else {}
+    return {
+        "count": embeddings.count(),
+        "path": config.get("path"),
+        "dimensions": config.get("dimensions"),
+        "backend": config.get("backend"),
+        "dense": bool(embeddings.isdense()),
+        "sparse": bool(embeddings.issparse()),
+        "content": bool(config.get("content")),
+        "graph": bool(config.get("graph")),
+    }
 
 
 def mcpoptions(application, tools, mcpargs):
