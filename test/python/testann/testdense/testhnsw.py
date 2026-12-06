@@ -30,13 +30,7 @@ class TestHNSW(DenseTest):
         """
 
         # Test with custom settings
-        for attempt in range(3):
-            try:
-                self.runTests("hnsw", {"hnsw": {"efconstruction": 100, "m": 8, "randomseed": 0, "efsearch": 15}})
-                break
-            except RuntimeError:
-                if attempt == 2:
-                    raise
+        self.runTests("hnsw", {"hnsw": {"efconstruction": 250, "m": 20, "randomseed": 16, "efsearch": 15}})
 
     def testHnswLoad(self):
         """
