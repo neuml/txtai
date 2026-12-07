@@ -64,7 +64,10 @@ class TestSQLite(Common.TestRDBMS):
         self.assertEqual(int(result["length"]), 39)
 
     def testRegexpDefault(self):
-        """The default regexp works through an embeddings query."""
+        """
+        Test default regexp function
+        """
+
         embeddings = Embeddings(keyword=True, content=self.backend)
         try:
             embeddings.index([(0, "alpha", None), (1, "beta", None)])
@@ -75,7 +78,10 @@ class TestSQLite(Common.TestRDBMS):
             embeddings.close()
 
     def testRegexpFunction(self):
-        """A custom regexp overrides the default irrespective of name case."""
+        """
+        Test custom regexp overrides the default
+        """
+
         embeddings = Embeddings(
             keyword=True, content=self.backend, functions=[{"name": "REGEXP", "argcount": 2, "function": "testdatabase.testsqlite.matchall"}]
         )
@@ -113,5 +119,8 @@ def length(text):
 
 
 def matchall(pattern, value):
-    """Custom regexp for override testing."""
+    """
+    Custom regexp function.
+    """
+
     return bool(pattern) and value is not None
