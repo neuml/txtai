@@ -113,6 +113,20 @@ class Common:
             result = embeddings.search("select id from txtai where cast(n as integer) > 9 order by id")
             self.assertEqual([x["id"] for x in result], ["0", "2"])
 
+        def testCastSection(self):
+            """
+            Test a cast in a query doesn't exclude rows without a JSON document
+            """
+
+            embeddings = Embeddings({"keyword": True, "content": self.backend})
+            embeddings.index(["first", {"text": "second", "flag": 1}])
+
+            for cast in ["cast", "CAST"]:
+                result = embeddings.search(f"select text from txtai where {cast}(id as integer) = 0")
+                self.assertEqual(result, [{"text": "first"}])
+
+            embeddings.close()
+
         def testCheckpoint(self):
             """
             Test embeddings index checkpoints
@@ -568,6 +582,27 @@ class Common:
             self.embeddings.load(indexupdate)
             result = self.embeddings.search("feel good story", 1)[0]
             self.assertEqual(result["text"], self.data[4])
+
+        def testNested(self):
+            """
+            Test querying nested JSON fields
+            """
+
+            embeddings = Embeddings({"keyword": True, "content": self.backend})
+            embeddings.index(
+                [
+                    {"text": "first", "my field": "x", "parent": {"child element": "abc"}},
+                    {"text": "second", "my field": "y", "parent": {"child element": "def"}},
+                ]
+            )
+
+            result = embeddings.search("select text, [parent.child element] from txtai where [parent.child element] = 'abc'")
+            self.assertEqual(result, [{"text": "first", "parent.child element": "abc"}])
+
+            result = embeddings.search("select text from txtai where [my field] = 'y'")
+            self.assertEqual(result, [{"text": "second"}])
+
+            embeddings.close()
 
         def testNoIndex(self):
             """

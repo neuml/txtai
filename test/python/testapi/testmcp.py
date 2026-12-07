@@ -24,6 +24,19 @@ embeddings:
   keyword: true
 """
 
+# Configuration that limits the MCP tools and renames one
+TOOLS = """
+writable: true
+mcp:
+  tools: [search, count, delete]
+  mcpargs:
+    mcp_names:
+      count_count_get: total
+
+embeddings:
+  keyword: true
+"""
+
 
 class TestMCP(unittest.TestCase):
     """
@@ -32,12 +45,13 @@ class TestMCP(unittest.TestCase):
 
     @staticmethod
     @contextmanager
-    def start(token=None):
+    def start(token=None, settings=MCP):
         """
         Starts a FastAPI client with the application lifespan running. The MCP service needs the lifespan to manage sessions.
 
         Args:
             token: optional authorization token
+            settings: YAML configuration
 
         Returns:
             TestClient
@@ -46,7 +60,7 @@ class TestMCP(unittest.TestCase):
         config = os.path.join(tempfile.gettempdir(), "testmcp.yml")
 
         with open(config, "w", encoding="utf-8") as output:
-            output.write(MCP)
+            output.write(settings)
 
         env = {"CONFIG": config, "API_CLASS": "txtai.api.API"}
         if token:
@@ -90,20 +104,34 @@ class TestMCP(unittest.TestCase):
         client.post("add", json=data, headers=headers)
         client.get("index", headers=headers)
 
+    def testAnnotations(self):
+        """
+        Test that tools are annotated as read-only, writing or destructive
+        """
+
+        tools = {tool["name"]: tool.get("annotations") for tool in self.rpc(self.client, "tools/list")["tools"]}
+
+        self.assertEqual(tools["search"], {"readOnlyHint": True})
+        self.assertEqual(tools["add"], {"readOnlyHint": False, "destructiveHint": False})
+        self.assertEqual(tools["delete"], {"readOnlyHint": False, "destructiveHint": True})
+        self.assertEqual(tools["index"], {"readOnlyHint": False, "destructiveHint": True})
+
     def testMCP(self):
         """
-        Test that the MCP service lists a tool for each API endpoint
+        Test that the MCP service lists a tool named after each API endpoint
         """
 
         tools = [tool["name"] for tool in self.rpc(self.client, "tools/list")["tools"]]
-        self.assertIn("search_search_get", tools)
+        self.assertIn("search", tools)
+        self.assertIn("batchsearch", tools)
+        self.assertNotIn("search_search_get", tools)
 
     def testSearch(self):
         """
         Test that the MCP search tool returns the same results as the REST endpoint
         """
 
-        result = self.rpc(self.client, "tools/call", {"name": "search_search_get", "arguments": {"query": "quartz"}})
+        result = self.rpc(self.client, "tools/call", {"name": "search", "arguments": {"query": "quartz"}})
         self.assertFalse(result["isError"])
         self.assertEqual(result["structuredContent"]["result"], self.client.get("search?query=quartz").json())
 
@@ -118,15 +146,42 @@ class TestMCP(unittest.TestCase):
             TestMCP.index(client, headers)
 
             # Valid token
-            result = self.rpc(client, "tools/call", {"name": "search_search_get", "arguments": {"query": "quartz"}}, headers)
+            result = self.rpc(client, "tools/call", {"name": "search", "arguments": {"query": "quartz"}}, headers)
             self.assertFalse(result["isError"])
             self.assertEqual(result["structuredContent"]["result"], client.get("search?query=quartz", headers=headers).json())
 
             # Invalid and missing token
             for invalid in [{"Authorization": "Bearer invalid"}, {}]:
-                result = self.rpc(client, "tools/call", {"name": "search_search_get", "arguments": {"query": "quartz"}}, invalid)
+                result = self.rpc(client, "tools/call", {"name": "search", "arguments": {"query": "quartz"}}, invalid)
                 self.assertTrue(result["isError"])
                 self.assertIn("401", result["content"][0]["text"])
+
+    def testToolNames(self):
+        """
+        Test tool names for nested route paths
+        """
+
+        self.assertEqual(application.toolname("/search"), "search")
+        self.assertEqual(application.toolname("/v1/chat/completions"), "v1_chat_completions")
+
+    def testTools(self):
+        """
+        Test that only the configured tools are exposed and that configured names take precedence
+        """
+
+        with TestMCP.start(settings=TOOLS) as client:
+            TestMCP.index(client)
+
+            tools = sorted(tool["name"] for tool in self.rpc(client, "tools/list")["tools"])
+            self.assertEqual(tools, ["delete", "search", "total"])
+
+            # Endpoints that aren't MCP tools still work over REST
+            self.assertEqual(client.post("add", json=[{"id": 2, "text": "rock"}]).status_code, 200)
+
+            # Renamed tool
+            result = self.rpc(client, "tools/call", {"name": "total", "arguments": {}})
+            self.assertFalse(result["isError"])
+            self.assertEqual(result["structuredContent"]["result"], client.get("count").json())
 
     def rpc(self, client, method, params=None, headers=None):
         """

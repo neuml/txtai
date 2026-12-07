@@ -2,12 +2,18 @@
 Optional module tests
 """
 
+import importlib
 import sys
 import unittest
+
+from unittest.mock import patch
+
+from fastapi.testclient import TestClient
 
 # pylint: disable=C0415,W0611,W0621
 import timm
 import txtai
+from txtai import api
 
 
 class TestOptional(unittest.TestCase):
@@ -192,6 +198,33 @@ class TestOptional(unittest.TestCase):
 
         with self.assertRaises(ImportError):
             from txtai.api import app
+
+        # Clustering works without the server or MCP packages.
+        from txtai.api import cluster
+
+        try:
+            with patch.dict(sys.modules, {"aiohttp": self.modules["aiohttp"]}):
+                importlib.reload(cluster)
+                self.assertEqual(cluster.Cluster({"shards": []}).count(), 0)
+        finally:
+            importlib.reload(cluster)
+
+        # The server works without clustering or MCP, unless either is enabled.
+        with patch.dict(sys.modules, {name: self.modules[name] for name in ("fastapi", "httpx", "msgpack", "PIL")}):
+            importlib.reload(sys.modules["txtai.api"])
+            from txtai.api import application
+
+            with patch.object(application.Application, "read", return_value={}):
+                with TestClient(application.create()) as client:
+                    self.assertEqual(client.get("/openapi.json").status_code, 200)
+                    self.assertIsNone(application.get().cluster)
+
+            with self.assertRaisesRegex(ImportError, "api-cluster"):
+                application.API({"cluster": {"shards": []}})
+
+            self.assertIsNone(application.createmcp(application.create(), {"mcp": False}))
+            with self.assertRaisesRegex(ImportError, "api-mcp"):
+                application.createmcp(application.create(), {"mcp": True})
 
     def testCloud(self):
         """

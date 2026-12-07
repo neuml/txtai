@@ -42,6 +42,25 @@ class TestKeyword(unittest.TestCase):
 
         self.runTests("bm25")
 
+    def testBM25CutoffTie(self):
+        """
+        Test that a common term can break a tie at the candidate cutoff
+        """
+
+        leaders = [("alpha1", "alpha alpha"), ("alpha2", "alpha"), ("beta1", "beta"), ("beta2", "beta")]
+        tied = [("winner", "gamma common"), ("twin", "gamma other")]
+        fillers = [(str(i), "common" if i < 2 else "other") for i in range(14)]
+
+        for order in [tied, tied[::-1]]:
+            with self.subTest(first=order[0][0]):
+                scoring = ScoringFactory.create({"method": "bm25", "terms": True})
+                try:
+                    scoring.index([(uid, text, None) for uid, text in leaders + order + fillers])
+                    results = scoring.search("alpha beta gamma common", 1)
+                    self.assertEqual([uid for uid, _ in results], ["winner"])
+                finally:
+                    scoring.close()
+
     def testCustom(self):
         """
         Test custom method

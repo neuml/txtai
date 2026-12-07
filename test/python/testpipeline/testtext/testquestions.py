@@ -26,3 +26,12 @@ class TestQuestions(unittest.TestCase):
 
         self.assertIsNone(questions.answer(context, tokens, cls, cls))
         self.assertEqual(questions.answer(context, tokens, start, end), "Paris")
+
+    def testSpanOrder(self):
+        """
+        Test that the answer span doesn't end before it starts
+        """
+
+        questions = Questions("distilbert-base-cased-distilled-squad", gpu=False)
+        context = "US tops 5 million confirmed virus cases. Make huge profits without work, earn up to $100,000 a day."
+        self.assertEqual(questions(["What is the profit?"], [context]), ["$100,000 a day"])

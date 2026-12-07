@@ -154,7 +154,7 @@ class RDBMS(Database):
             return self.expressions[name]["expression"]
 
         # Name is already resolved, skip
-        if name.startswith(self.jsonprefix()) or any(f"s.{s}" == name for s in sections):
+        if name.lower().startswith(self.jsonprefix().lower()) or any(f"s.{s}" == name for s in sections):
             return name
 
         # Standard columns - need prefixes
@@ -194,7 +194,7 @@ class RDBMS(Database):
 
         # Use JOIN when a JSON field is filtered, since that filter already excludes rows without a
         # documents row. GROUP BY/ORDER BY don't filter, so they keep the LEFT JOIN.
-        join = "JOIN" if where and self.jsonprefix() in where else "LEFT JOIN"
+        join = "JOIN" if where and self.jsonprefix().lower() in where.lower() else "LEFT JOIN"
 
         # Build query text
         query = Statement.TABLE_CLAUSE % (select, join)
@@ -306,7 +306,7 @@ class RDBMS(Database):
                     # Get parameters
                     name = f"expression_{key}".lower()
                     expression = values["expression"]
-                    table = "documents" if expression.startswith(self.jsonprefix()) else "sections"
+                    table = "documents" if expression.lower().startswith(self.jsonprefix().lower()) else "sections"
 
                     # Execute statement
                     self.cursor.execute(Statement.CREATE_EXPRESSION_INDEX % (name, table, expression))
@@ -561,7 +561,7 @@ class RDBMS(Database):
 
     def jsonprefix(self):
         """
-        Returns json column prefix to test for.
+        Returns json column prefix to test for. Tests are case insensitive.
 
         Returns:
             dynamic column prefix
