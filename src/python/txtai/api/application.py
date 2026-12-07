@@ -108,14 +108,13 @@ def initialize(application):
 
     config = configure(application)
 
+    # Add MCP server
     mcp = config.get("mcp")
-    if not mcp:
-        return None
+    if mcp:
+        return createmcp(application, mcp)
 
-    mcp = mcpserver(application, mcp).http_app(path="/mcp")
-    application.mount("/", mcp)
-
-    return mcp
+    # Standard API server
+    return None
 
 
 def configure(application):
@@ -179,6 +178,24 @@ def enabled(config, name):
     """
 
     return config.get("routes", {}).get(name, True)
+
+
+def createmcp(application, mcp):
+    """
+    Creates a MCP service and serves it over streamable HTTP at /mcp.
+
+    Args:
+        application: FastAPI Application
+        mcp: MCP configuration, True or a dictionary of options
+
+    Returns:
+        MCP ASGI application
+    """
+
+    mcp = mcpserver(application, mcp).http_app(path="/mcp")
+    application.mount("/", mcp)
+
+    return mcp
 
 
 def mcpserver(application, mcp):
