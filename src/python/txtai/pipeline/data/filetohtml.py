@@ -4,8 +4,7 @@ FileToHTML module
 
 import os
 import re
-
-from subprocess import Popen
+import shutil
 
 # Conditional import
 try:
@@ -112,17 +111,10 @@ class Tika(Backend):
         """
 
         # Get path to Java executable
-        path = os.environ.get("TIKA_JAVA", "java")
-
-        # pylint: disable=R1732,W0702,W1514
-        # Check if Java binary is available on path
-        try:
-            _ = Popen(path, stdout=open(os.devnull, "w"), stderr=open(os.devnull, "w"))
-        except:
-            return False
+        java = os.environ.get("TIKA_JAVA", "java")
 
         # Return True if Java is available AND Tika is installed
-        return TIKA
+        return shutil.which(java) is not None and TIKA
 
     def __init__(self):
         """
