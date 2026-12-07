@@ -66,7 +66,7 @@ jobs:
         env:
           HF_HUB_ETAG_TIMEOUT: 100
           HF_HUB_DOWNLOAD_TIMEOUT: 100
-          HF_XET_CHUNK_CACHE_SIZE_BYTES: 0
+          JAVA_TOOL_OPTIONS: "-Xmx1g"
           DOCLING_DEVICE: "cpu"
           DOCLING_INFERENCE_COMPILE_TORCH_MODELS: false
 
