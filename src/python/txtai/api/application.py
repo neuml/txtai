@@ -96,7 +96,8 @@ async def lifespan(application):
 
 def initialize(application):
     """
-    Initializes the API instance and adds routes to application.
+    Initializes the API instance, adds routes to application and serves the Model Context Protocol (MCP) service
+    over streamable HTTP at /mcp, if enabled.
 
     Args:
         application: FastAPI application to initialize
@@ -105,8 +106,16 @@ def initialize(application):
         MCP ASGI application if MCP is enabled, None otherwise
     """
 
-    # Add Model Context Protocol (MCP) service, if applicable
-    return createmcp(application, configure(application))
+    config = configure(application)
+
+    mcp = config.get("mcp")
+    if not mcp:
+        return None
+
+    mcp = mcpserver(application, mcp).http_app(path="/mcp")
+    application.mount("/", mcp)
+
+    return mcp
 
 
 def configure(application):
@@ -170,29 +179,6 @@ def enabled(config, name):
     """
 
     return config.get("routes", {}).get(name, True)
-
-
-def createmcp(application, config):
-    """
-    Create a MCP service if necessary.
-
-    Args:
-        application: FastAPI Application
-        config: configuration
-
-    Returns:
-        MCP ASGI application if MCP is enabled, None otherwise
-    """
-
-    mcp = config.get("mcp")
-    if mcp:
-        # Serve MCP over streamable HTTP at /mcp
-        mcp = mcpserver(application, mcp).http_app(path="/mcp")
-        application.mount("/", mcp)
-
-        return mcp
-
-    return None
 
 
 def mcpserver(application, mcp):
@@ -299,11 +285,11 @@ async def authorization(request):
 
 def start():
     """
-    Initializes the application without starting a server. Used for testing.
+    Initializes the API instance and routes of app without running a server. Used by tests.
     """
 
     initialize(app)
 
 
-# FastAPI instance txtai API instances
+# FastAPI application and txtai API instance
 app, INSTANCE = create(), None
