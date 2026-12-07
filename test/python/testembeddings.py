@@ -13,6 +13,19 @@ import numpy as np
 
 from txtai.embeddings import Documents, Embeddings, IndexIds, Reducer
 from txtai.serialize import SerializeFactory
+from txtai.vectors import Vectors
+
+
+class CustomVectors(Vectors):
+    """
+    Custom vectors backend without a path
+    """
+
+    def loadmodel(self, path):
+        return None
+
+    def encode(self, data, category=None):
+        return np.array([[1.0, 0.0] if "cat" in x else [0.0, 1.0] for x in data], dtype=np.float32)
 
 
 class TestEmbeddings(unittest.TestCase):
@@ -376,19 +389,24 @@ class TestEmbeddings(unittest.TestCase):
                     self.assertTrue(embeddings.isdense())
                     self.assertEqual(embeddings.search("cat", 1), expected)
 
-        # Precomputed external vectors with defaults=False roundtrip without config overrides
+        # Precomputed external vectors and custom Vectors backend without path roundtrip without config overrides
         vectors = [(0, np.array([1.0, 0.0], dtype=np.float32)), (1, np.array([0.0, 1.0], dtype=np.float32))]
-        with tempfile.TemporaryDirectory() as directory:
-            with Embeddings({"method": "external", "defaults": False}) as embeddings:
-                embeddings.index(vectors)
-                self.assertTrue(embeddings.isdense())
-                expected = embeddings.search(vectors[0][1], 1)
-                self.assertEqual(expected[0][0], 0)
-                embeddings.save(directory)
+        for config, rows, query in [
+            ({"method": "external", "defaults": False}, vectors, vectors[0][1]),
+            ({"method": "testembeddings.CustomVectors", "keyword": True}, data, "cat"),
+            ({"method": "testembeddings.CustomVectors", "defaults": False}, data, "cat"),
+        ]:
+            with self.subTest(config=config), tempfile.TemporaryDirectory() as directory:
+                with Embeddings(config) as embeddings:
+                    embeddings.index(rows)
+                    self.assertTrue(embeddings.isdense())
+                    expected = embeddings.search(query, 1)
+                    self.assertEqual(expected[0][0], 0)
+                    embeddings.save(directory)
 
-            with Embeddings().load(directory) as embeddings:
-                self.assertTrue(embeddings.isdense())
-                self.assertEqual(embeddings.search(vectors[0][1], 1), expected)
+                with Embeddings().load(directory) as embeddings:
+                    self.assertTrue(embeddings.isdense())
+                    self.assertEqual(embeddings.search(query, 1), expected)
 
         # Configs without top-level dense vectors still skip ANN creation on index and load
         for config in [
