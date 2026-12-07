@@ -347,6 +347,29 @@ class TestTextractor(unittest.TestCase):
             with self.subTest(html=html):
                 self.assertEqual(textractor(f"<html><body>{html}</body></html>"), expected)
 
+    def testHTMLTableSpans(self):
+        """
+        Test HTML tables with rowspan and colspan keep every cell in its column
+        """
+
+        # Header spans two rows, year spans two columns, row label spans two rows
+        html = (
+            "<table>"
+            "<tr><th rowspan='2'>Item</th><th colspan='2'>2025</th></tr>"
+            "<tr><th>H1</th><th>H2</th></tr>"
+            "<tr><td rowspan='2'>Sales</td><td>10</td><td>20</td></tr>"
+            "<tr><td>30</td><td>40</td></tr>"
+            "</table>"
+        )
+        self.assertMarkdown(
+            html,
+            "|Item|2025|2025|\n|---|---|---|\n|Item|H1|H2|\n|Sales|10|20|\n|Sales|30|40|",
+        )
+
+        # Short rows are padded, invalid spans are 1 and a rowspan stops at the last row
+        html = "<table><tr><th>A</th><th>B</th><th>C</th></tr><tr><td colspan='x'>1</td><td rowspan='5'>2</td></tr></table>"
+        self.assertMarkdown(html, "|A|B|C|\n|---|---|---|\n|1|2||")
+
     def testLines(self):
         """
         Test extraction to lines

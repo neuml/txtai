@@ -361,27 +361,77 @@ class HTMLToMarkdown(Pipeline):
             table as markdown
         """
 
-        elements, header = [], False
-
-        # Process all rows
+        # Lay out cells on a grid, so that cells after a rowspan or colspan stay in their column
         rows = node.find_all("tr")
-        for row in rows:
-            # Get list of columns for row
-            columns = row.find_all(lambda tag: tag.name in ("th", "td"))
+        grid = self.grid(rows, article)
+        width = max((len(row) for row in grid), default=0)
 
-            # Format each cell
-            cells = [self.cell(column, article) for column in columns]
+        elements = []
+        for x, row in enumerate(grid):
+            # Pad short rows to the table width
+            row = row + [""] * (width - len(row))
 
             # Add columns with separator
-            elements.append(f"|{'|'.join(cells)}|")
+            elements.append(f"|{'|'.join(row)}|")
 
             # If there are multiple rows, add header format row
-            if not header and len(rows) > 1:
-                elements.append(f"{'|---' * len(columns)}|")
-                header = True
+            if not x and len(rows) > 1:
+                elements.append(f"{'|---' * width}|")
 
         # Join elements together as string
         return "\n".join(elements)
+
+    def grid(self, rows, article):
+        """
+        Lays out table cells on a grid. A cell spanning several rows or columns is repeated in each position
+        it covers, as each Markdown row must stand on its own.
+
+        Args:
+            rows: table rows
+            article: True if the main section node is an article
+
+        Returns:
+            list of rows, each a list of cell text
+        """
+
+        grid = [[] for _ in rows]
+        for x, row in enumerate(rows):
+            y = 0
+            for column in row.find_all(lambda tag: tag.name in ("th", "td")):
+                # Skip positions already filled by a rowspan from a row above
+                while y < len(grid[x]) and grid[x][y] is not None:
+                    y += 1
+
+                text = self.cell(column, article)
+                rowspan = min(self.span(column, "rowspan", 65534), len(rows) - x)
+                colspan = self.span(column, "colspan", 1000)
+
+                for r in range(x, x + rowspan):
+                    # Extend row to fit this cell
+                    grid[r].extend([None] * (y + colspan - len(grid[r])))
+                    for c in range(y, y + colspan):
+                        grid[r][c] = text
+
+                y += colspan
+
+        # Positions no cell covers are empty
+        return [[cell if cell is not None else "" for cell in row] for row in grid]
+
+    def span(self, node, name, limit):
+        """
+        Reads a rowspan or colspan attribute. Missing or invalid values are 1, large values are capped.
+
+        Args:
+            node: table cell
+            name: attribute name
+            limit: maximum value
+
+        Returns:
+            span
+        """
+
+        value = str(node.get(name, "1")).strip()
+        return min(int(value), limit) if value.isdigit() and int(value) > 0 else 1
 
     def cell(self, node, article):
         """
