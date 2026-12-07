@@ -49,21 +49,6 @@ npx @modelcontextprotocol/inspector node build/index.js
 
 Enter `http://localhost:8000/mcp` to see the full list of tools available.
 
-## Application description
-
-The MCP service has a read-only resource, `txtai://application`, that describes what the application serves. It has a summary of the embeddings index (the number of documents, the vector model path and dimensions, and whether dense vectors, sparse or keyword scoring, content storage and a graph are enabled) and the names of the configured pipelines, workflows and agents. Clients can show what they're connected to, and agents can find the names that the workflow and agent tools accept. The embeddings summary only has these fields, since the index configuration can hold credentials such as database urls.
-
-```json
-{
-  "embeddings": {"count": 2, "path": "sentence-transformers/all-MiniLM-L6-v2", "dimensions": 384, "backend": "faiss", "dense": true, "sparse": false, "content": true, "graph": false},
-  "pipelines": ["summary"],
-  "workflows": ["summarize"],
-  "agents": []
-}
-```
-
-The same description is available from Python with `Application.describe()`.
-
 ## stdio
 
 MCP clients that run on the same machine, such as desktop and IDE assistants, usually start local servers as a subprocess and talk over stdio. The same tools can be served this way, with the same configuration.

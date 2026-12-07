@@ -197,7 +197,7 @@ def createmcp(application, config):
 
 def mcpserver(application, mcp):
     """
-    Creates a MCP server with a tool for each API endpoint and a resource that describes the application.
+    Creates a MCP server with a tool for each API endpoint.
 
     Args:
         application: FastAPI Application
@@ -224,22 +224,7 @@ def mcpserver(application, mcp):
     # Create MCP server with a tool for each API endpoint, or for each endpoint listed in tools
     server = FastMCP.from_fastapi(application, httpx_client_kwargs=clientargs, **{**mcpargs, **mcpoptions(application, tools, mcpargs)})
 
-    # Read-only description of the application, so clients can see the index they're connected to and the names
-    # of the pipelines, workflows and agents that the tools accept
-    server.resource("txtai://application", name="application", mime_type="application/json")(describe)
-
     return server
-
-
-def describe():
-    """
-    Describes the API instance, see Application.describe.
-
-    Returns:
-        application description
-    """
-
-    return INSTANCE.describe()
 
 
 def mcpoptions(application, tools, mcpargs):
