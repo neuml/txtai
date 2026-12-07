@@ -63,6 +63,29 @@ class TestSQLite(Common.TestRDBMS):
 
         self.assertEqual(int(result["length"]), 39)
 
+    def testRegexpDefault(self):
+        """The default regexp works through an embeddings query."""
+        embeddings = Embeddings(keyword=True, content=self.backend)
+        try:
+            embeddings.index([(0, "alpha", None), (1, "beta", None)])
+            result = embeddings.search("select text from txtai where text regexp '^a'")
+            self.assertEqual([row["text"] for row in result], ["alpha"])
+            self.assertEqual(embeddings.search("select text from txtai where NULL regexp '^a'"), [])
+        finally:
+            embeddings.close()
+
+    def testRegexpFunction(self):
+        """A custom regexp overrides the default irrespective of name case."""
+        embeddings = Embeddings(
+            keyword=True, content=self.backend, functions=[{"name": "REGEXP", "argcount": 2, "function": "testdatabase.testsqlite.matchall"}]
+        )
+        try:
+            embeddings.index([(0, "alpha", None), (1, "beta", None)])
+            result = embeddings.search("select text from txtai where text regexp '^a' order by id")
+            self.assertEqual([row["text"] for row in result], ["alpha", "beta"])
+        finally:
+            embeddings.close()
+
     def testReindexExpressions(self):
         """
         Test expression indexes are kept after a reindex
@@ -87,3 +110,8 @@ def length(text):
     """
 
     return len(text)
+
+
+def matchall(pattern, value):
+    """Custom regexp for override testing."""
+    return bool(pattern) and value is not None
