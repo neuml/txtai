@@ -302,7 +302,7 @@ async def authorization(request):
 
 def start():
     """
-    Initializes the API instance and routes of app without running a server. Used by tests.
+    Initializes the application without starting a server. Used for testing.
     """
 
     initialize(app)
