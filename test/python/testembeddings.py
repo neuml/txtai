@@ -338,15 +338,29 @@ class TestEmbeddings(unittest.TestCase):
         Test external vectors with keyword=True and defaults=False
         """
 
-        def transform(data):
-            return data
+        def transform(texts):
+            return np.array([[1.0, 0.0] if "cat" in text else [0.0, 1.0] for text in texts], dtype=np.float32)
 
-        # ANN is created when external vectors are set and default models are disabled
-        self.assertIsNotNone(Embeddings({"method": "external", "transform": transform, "keyword": True}).createann())
-        self.assertIsNotNone(Embeddings({"method": "external", "transform": transform, "defaults": False}).createann())
+        data = ["the cat sat", "a dog barked"]
 
-        # ANN is skipped when no dense config is set
-        self.assertIsNone(Embeddings({"keyword": True}).createann())
+        # keyword=True disables the default model
+        embeddings = Embeddings({"method": "external", "transform": transform, "keyword": True})
+        embeddings.index([(uid, text, None) for uid, text in enumerate(data)])
+
+        # Run search
+        uid = embeddings.search(data[0], 1)[0][0]
+        self.assertEqual(uid, 0)
+
+        # Test with no transform function
+        data = np.random.rand(5, 10).astype(np.float32)
+
+        # defaults=False disables the default model
+        embeddings = Embeddings({"method": "external", "defaults": False})
+        embeddings.index([(uid, row, None) for uid, row in enumerate(data)])
+
+        # Run search
+        uid = embeddings.search(data[4], 1)[0][0]
+        self.assertEqual(uid, 4)
 
     def testExternalPrecomputed(self):
         """
