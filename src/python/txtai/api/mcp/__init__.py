@@ -1,10 +1,10 @@
 """
-Runs the MCP service over stdio
+MCP stdio module
 """
 
 from fastapi import FastAPI
 
-from . import application
+from .. import application
 
 
 def main():
@@ -24,6 +24,3 @@ def main():
     mcp = config.get("mcp")
     application.mcpserver(app, mcp if isinstance(mcp, dict) else True).run(transport="stdio", show_banner=False)
 
-
-if __name__ == "__main__":
-    main()
