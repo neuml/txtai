@@ -160,8 +160,9 @@ class HFLLM(HFPipeline):
                 self.pipeline.tokenizer.pad_token_id = tokenid
                 self.pipeline.tokenizer.padding_side = "left"
 
-        # Set tokenizer when stop strings is set
+        # Set stop strings and the tokenizer they require
         if stop:
+            defaults["stop_strings"] = stop
             defaults["tokenizer"] = self.pipeline.tokenizer
 
         return [texts], {**defaults, **kwargs}
