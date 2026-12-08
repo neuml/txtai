@@ -1142,6 +1142,28 @@ class Common:
             finally:
                 del self.embeddings.config["batch"]
 
+        def testEmptyIndex(self):
+            """
+            Test searching an index built with no documents and content storage enabled.
+
+            Indexing an empty list never inserts into the document database, so
+            search must initialize it instead of failing on a missing connection.
+            """
+
+            embeddings = Embeddings({"keyword": True, "content": self.backend})
+            embeddings.index([])
+
+            self.assertEqual(embeddings.count(), 0)
+            self.assertEqual(embeddings.search("feel good story", 1), [])
+            self.assertEqual(embeddings.search("select id, text from txtai"), [])
+
+            # Index remains usable after the empty build
+            embeddings.upsert([(0, self.data[4], None)])
+            result = embeddings.search("lottery ticket", 1)[0]
+            self.assertEqual(result["text"], self.data[4])
+
+            embeddings.close()
+
         def category(self):
             """
             Content backend category.

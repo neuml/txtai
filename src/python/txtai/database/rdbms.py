@@ -124,6 +124,9 @@ class RDBMS(Database):
             self.connection.close()
 
     def ids(self, ids):
+        # Initialize connection if not open
+        self.initialize()
+
         # Batch ids and run query
         self.batch(ids=ids)
         self.cursor.execute(Statement.SELECT_IDS)
@@ -132,6 +135,9 @@ class RDBMS(Database):
         return self.cursor.fetchall()
 
     def count(self):
+        # Initialize connection if not open
+        self.initialize()
+
         self.cursor.execute(Statement.COUNT_IDS)
         return self.cursor.fetchone()[0]
 
@@ -181,6 +187,10 @@ class RDBMS(Database):
 
     # pylint: disable=R0912
     def query(self, query, limit, parameters, indexids):
+        # Initialize connection if not open. An index built with no documents
+        # never inserts, so the database may not exist yet at search time.
+        self.initialize()
+
         # Extract query components
         select = query.get("select", self.defaults())
         where = query.get("where")
@@ -457,6 +467,9 @@ class RDBMS(Database):
             ids: list of ids
             batch: batch index, used when statement has multiple subselects
         """
+
+        # Initialize connection if not open
+        self.initialize()
 
         # Delete batch when batch id is empty or for batch 0
         if not batch:
