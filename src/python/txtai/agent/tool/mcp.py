@@ -50,7 +50,16 @@ class MCPTool(Tool):
         self.name = tool["name"]
         self.description = tool["description"] if tool.get("description") else tool["name"]
         self.inputs = MCPTool.parameters(tool["inputSchema"])
-        self.output = "any"
+        self.schema = tool.get("outputSchema") or {}
+        properties = self.schema.get("properties", {})
+        # FastMCP wraps non-object return values in a generated result field.
+        self.wrapped = (
+            self.schema.get("title") == f"{self.name}Output"
+            and list(properties) == ["result"]
+            and self.schema.get("required") == ["result"]
+            and properties["result"].get("type") in ("array", "string", "integer", "number", "boolean")
+        )
+        self.output = properties["result"]["type"] if self.wrapped else "object" if self.schema.get("type") == "object" else "any"
 
         # Validate parameters and initialize tool
         super().__init__()
@@ -64,7 +73,7 @@ class MCPTool(Tool):
             kwargs: tool arguments
 
         Returns:
-            text content of the tool result
+            structured content when available, otherwise the text content
         """
 
         result = MCPTool.run(self.url, self.transport, lambda session: session.call_tool(self.name, kwargs), self.headers).model_dump(by_alias=True)
@@ -72,6 +81,10 @@ class MCPTool(Tool):
 
         if result["isError"]:
             raise RuntimeError(text)
+
+        structured = result.get("structuredContent")
+        if structured is not None:
+            return structured.get("result") if self.wrapped and "result" in structured else structured
 
         return text
 
