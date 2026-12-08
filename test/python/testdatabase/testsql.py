@@ -284,6 +284,34 @@ class TestSQL(unittest.TestCase):
             with self.subTest(direction=direction):
                 self.assertEqual([row["id"] for row in Aggregate()(f"select id, price from txtai order by price {direction}", results)], expected)
 
+    def testAggregatePosition(self):
+        """
+        Test Aggregate groups and orders by column position
+        """
+
+        aggregate = Aggregate()
+
+        # Group by and order by column position
+        query = "select text, count(*) from txtai group by 1 order by 2 desc"
+        results = [
+            {"text": "a", "count(*)": 2},
+            {"text": "b", "count(*)": 1},
+            {"text": "c", "count(*)": 1},
+            {"text": "a", "count(*)": 1},
+            {"text": "b", "count(*)": 3},
+        ]
+        self.assertEqual(aggregate(query, results), [{"text": "b", "count(*)": 4}, {"text": "a", "count(*)": 3}, {"text": "c", "count(*)": 1}])
+
+        # Positions refer to the select clause, including aliased columns
+        query = "select text t, count(*) n from txtai group by 1 order by 2 asc, 1 desc"
+        results = [{"t": "x", "n": 2}, {"t": "y", "n": 1}, {"t": "z", "n": 3}, {"t": "y", "n": 1}]
+        self.assertEqual(aggregate(query, results), [{"t": "y", "n": 2}, {"t": "x", "n": 2}, {"t": "z", "n": 3}])
+
+        # Order by column position without aggregates
+        results = [{"id": "a", "price": 3.0}, {"id": "b", "price": 1.0}, {"id": "c", "price": 2.0}]
+        self.assertEqual([x["id"] for x in aggregate("select id, price from txtai order by 2", results)], ["b", "c", "a"])
+        self.assertEqual([x["id"] for x in aggregate("select id, price from txtai order by 1 desc", results)], ["c", "b", "a"])
+
     def testAlias(self):
         """
         Test alias clauses
