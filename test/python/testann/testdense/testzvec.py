@@ -59,6 +59,20 @@ class TestZvec(DenseTest):
         with self.assertRaises(ValueError):
             ann.index(np.random.rand(4, 8).astype(np.float32))
 
+    def testZvecDiskANN(self):
+        """
+        Test zvec backend with a DiskANN index
+        """
+
+        self.runTests("zvec", {"zvec": {"index": "diskann"}})
+        self.deletenumpy("zvec", {"zvec": {"index": "diskann"}})
+
+        # Custom settings
+        ann = self.backend("zvec", {"zvec": {"index": "diskann", "maxdegree": 32, "listsize": 64, "searchlistsize": 100}}, 1000)
+        self.assertEqual(ann.config["build"]["settings"]["maxdegree"], 32)
+        self.assertEqual(ann.config["build"]["settings"]["listsize"], 64)
+        self.assertEqual(len(ann.search(np.random.rand(1, 240).astype(np.float32), 10)[0]), 10)
+
     def testZvecFlat(self):
         """
         Test zvec backend with a flat index
@@ -66,6 +80,21 @@ class TestZvec(DenseTest):
 
         self.runTests("zvec", {"zvec": {"index": "flat"}})
         self.deletenumpy("zvec", {"zvec": {"index": "flat"}})
+
+    def testZvecHNSWRabitQ(self):
+        """
+        Test zvec backend with a HNSW-RaBitQ index
+        """
+
+        self.runTests("zvec", {"zvec": {"index": "hnswrabitq"}})
+        self.deletenumpy("zvec", {"zvec": {"index": "hnswrabitq"}})
+
+        # Custom settings
+        ann = self.backend(
+            "zvec", {"zvec": {"index": "hnswrabitq", "nbits": 4, "m": 16, "efconstruction": 100, "efsearch": 50, "refine": False}}, 1000
+        )
+        self.assertEqual(ann.config["build"]["settings"]["nbits"], 4)
+        self.assertEqual(len(ann.search(np.random.rand(1, 240).astype(np.float32), 10)[0]), 10)
 
     def testZvecIndexInvalid(self):
         """
@@ -97,3 +126,17 @@ class TestZvec(DenseTest):
 
         ann = self.backend("zvec", {"zvec": {"index": "ivf", "nlist": 16}})
         self.assertEqual(ann.config["build"]["settings"]["nlist"], 16)
+
+    def testZvecIVFRabitQ(self):
+        """
+        Test zvec backend with an IVF-RaBitQ index
+        """
+
+        self.runTests("zvec", {"zvec": {"index": "ivfrabitq"}})
+        self.deletenumpy("zvec", {"zvec": {"index": "ivfrabitq"}})
+
+        # Custom settings
+        ann = self.backend("zvec", {"zvec": {"index": "ivfrabitq", "nlist": 16, "nprobe": 4, "nbits": 4, "refine": False}}, 1000)
+        self.assertEqual(ann.config["build"]["settings"]["nlist"], 16)
+        self.assertEqual(ann.config["build"]["settings"]["nbits"], 4)
+        self.assertEqual(len(ann.search(np.random.rand(1, 240).astype(np.float32), 10)[0]), 10)

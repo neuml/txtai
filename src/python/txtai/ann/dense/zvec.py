@@ -139,7 +139,8 @@ class Zvec(ANN):
 
     def indexparam(self, count):
         """
-        Gets the index parameters for the ``index`` setting: ``hnsw`` (default), ``flat`` or ``ivf``.
+        Gets the index parameters for the ``index`` setting: ``hnsw`` (default), ``hnswrabitq``, ``flat``, ``ivf``,
+        ``ivfrabitq`` or ``diskann``.
 
         Args:
             count: number of embeddings rows
@@ -148,22 +149,36 @@ class Zvec(ANN):
             (zvec index parameters, index build metadata)
         """
 
-        index = self.setting("index", "hnsw")
+        index, metric = self.setting("index", "hnsw"), zvec.MetricType.IP
 
         if index == "flat":
-            return zvec.FlatIndexParam(metric_type=zvec.MetricType.IP), {"index": index}
+            return zvec.FlatIndexParam(metric_type=metric), {"index": index}
 
         if index == "ivf":
-            # Number of IVF cells where x = min(4 * sqrt(embeddings count), embeddings count / 39), same as the Faiss backend
-            nlist = self.setting("nlist", max(min(round(4 * math.sqrt(count)), int(count / 39)), 1))
-            return zvec.IVFIndexParam(metric_type=zvec.MetricType.IP, n_list=nlist), {"index": index, "nlist": nlist}
+            nlist = self.setting("nlist", self.cells(count))
+            return zvec.IVFIndexParam(metric_type=metric, n_list=nlist), {"index": index, "nlist": nlist}
+
+        if index == "ivfrabitq":
+            nlist, nbits = self.setting("nlist", self.cells(count)), self.setting("nbits", 7)
+            param = zvec.IvfRabitqIndexParam(metric_type=metric, nlist=nlist, total_bits=nbits)
+            return param, {"index": index, "nlist": nlist, "nbits": nbits}
+
+        if index == "diskann":
+            maxdegree, listsize = self.setting("maxdegree", 100), self.setting("listsize", 50)
+            param = zvec.DiskAnnIndexParam(metric_type=metric, max_degree=maxdegree, list_size=listsize)
+            return param, {"index": index, "maxdegree": maxdegree, "listsize": listsize}
+
+        if index == "hnswrabitq":
+            efconstruction, m, nbits = self.setting("efconstruction", 200), self.setting("m", 50), self.setting("nbits", 7)
+            param = zvec.HnswRabitqIndexParam(metric_type=metric, total_bits=nbits, m=m, ef_construction=efconstruction)
+            return param, {"index": index, "efconstruction": efconstruction, "m": m, "nbits": nbits}
 
         if index == "hnsw":
             efconstruction, m = self.setting("efconstruction", 200), self.setting("m", 50)
-            param = zvec.HnswIndexParam(metric_type=zvec.MetricType.IP, m=m, ef_construction=efconstruction)
+            param = zvec.HnswIndexParam(metric_type=metric, m=m, ef_construction=efconstruction)
             return param, {"index": index, "efconstruction": efconstruction, "m": m}
 
-        raise ValueError(f"Unsupported zvec index: {index} - options are hnsw, flat, ivf")
+        raise ValueError(f"Unsupported zvec index: {index} - options are hnsw, hnswrabitq, flat, ivf, ivfrabitq, diskann")
 
     def queryparam(self):
         """
@@ -181,7 +196,31 @@ class Zvec(ANN):
         if index == "ivf":
             return zvec.IVFQueryParam(nprobe=self.setting("nprobe", 10))
 
+        # RaBitQ scores are estimates that aren't inner products, refine them with the stored vectors by default
+        if index == "ivfrabitq":
+            return zvec.IvfRabitqQueryParam(nprobe=self.setting("nprobe", 10), is_using_refiner=self.setting("refine", True))
+
+        if index == "diskann":
+            return zvec.DiskAnnQueryParam(list_size=self.setting("searchlistsize", 300))
+
+        if index == "hnswrabitq":
+            return zvec.HnswRabitqQueryParam(ef=self.setting("efsearch", 300), is_using_refiner=self.setting("refine", True))
+
         return zvec.HnswQueryParam(ef=self.setting("efsearch", 300))
+
+    def cells(self, count):
+        """
+        Calculates the number of IVF cells for an IVF index, same as the Faiss backend.
+
+        Args:
+            count: number of embeddings rows
+
+        Returns:
+            number of IVF cells
+        """
+
+        # Calculate number of IVF cells where x = min(4 * sqrt(embeddings count), embeddings count / 39)
+        return max(min(round(4 * math.sqrt(count)), int(count / 39)), 1)
 
     def datatype(self):
         """

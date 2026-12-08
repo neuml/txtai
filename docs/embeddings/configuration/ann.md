@@ -140,17 +140,24 @@ The [turbovec](https://github.com/RyanCodrai/turbovec) backend is a k-nearest ne
 
 ```yaml
 zvec:
-    index: index type (hnsw|flat|ivf) - defaults to hnsw
-    efconstruction: ef_construction param for HnswIndexParam (int) - defaults to 200
+    index: index type (hnsw|hnswrabitq|flat|ivf|ivfrabitq|diskann) - defaults
+           to hnsw
+    efconstruction: ef_construction param for HNSW indexes (int) - defaults to 200
     m: number of HNSW links per element (int) - defaults to 50
-    efsearch: ef search param for HnswQueryParam (int) - defaults to 300
-    nlist: number of IVF cells for IVFIndexParam (int) - defaults to
+    efsearch: ef search param for HNSW indexes (int) - defaults to 300
+    nlist: number of IVF cells for IVF indexes (int) - defaults to
            min(4 * sqrt(embeddings count), embeddings count / 39)
-    nprobe: nprobe search param for IVFQueryParam (int) - defaults to 10
+    nprobe: nprobe search param for IVF indexes (int) - defaults to 10
+    nbits: number of RaBitQ quantization bits per dimension (int) - defaults to 7
+    refine: rescore RaBitQ results with the stored vectors (boolean) - defaults
+            to true
+    maxdegree: max_degree param for DiskAnnIndexParam (int) - defaults to 100
+    listsize: list_size param for DiskAnnIndexParam (int) - defaults to 50
+    searchlistsize: list_size param for DiskAnnQueryParam (int) - defaults to 300
     datatype: vector data type (fp32|fp16|int8) - defaults to fp32
 ```
 
-The [zvec](https://github.com/alibaba/zvec) backend is an embedded, path-based vector index. `index` selects the [vector index](https://zvec.org/en/docs/db/concepts/vector-index/) type. `efconstruction`, `m` and `efsearch` apply to `hnsw` indexes, `nlist` and `nprobe` apply to `ivf` indexes. `datatype` sets the vector data type; `int8` stores integer vectors, so the embeddings must already be integers. `ivf` indexes accept `fp32` and `fp16`. The sparse backend (`zvecsparse`) accepts `fp32` (default) and `fp16`, with `hnsw` and `flat` indexes.
+The [zvec](https://github.com/alibaba/zvec) backend is an embedded, path-based vector index. `index` selects the [vector index](https://zvec.org/en/docs/db/concepts/vector-index/) type. `efconstruction`, `m` and `efsearch` apply to `hnsw` and `hnswrabitq` indexes. `nlist` and `nprobe` apply to `ivf` and `ivfrabitq` indexes. `nbits` and `refine` apply to `hnswrabitq` and `ivfrabitq` indexes. Without `refine`, RaBitQ scores are estimates rather than inner products. `maxdegree`, `listsize` and `searchlistsize` apply to `diskann` indexes. `datatype` sets the vector data type; `int8` stores integer vectors, so the embeddings must already be integers. `ivf` and `diskann` indexes accept `fp32` and `fp16`. `hnswrabitq` and `ivfrabitq` indexes accept `fp32` vectors with 64 to 4095 dimensions. The sparse backend (`zvecsparse`) accepts `fp32` (default) and `fp16`, with `hnsw` and `flat` indexes.
 
 ### pgvector
 ```yaml
