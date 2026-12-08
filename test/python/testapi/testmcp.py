@@ -164,6 +164,7 @@ class TestMCP(unittest.TestCase):
             tools, total = asyncio.run(session())
             self.assertEqual(tools, ["delete", "search", "total"])
             self.assertEqual(total, 0)
+
     def testToken(self):
         """
         Test that MCP tool calls are authorized with the caller's token
