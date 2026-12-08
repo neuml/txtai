@@ -6,8 +6,12 @@ from threading import Thread
 from unittest.mock import Mock, patch
 
 import uvicorn
-from mcp.server.fastmcp import FastMCP
 from pydantic import BaseModel
+
+try:
+    from mcp.server.mcpserver import MCPServer
+except ImportError:
+    from mcp.server.fastmcp import FastMCP as MCPServer
 
 from txtai.agent.tool.mcp import MCPTool
 
@@ -35,9 +39,29 @@ class TestMCPTool(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "one"):
                 tool()
 
+    def testResultFieldIsPreserved(self):
+        """A valid object can use the same schema shape as a generated wrapper."""
+        definition = Mock()
+        definition.model_dump.return_value = {
+            "name": "items",
+            "inputSchema": {},
+            "outputSchema": {
+                "title": "itemsOutput",
+                "type": "object",
+                "properties": {"result": {"type": "array"}},
+                "required": ["result"],
+            },
+        }
+        tool = MCPTool("http://example.invalid", definition, "sse")
+        result = Mock()
+        result.model_dump.return_value = {"content": [], "isError": False, "structuredContent": {"result": [1, 2]}}
+        with patch.object(MCPTool, "run", return_value=result):
+            self.assertEqual(tool(), {"result": [1, 2]})
+            self.assertEqual(tool.output, "object")
+
     def testStructuredResults(self):
         """Preserve typed results and legacy text, and continue raising errors."""
-        server = FastMCP("test")
+        server = MCPServer("test")
 
         @server.tool()
         def records() -> list[dict]:
@@ -67,10 +91,10 @@ class TestMCPTool(unittest.TestCase):
                 self.assertTrue(runner.started)
                 port = runner.servers[0].sockets[0].getsockname()[1]
                 tools = {tool.name: tool for tool in MCPTool.load(f"http://127.0.0.1:{port}{path}")}
-                self.assertEqual(tools["records"].output, "array")
+                self.assertEqual(tools["records"].output, "object")
                 self.assertEqual(tools["record"].output, "object")
                 self.assertEqual(tools["greeting"].output, "string")
-                self.assertEqual(tools["records"](), [{"id": 1}, {"id": 2}])
+                self.assertEqual(tools["records"](), {"result": [{"id": 1}, {"id": 2}]})
                 self.assertEqual(tools["record"](), {"result": "value"})
                 self.assertEqual(tools["greeting"](), "hello")
                 with self.assertRaises(RuntimeError):
