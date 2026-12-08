@@ -160,8 +160,9 @@ class HFLLM(HFPipeline):
                 self.pipeline.tokenizer.pad_token_id = tokenid
                 self.pipeline.tokenizer.padding_side = "left"
 
-        # Set tokenizer when stop strings is set
+        # Set stop strings and the tokenizer they require
         if stop:
+            defaults["stop_strings"] = stop
             defaults["tokenizer"] = self.pipeline.tokenizer
 
         return [texts], {**defaults, **kwargs}
@@ -293,11 +294,18 @@ class SequencesPipeline(HFModel):
             generated output
         """
 
-        # Tokenize inputs
-        tokens = self.tokenizer(inputs, truncation=kwargs.pop("truncation", False), return_tensors="pt").to(self.device)
+        # Run one input at a time by default, same as Transformers pipelines
+        size, truncation = kwargs.pop("batch_size", 1), kwargs.pop("truncation", False)
 
-        # Generate outputs
-        outputs = self.model.generate(**tokens, **kwargs)
+        results = []
+        for batch in self.batch(inputs, size):
+            # Tokenize inputs, only pad when there are multiple inputs since not all tokenizers have a pad token
+            tokens = self.tokenizer(batch, padding=len(batch) > 1, truncation=truncation, return_tensors="pt").to(self.device)
 
-        # Decode and return
-        return [self.tokenizer.decode(x, skip_special_tokens=True) for x in outputs]
+            # Generate outputs
+            outputs = self.model.generate(**tokens, **kwargs)
+
+            # Decode outputs
+            results.extend(self.tokenizer.decode(x, skip_special_tokens=True) for x in outputs)
+
+        return results

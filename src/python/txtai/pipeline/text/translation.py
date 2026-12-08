@@ -202,16 +202,16 @@ class Translation(HFModel):
         # Decode translations
         translated = tokenizer.batch_decode(translated, skip_special_tokens=True)
 
-        # Combine translations - handle splits on large text from tokenizer
+        # Combine translations - handle splits on newlines and large text from tokenizer
         results, last = [], -1
         for x, i in enumerate(indices):
             if i == last:
                 if showmodels:
                     # Concatenate text portion of (path, text) tuple
                     prev = results[-1]
-                    results[-1] = (prev[0], prev[1] + translated[x])
+                    results[-1] = (prev[0], prev[1] + " " + translated[x])
                 else:
-                    results[-1] += translated[x]
+                    results[-1] += " " + translated[x]
             else:
                 results.append((path, translated[x]) if showmodels else translated[x])
 

@@ -74,7 +74,15 @@ scores = embeddings.multivector.score("lottery ticket", ids, limit=5)
 
 `dense=True` loads the default dense model for the ANN search. A top-level `path` works the same way.
 
-With content disabled, use `ids = [uid for uid, _ in results]`. `score` returns `(id, score)` pairs in descending order. Unknown, deleted and non-text ids are omitted. Scoring delegates to `LateEncoder.score`, using mean MaxSim over true query tokens.
+## Candidate scoring
+
+With content disabled, use `ids = [uid for uid, _ in results]`. `score` returns `(id, score)` pairs in descending order. Unknown, deleted and non-text ids are omitted. The component uses the late encoder's mean MaxSim over true query tokens.
+
+When reranking supplied ids, the NumPy backend encodes the query once and scores up to 128 candidate slots at a time. It pads each batch to the longest document in that batch. A long document therefore increases the padding only for the candidates scored alongside it.
+
+A positive `limit` returns the best matches across all batches. The component keeps one scalar score per eligible candidate until it selects the global top results. With `limit=None`, it returns all scored candidates, including zero or negative scores.
+
+When multiple indexed sections share an external id, each section is scored separately. That id can appear more than once in the results.
 
 ## Search
 

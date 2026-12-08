@@ -98,6 +98,17 @@ class TestTranslation(unittest.TestCase):
         translation = self.translate(translation, "en")
         self.assertEqual(translation, text)
 
+    def testMultiline(self):
+        """
+        Test a translation with multiple lines
+        """
+
+        first, second = "This is the first line.", "This is the second line."
+        translation = self.translate(f"{first}\n{second}", "es", source="en")
+
+        # Validate lines are separated
+        self.assertEqual(translation, f'{self.translate(first, "es", source="en")} {self.translate(second, "es", source="en")}')
+
     def testNoLang(self):
         """
         Test no matching language id
