@@ -58,3 +58,42 @@ class TestZvec(DenseTest):
         ann = ANNFactory.create({"backend": "zvec", "dimensions": 8, "zvec": {"datatype": "fp64"}})
         with self.assertRaises(ValueError):
             ann.index(np.random.rand(4, 8).astype(np.float32))
+
+    def testZvecFlat(self):
+        """
+        Test zvec backend with a flat index
+        """
+
+        self.runTests("zvec", {"zvec": {"index": "flat"}})
+        self.deletenumpy("zvec", {"zvec": {"index": "flat"}})
+
+    def testZvecIndexInvalid(self):
+        """
+        Test zvec backend with an unsupported index
+        """
+
+        ann = ANNFactory.create({"backend": "zvec", "dimensions": 8, "zvec": {"index": "unknown"}})
+        with self.assertRaises(ValueError):
+            ann.index(np.random.rand(4, 8).astype(np.float32))
+
+    def testZvecIVF(self):
+        """
+        Test zvec backend with an IVF index
+        """
+
+        self.runTests("zvec", {"zvec": {"index": "ivf"}})
+        self.deletenumpy("zvec", {"zvec": {"index": "ivf"}})
+
+        # Number of IVF cells defaults to min(4 * sqrt(count), count / 39)
+        ann = self.backend("zvec", {"zvec": {"index": "ivf"}})
+        self.assertEqual(ann.config["build"]["settings"]["nlist"], 256)
+
+    def testZvecIVFCustom(self):
+        """
+        Test zvec backend with an IVF index and custom settings
+        """
+
+        self.runTests("zvec", {"zvec": {"index": "ivf", "nlist": 16, "nprobe": 4}})
+
+        ann = self.backend("zvec", {"zvec": {"index": "ivf", "nlist": 16}})
+        self.assertEqual(ann.config["build"]["settings"]["nlist"], 16)

@@ -140,13 +140,17 @@ The [turbovec](https://github.com/RyanCodrai/turbovec) backend is a k-nearest ne
 
 ```yaml
 zvec:
+    index: index type (hnsw|flat|ivf) - defaults to hnsw
     efconstruction: ef_construction param for HnswIndexParam (int) - defaults to 200
     m: number of HNSW links per element (int) - defaults to 50
     efsearch: ef search param for HnswQueryParam (int) - defaults to 300
+    nlist: number of IVF cells for IVFIndexParam (int) - defaults to
+           min(4 * sqrt(embeddings count), embeddings count / 39)
+    nprobe: nprobe search param for IVFQueryParam (int) - defaults to 10
     datatype: vector data type (fp32|fp16|int8) - defaults to fp32
 ```
 
-The [zvec](https://github.com/alibaba/zvec) backend is an embedded, path-based vector index. `datatype` sets the vector data type; `int8` stores integer vectors, so the embeddings must already be integers. The sparse backend (`zvecsparse`) accepts `fp32` (default) and `fp16`.
+The [zvec](https://github.com/alibaba/zvec) backend is an embedded, path-based vector index. `index` selects the [vector index](https://zvec.org/en/docs/db/concepts/vector-index/) type. `efconstruction`, `m` and `efsearch` apply to `hnsw` indexes, `nlist` and `nprobe` apply to `ivf` indexes. `datatype` sets the vector data type; `int8` stores integer vectors, so the embeddings must already be integers. `ivf` indexes accept `fp32` and `fp16`. The sparse backend (`zvecsparse`) accepts `fp32` (default) and `fp16`, with `hnsw` and `flat` indexes.
 
 ### pgvector
 ```yaml
