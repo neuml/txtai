@@ -95,6 +95,20 @@ class LateEncoder(Pipeline):
             list of (id, score)
         """
 
+        return self.rank(self.maxsim(queries, data), limit)
+
+    def maxsim(self, queries, data):
+        """
+        Computes mean MaxSim for each query and document, in input order.
+
+        Args:
+            queries: padded query token vectors
+            data: padded document token vectors
+
+        Returns:
+            NumPy score matrix with one row per query and one column per document
+        """
+
         # Padding rows are all zeros, true token rows are unit normalized
         qmask, dmask = queries.abs().sum(axis=-1) > 0, data.abs().sum(axis=-1) > 0
 
@@ -106,7 +120,19 @@ class LateEncoder(Pipeline):
 
         # Mean score over true query tokens, ignoring padded query tokens
         scores = scores.masked_fill(~qmask[:, None, :], 0).sum(axis=-1) / qmask.sum(axis=-1, keepdim=True).clamp(min=1)
-        scores = scores.cpu().numpy()
+        return scores.cpu().numpy()
+
+    def rank(self, scores, limit):
+        """
+        Selects the highest scoring documents for each query.
+
+        Args:
+            scores: query by document score matrix
+            limit: maximum results per query, defaults to all when None
+
+        Returns:
+            list of (document position, score) per query
+        """
 
         # Get top n matching indices and scores
         indices = np.argpartition(-scores, limit if limit and limit < scores.shape[1] else scores.shape[1] - 1)[:, :limit]
