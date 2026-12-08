@@ -114,6 +114,42 @@ class TestOpenAI(unittest.TestCase):
 
         self.assertEqual(response["choices"][0]["message"]["content"], "Hi")
 
+    def testChatContentParts(self):
+        """
+        Test a chat completion with structured content parts
+        """
+
+        messages = [
+            {
+                "role": "user",
+                "content": [
+                    {"type": "text", "text": "Hello"},
+                    {"type": "image_url", "image_url": {"url": "https://example.com/image.png"}},
+                    {"type": "text", "text": "World"},
+                ],
+            }
+        ]
+
+        # Non-LLM backends receive extracted text
+        response = self.client.post("/v1/chat/completions", json={"messages": messages, "model": "echo"}).json()
+        self.assertEqual(response["choices"][0]["message"]["content"], "Hello\nWorld")
+
+        response = self.client.post("/v1/chat/completions", json={"messages": messages, "model": "segmentation"}).json()
+        self.assertEqual(response["choices"][0]["message"]["content"], "Hello\nWorld")
+
+        # Default LLM receives the original structured messages unchanged
+        llm = MagicMock(return_value="Hi")
+        with patch.dict(application.get().pipelines, {"llm": llm}):
+            response = self.client.post("/v1/chat/completions", json={"messages": messages, "model": "llm"}).json()
+            self.assertEqual(response["choices"][0]["message"]["content"], "Hi")
+            self.assertEqual(llm.call_args.args[0], messages)
+
+            # Null content is accepted without failing message extraction
+            nullmessages = [{"role": "user", "content": "Hi"}, {"role": "assistant", "content": None}]
+            response = self.client.post("/v1/chat/completions", json={"messages": nullmessages, "model": "llm"}).json()
+            self.assertEqual(response["choices"][0]["message"]["content"], "Hi")
+            self.assertEqual(llm.call_args.args[0], nullmessages)
+
     def testChatLatestMessage(self):
         """
         Test a chat completion with multiple messages
@@ -220,6 +256,8 @@ class TestOpenAI(unittest.TestCase):
         """
 
         response = self.client.post("/v1/chat/completions", json={"messages": [{"role": "user", "content": "Hello"}], "model": "llm", "stream": True})
+
+        self.assertTrue(response.headers["content-type"].startswith("text/event-stream"))
 
         events = [event[len("data: ") :] for event in response.text.split("\n\n") if event]
         self.assertEqual(events[-1], "[DONE]")
