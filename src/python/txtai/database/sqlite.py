@@ -74,4 +74,10 @@ class SQLite(Embedded):
             True if pattern matches, False otherwise
         """
 
-        return pattern is not None and value is not None and re.search(pattern, value) is not None
+        if pattern is None or value is None:
+            return False
+
+        # SQLite passes INTEGER and REAL values as numbers and BLOB values as bytes. Match against their text form.
+        pattern, value = [x.decode("utf-8", errors="replace") if isinstance(x, bytes) else str(x) for x in (pattern, value)]
+
+        return re.search(pattern, value) is not None
