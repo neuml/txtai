@@ -92,6 +92,24 @@ class TestSQLite(Common.TestRDBMS):
         finally:
             embeddings.close()
 
+    def testRegexpNumeric(self):
+        """
+        Test default regexp function matches numeric values
+        """
+
+        embeddings = Embeddings(keyword=True, content=self.backend)
+        try:
+            embeddings.index([{"id": "a", "text": "alpha", "year": 2021, "price": 1.5}, {"id": "b", "text": "beta", "year": 1999, "price": 10.0}])
+
+            # Integer and real JSON fields
+            self.assertEqual(embeddings.search("select id from txtai where year regexp '^20'"), [{"id": "a"}])
+            self.assertEqual(embeddings.search("select id from txtai where price regexp '^1\\.5$'"), [{"id": "a"}])
+
+            # Integer section column
+            self.assertEqual(embeddings.search("select id from txtai where indexid regexp '^1$'"), [{"id": "b"}])
+        finally:
+            embeddings.close()
+
     def testReindexExpressions(self):
         """
         Test expression indexes are kept after a reindex
