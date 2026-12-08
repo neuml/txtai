@@ -9,17 +9,12 @@ from textwrap import indent
 # Conditional import
 try:
     from bs4 import BeautifulSoup, NavigableString
-    from bs4.dammit import EncodingDetector
 
     SOUP = True
 except ImportError:
     SOUP = False
 
 from ..base import Pipeline
-
-# Labels of the WHATWG "EUC-KR" encoding. Browsers decode all of them as windows-949 (CP949), a superset of
-# EUC-KR that most Korean pages actually use. Python's euc_kr codec is strict EUC-KR and fails on CP949-only syllables.
-EUCKR = {"cseuckr", "csksc56011987", "euc-kr", "iso-ir-149", "korean", "ks_c_5601-1987", "ks_c_5601-1989", "ksc5601", "ksc_5601", "windows-949"}
 
 
 class HTMLToMarkdown(Pipeline):
@@ -59,7 +54,7 @@ class HTMLToMarkdown(Pipeline):
         """
 
         # HTML Parser
-        soup = BeautifulSoup(html, features="html.parser", from_encoding=self.encoding(html))
+        soup = BeautifulSoup(html, features="html.parser")
 
         # Ignore script and style tags
         for script in soup.find_all(["script", "style"]):
@@ -85,25 +80,6 @@ class HTMLToMarkdown(Pipeline):
 
         # Return extracted text, fallback to default text extraction if no nodes found
         return "\n".join(self.metadata(soup) + nodes) if nodes else self.default(soup)
-
-    def encoding(self, html):
-        """
-        Gets the encoding to try first for byte input. A document labelled EUC-KR is read as CP949, as browsers do.
-        Otherwise None is returned and BeautifulSoup detects the encoding.
-
-        Args:
-            html: input html
-
-        Returns:
-            encoding or None
-        """
-
-        if isinstance(html, bytes):
-            declared = EncodingDetector.find_declared_encoding(html, is_html=True)
-            if declared and declared.strip().lower() in EUCKR:
-                return "cp949"
-
-        return None
 
     def process(self, node, article):
         """

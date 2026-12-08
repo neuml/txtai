@@ -103,6 +103,7 @@ extras["pipeline-audio"] = [
 
 extras["pipeline-data"] = [
     "beautifulsoup4>=4.9.3",
+    "charset-normalizer>=3.0.0",
     "chonkie>=1.0.2",
     "docling>=2.8.2",
     "liteparse>=2.1.1",

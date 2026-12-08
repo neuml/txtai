@@ -306,7 +306,7 @@ class TestTextractor(unittest.TestCase):
 
     def testHTMLKoreanEncoding(self):
         """
-        Test HTML files labelled EUC-KR are read as CP949, the superset browsers use for that label
+        Test HTML files whose declared encoding fails to decode are detected with charset-normalizer
         """
 
         text = "똠방각하 뷁 공지사항입니다"
