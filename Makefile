@@ -43,6 +43,7 @@ coverage:
 	coverage run -m unittest discover -v -k testembeddings -s ${TEST_DIR}
 	coverage run -m unittest discover -v -k testgraph -s ${TEST_DIR}
 	coverage run -m unittest discover -v -k testlibrary -s ${TEST_DIR}
+	coverage run -m unittest discover -v -p testmcptool.py -s ${TEST_DIR}
 	coverage run -m unittest discover -v -k testmodels -s ${TEST_DIR}
 	coverage run -m unittest discover -v -k testmultivector -s ${TEST_DIR}
 	coverage run -m unittest discover -v -k testoptional -s ${TEST_DIR}
