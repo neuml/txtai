@@ -14,13 +14,15 @@ except ImportError:
 
 from ..base import Pipeline
 
+from .safeopen import SafeOpen
+
 
 class Tabular(Pipeline):
     """
     Splits tabular data into rows and columns.
     """
 
-    def __init__(self, idcolumn=None, textcolumns=None, content=False):
+    def __init__(self, idcolumn=None, textcolumns=None, content=False, headers=None, safeopen=False):
         """
         Creates a new Tabular pipeline.
 
@@ -29,6 +31,10 @@ class Tabular(Pipeline):
             textcolumns: list of columns to combine as a text field
             content: if True, a dict per row is generated with all fields. If content is a list, a subset of fields
                      is included in the generated rows.
+            headers: optional HTTP headers, only used by the safeopen path validator
+            safeopen: if safe validation checks should be enabled for local file reads. When set, only files
+                      in the safeopen directory (defaults to the temp dir) can be read. Defaults to False so
+                      direct library use is unchanged.
         """
 
         if not PANDAS:
@@ -37,6 +43,10 @@ class Tabular(Pipeline):
         self.idcolumn = idcolumn
         self.textcolumns = textcolumns
         self.content = content
+
+        # Safe open mode. When enabled, local file reads are confined to the safeopen directory. This mirrors
+        # the textractor and urlretrieve pipelines, which already route reads through SafeOpen.
+        self.safeopen = SafeOpen(headers, safeopen)
 
     def __call__(self, data):
         """
@@ -61,8 +71,13 @@ class Tabular(Pipeline):
                 _, extension = os.path.splitext(item)
                 extension = extension.replace(".", "").lower()
 
-                if extension == "csv" and os.path.exists(item):
-                    df = pd.read_csv(item)
+                # Validate the path, applying safeopen confinement when enabled 
+                # (raises IOError if the path is outside the safeopen directory)
+                # When safeopen is disabled this is a no-op.
+                path, exists = self.safeopen.valid(item)
+
+                if extension == "csv" and exists:
+                    df = pd.read_csv(path)
                     results.append(self.process(df))
                 else:
                     raise ValueError(f"Invalid local file path or file not found: {item}")
