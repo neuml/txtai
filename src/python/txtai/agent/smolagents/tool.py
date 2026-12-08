@@ -2,6 +2,8 @@
 Tool module
 """
 
+import re
+
 from smolagents import PythonInterpreterTool, Tool
 
 
@@ -27,8 +29,9 @@ class SmolagentsTool(Tool):
 
         self.tool = tool
 
-        # Tool parameters
-        self.name = tool.name
+        # Tool parameters. smolagents requires names to be Python identifiers, replace other characters
+        # such as the hyphens in skill.md and MCP tool names.
+        self.name = re.sub(r"\W", "_", tool.name)
         self.description = tool.description
         self.inputs = tool.inputs
         self.output_type = tool.output
