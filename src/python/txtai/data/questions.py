@@ -78,8 +78,9 @@ class Questions(Data):
                     tokenized["start_positions"].append(clstoken)
                     tokenized["end_positions"].append(clstoken)
                 else:
-                    # Map start character and end character to matching token index
-                    while start < len(offset) and offset[start][0] <= startchar:
+                    # Map start character and end character to matching token index. Stop at the end of the context since
+                    # the tokens after it (i.e. [SEP] and padding) would otherwise move start past an answer ending the context.
+                    while start <= end and offset[start][0] <= startchar:
                         start += 1
                     tokenized["start_positions"].append(start - 1)
 
