@@ -16,7 +16,7 @@ from fastapi.testclient import TestClient
 from fastmcp import Client, FastMCP
 
 from txtai.api import application
-from txtai.api.mcp import main
+from txtai.api.mcp import stdio
 
 # Configuration for MCP
 MCP = """
@@ -149,7 +149,7 @@ class TestMCP(unittest.TestCase):
 
         # Keep the API instance of the other tests
         with patch.dict(os.environ, {"CONFIG": config}), patch.object(application, "INSTANCE"), patch.object(FastMCP, "run", autospec=True) as run:
-            main()
+            stdio()
 
             server, kwargs = run.call_args.args[0], run.call_args.kwargs
             self.assertEqual(kwargs, {"transport": "stdio", "show_banner": False})
