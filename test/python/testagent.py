@@ -1050,7 +1050,8 @@ class TestAgent(unittest.TestCase):
 
                 # Lists stay lists instead of one text block per item
                 self.assertEqual(tools["search"].output, "array")
-                self.assertEqual(tools["search"]({"query": "quartz"}), [{"id": "0", "text": "quartz", "score": 0.9}, {"id": "1", "text": "cat", "score": 0.1}])
+                results = [{"id": "0", "text": "quartz", "score": 0.9}, {"id": "1", "text": "cat", "score": 0.1}]
+                self.assertEqual(tools["search"]({"query": "quartz"}), results)
 
                 # Objects are returned as is
                 self.assertEqual(tools["point"].output, "object")

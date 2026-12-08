@@ -52,8 +52,8 @@ class MCPTool(Tool):
         self.inputs = MCPTool.parameters(tool["inputSchema"])
 
         # Output type and whether structured results wrap the value in a "result" field
-        self.wrapped = MCPTool.wrapped(tool.get("outputSchema"))
-        self.output = MCPTool.outputtype(tool.get("outputSchema"), self.wrapped)
+        self.wrapresult = MCPTool.wrapped(tool.get("outputSchema"))
+        self.output = MCPTool.outputtype(tool.get("outputSchema"), self.wrapresult)
 
         # Validate parameters and initialize tool
         super().__init__()
@@ -80,7 +80,7 @@ class MCPTool(Tool):
         # one block per item
         structured = result.get("structuredContent")
         if structured is not None:
-            return structured["result"] if self.wrapped and isinstance(structured, dict) and "result" in structured else structured
+            return structured["result"] if self.wrapresult and isinstance(structured, dict) and "result" in structured else structured
 
         return text
 
@@ -172,7 +172,8 @@ class MCPTool(Tool):
             return False
 
         # FastMCP marks wrapped outputs, the MCP Python SDK uses an object with a single required "result" field
-        return bool(schema.get("x-fastmcp-wrap-result")) or (list(schema.get("properties", {})) == ["result"] and schema.get("required") == ["result"])
+        marked = bool(schema.get("x-fastmcp-wrap-result"))
+        return marked or (list(schema.get("properties", {})) == ["result"] and schema.get("required") == ["result"])
 
     @staticmethod
     def outputtype(schema, wrapped):
