@@ -96,13 +96,36 @@ async def lifespan(application):
 
 def initialize(application):
     """
-    Initializes the API instance and adds routes to application.
+    Initializes the API instance, adds routes to application and serves the Model Context Protocol (MCP) service
+    over streamable HTTP at /mcp, if enabled.
 
     Args:
         application: FastAPI application to initialize
 
     Returns:
         MCP ASGI application if MCP is enabled, None otherwise
+    """
+
+    config = configure(application)
+
+    # Add MCP server
+    mcp = config.get("mcp")
+    if mcp:
+        return createmcp(application, mcp)
+
+    # Standard API server
+    return None
+
+
+def configure(application):
+    """
+    Loads the configuration, creates the API instance and adds routes to application.
+
+    Args:
+        application: FastAPI application to configure
+
+    Returns:
+        configuration
     """
 
     # pylint: disable=W0603
@@ -139,8 +162,7 @@ def initialize(application):
             extension = APIFactory.get(extension.strip(), Extension)()
             extension(application)
 
-    # Add Model Context Protocol (MCP) service, if applicable
-    return createmcp(application, config)
+    return config
 
 
 def enabled(config, name):
@@ -158,44 +180,54 @@ def enabled(config, name):
     return config.get("routes", {}).get(name, True)
 
 
-def createmcp(application, config):
+def createmcp(application, mcp):
     """
-    Create a MCP service if necessary.
+    Creates a MCP service and serves it over streamable HTTP at /mcp.
 
     Args:
         application: FastAPI Application
-        config: configuration
+        mcp: MCP configuration, True or a dictionary of options
 
     Returns:
-        MCP ASGI application if MCP is enabled, None otherwise
+        MCP ASGI application
     """
 
-    mcp = config.get("mcp")
-    if mcp:
-        # HTTP Client arguments
-        defaults = {"base_url": "http://apiserver", "timeout": 100}
-        clientargs = mcp.get("clientargs", {}) if isinstance(mcp, dict) else {}
-        clientargs = {**defaults, **clientargs}
+    mcp = mcpserver(application, mcp).http_app(path="/mcp")
+    application.mount("/", mcp)
 
-        # Forward the caller's Authorization header, so API dependencies such as TOKEN authorize tool calls
-        hooks = dict(clientargs.get("event_hooks", {}))
-        hooks["request"] = [authorization, *hooks.get("request", [])]
-        clientargs["event_hooks"] = hooks
+    return mcp
 
-        # MCP service arguments
-        mcpargs = mcp.get("mcpargs", {}) if isinstance(mcp, dict) else {}
-        tools = mcp.get("tools") if isinstance(mcp, dict) else None
 
-        # Create MCP server with a tool for each API endpoint, or for each endpoint listed in tools
-        server = FastMCP.from_fastapi(application, httpx_client_kwargs=clientargs, **{**mcpargs, **mcpoptions(application, tools, mcpargs)})
+def mcpserver(application, mcp):
+    """
+    Creates a MCP server with a tool for each API endpoint.
 
-        # Serve MCP over streamable HTTP at /mcp
-        mcp = server.http_app(path="/mcp")
-        application.mount("/", mcp)
+    Args:
+        application: FastAPI Application
+        mcp: MCP configuration, True or a dictionary of options
 
-        return mcp
+    Returns:
+        FastMCP server
+    """
 
-    return None
+    # HTTP Client arguments
+    defaults = {"base_url": "http://apiserver", "timeout": 100}
+    clientargs = mcp.get("clientargs", {}) if isinstance(mcp, dict) else {}
+    clientargs = {**defaults, **clientargs}
+
+    # Forward the caller's Authorization header, so API dependencies such as TOKEN authorize tool calls
+    hooks = dict(clientargs.get("event_hooks", {}))
+    hooks["request"] = [authorization, *hooks.get("request", [])]
+    clientargs["event_hooks"] = hooks
+
+    # MCP service arguments
+    mcpargs = mcp.get("mcpargs", {}) if isinstance(mcp, dict) else {}
+    tools = mcp.get("tools") if isinstance(mcp, dict) else None
+
+    # Create MCP server with a tool for each API endpoint, or for each endpoint listed in tools
+    server = FastMCP.from_fastapi(application, httpx_client_kwargs=clientargs, **{**mcpargs, **mcpoptions(application, tools, mcpargs)})
+
+    return server
 
 
 def mcpoptions(application, tools, mcpargs):
@@ -276,5 +308,5 @@ def start():
     initialize(app)
 
 
-# FastAPI instance txtai API instances
+# FastAPI application and txtai API instance
 app, INSTANCE = create(), None

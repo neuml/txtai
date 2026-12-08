@@ -48,3 +48,27 @@ npx @modelcontextprotocol/inspector node build/index.js
 ```
 
 Enter `http://localhost:8000/mcp` to see the full list of tools available.
+
+## stdio
+
+MCP clients that run on the same machine, such as desktop and IDE assistants, usually start local servers as a subprocess and talk over stdio. The same tools can be served this way, with the same configuration.
+
+```
+CONFIG=index.yml python -m txtai.api.mcp
+```
+
+The `mcp` options of the configuration, such as `tools`, are applied. When the configuration doesn't set `mcp`, all enabled endpoints are exposed. Tools call the API in-process, so no HTTP server, port or token is needed. The client that starts the process controls access to it, so the `TOKEN` setting doesn't apply.
+
+A client is typically configured with JSON like the following.
+
+```json
+{
+  "mcpServers": {
+    "txtai": {
+      "command": "python",
+      "args": ["-m", "txtai.api.mcp"],
+      "env": {"CONFIG": "/path/to/index.yml"}
+    }
+  }
+}
+```
