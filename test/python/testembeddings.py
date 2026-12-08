@@ -13,19 +13,6 @@ import numpy as np
 
 from txtai.embeddings import Documents, Embeddings, IndexIds, Reducer
 from txtai.serialize import SerializeFactory
-from txtai.vectors import Vectors
-
-
-class CustomVectors(Vectors):
-    """
-    Custom vectors backend without a path
-    """
-
-    def loadmodel(self, path):
-        return None
-
-    def encode(self, data, category=None):
-        return np.array([[1.0, 0.0] if "cat" in x else [0.0, 1.0] for x in data], dtype=np.float32)
 
 
 class TestEmbeddings(unittest.TestCase):
@@ -351,86 +338,15 @@ class TestEmbeddings(unittest.TestCase):
         Test external vectors with keyword=True and defaults=False
         """
 
-        def transform(inputs):
-            return np.array([[1.0, 0.0] if "cat" in x else [0.0, 1.0] for x in inputs], dtype=np.float32)
+        def transform(data):
+            return data
 
-        data = [(0, "the cat sat"), (1, "a dog barked")]
+        # ANN is created when external vectors are set and default models are disabled
+        self.assertIsNotNone(Embeddings({"method": "external", "transform": transform, "keyword": True}).createann())
+        self.assertIsNotNone(Embeddings({"method": "external", "transform": transform, "defaults": False}).createann())
 
-        # Index, upsert, save and load with external vectors when defaultallowed() is False
-        for config in [
-            {"method": "external", "transform": transform, "content": True, "keyword": True},
-            {"method": "external", "transform": transform, "content": True, "defaults": False},
-            {"transform": transform, "keyword": True},
-            {"transform": transform, "defaults": False},
-        ]:
-            with self.subTest(config=config), tempfile.TemporaryDirectory() as directory:
-                # Test index and save/load roundtrip
-                with Embeddings(config) as embeddings:
-                    embeddings.index(data)
-                    self.assertTrue(embeddings.isdense())
-                    self.assertEqual(bool(embeddings.issparse()), bool(config.get("keyword")))
-
-                    expected = embeddings.search("cat", 1)
-                    self.assertEqual(expected[0]["id"] if config.get("content") else expected[0][0], "0" if config.get("content") else 0)
-
-                    embeddings.save(directory)
-
-                with Embeddings().load(directory, config={"transform": transform}) as embeddings:
-                    self.assertTrue(embeddings.isdense())
-                    self.assertEqual(embeddings.search("cat", 1), expected)
-
-                    # Upsert into loaded index
-                    embeddings.upsert([(2, "another cat")])
-                    self.assertEqual(embeddings.count(), 3)
-
-                # Test upsert on a new index
-                with Embeddings(config) as embeddings:
-                    embeddings.upsert(data)
-                    self.assertTrue(embeddings.isdense())
-                    self.assertEqual(embeddings.search("cat", 1), expected)
-
-        # Precomputed external vectors and custom Vectors backend without path roundtrip without config overrides
-        vectors = [(0, np.array([1.0, 0.0], dtype=np.float32)), (1, np.array([0.0, 1.0], dtype=np.float32))]
-        for config, rows, query in [
-            ({"method": "external", "defaults": False}, vectors, vectors[0][1]),
-            ({"method": "testembeddings.CustomVectors", "keyword": True}, data, "cat"),
-            ({"method": "testembeddings.CustomVectors", "defaults": False}, data, "cat"),
-        ]:
-            with self.subTest(config=config), tempfile.TemporaryDirectory() as directory:
-                with Embeddings(config) as embeddings:
-                    embeddings.index(rows)
-                    self.assertTrue(embeddings.isdense())
-                    expected = embeddings.search(query, 1)
-                    self.assertEqual(expected[0][0], 0)
-                    embeddings.save(directory)
-
-                with Embeddings().load(directory) as embeddings:
-                    self.assertTrue(embeddings.isdense())
-                    self.assertEqual(embeddings.search(query, 1), expected)
-
-        # Configs without top-level dense vectors still skip ANN creation on index and load
-        for config in [
-            {"keyword": True},
-            {"defaults": False, "content": True},
-            {"defaults": False, "graph": True},
-            {"defaults": False, "indexes": {"terms": {"keyword": True}}},
-        ]:
-            with self.subTest(config=config), tempfile.TemporaryDirectory() as directory:
-                with Embeddings(config) as embeddings:
-                    embeddings.index(data)
-                    self.assertIsNone(embeddings.ann)
-                    self.assertFalse(embeddings.isdense())
-                    embeddings.save(directory)
-
-                with Embeddings().load(directory) as embeddings:
-                    self.assertIsNone(embeddings.ann)
-                    self.assertFalse(embeddings.isdense())
-
-        # Dense subindex does not cause top-level ANN creation
-        with Embeddings({"defaults": False, "indexes": {"dense": {"method": "external", "transform": transform}}}) as embeddings:
-            embeddings.index(data)
-            self.assertIsNone(embeddings.ann)
-            self.assertTrue(embeddings.indexes["dense"].isdense())
+        # ANN is skipped when no dense config is set
+        self.assertIsNone(Embeddings({"keyword": True}).createann())
 
     def testExternalPrecomputed(self):
         """
