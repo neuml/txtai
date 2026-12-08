@@ -347,6 +347,24 @@ class TestTextractor(unittest.TestCase):
             with self.subTest(html=html):
                 self.assertEqual(textractor(f"<html><body>{html}</body></html>"), expected)
 
+    def testHTMLNestedTable(self):
+        """
+        Test a table nested in a cell stays in that cell and its rows are not repeated in the outer table
+        """
+
+        self.assertMarkdown(
+            "<table><tr><th>A</th><th>B</th></tr>"
+            "<tr><td>x</td><td><table><tr><td>in1</td><td>in2</td></tr></table></td></tr>"
+            "<tr><td>y</td><td>z</td></tr></table>",
+            "|A|B|\n|---|---|\n|x|\\|in1\\|in2\\||\n|y|z|",
+        )
+
+        # Rows in thead, tbody and tfoot are read
+        self.assertMarkdown(
+            "<table><thead><tr><th>A</th></tr></thead><tbody><tr><td>1</td></tr></tbody><tfoot><tr><td>2</td></tr></tfoot></table>",
+            "|A|\n|---|\n|1|\n|2|",
+        )
+
     def testLines(self):
         """
         Test extraction to lines

@@ -363,11 +363,11 @@ class HTMLToMarkdown(Pipeline):
 
         elements, header = [], False
 
-        # Process all rows
-        rows = node.find_all("tr")
+        # Process all rows of this table. Rows and cells of a table nested in a cell belong to that cell.
+        rows = [row for row in node.find_all("tr") if row.find_parent("table") is node]
         for row in rows:
             # Get list of columns for row
-            columns = row.find_all(lambda tag: tag.name in ("th", "td"))
+            columns = row.find_all(["th", "td"], recursive=False)
 
             # Format each cell
             cells = [self.cell(column, article) for column in columns]
