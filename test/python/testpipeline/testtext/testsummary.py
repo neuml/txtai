@@ -64,6 +64,22 @@ class TestSummary(unittest.TestCase):
         finally:
             self.summary.batchsize = batchsize
 
+    def testSummaryDecimals(self):
+        """
+        Test that summaries keep decimal numbers
+        """
+
+        text = (
+            "The Federal Reserve raised its benchmark interest rate by 0.25 percentage points on Wednesday. "
+            "Inflation, which hit 3.2 percent last month, remains above the central bank's 2 percent target. "
+            "Officials said the U.S. economy continues to grow at a solid pace."
+        )
+
+        self.assertEqual(
+            self.summary(text, maxlength=20),
+            "the Federal Reserve raised its benchmark interest rate by 0.25 percentage points. inflation remains above the",
+        )
+
     def testSummaryKwargs(self):
         """
         Test that additional keyword arguments are passed to the model
