@@ -3,6 +3,7 @@ Agent module tests
 """
 
 import copy
+import logging
 import os
 import sys
 import tempfile
@@ -1056,6 +1057,43 @@ class TestAgent(unittest.TestCase):
                 with self.assertRaises(Exception):
                     ToolFactory.create({"tools": [url]})
 
+    def testToolsMCPLogging(self):
+        """
+        Test MCP tools don't log verbose INFO messages
+        """
+
+        server = MCPServer("test")
+
+        # pylint: disable=W0612
+        @server.tool(description="Echoes a value")
+        def echo(value: str) -> str:
+            return value
+
+        # Capture log records emitted while a MCP client loads and runs a tool
+        records = []
+
+        class Handler(logging.Handler):
+            """
+            Captures log records.
+            """
+
+            def emit(self, record):
+                records.append(record)
+
+        handler = Handler(logging.INFO)
+        logging.getLogger().addHandler(handler)
+
+        try:
+            for app, path, transport in [(server.streamable_http_app(), "/mcp", "streamable-http"), (server.sse_app(), "/sse", "sse")]:
+                with self.subTest(transport=transport), Server(app) as port:
+                    tool = ToolFactory.create({"tools": [f"http://127.0.0.1:{port}{path}"]})[0]
+                    self.assertEqual(tool({"value": "txtai"}), "txtai")
+        finally:
+            logging.getLogger().removeHandler(handler)
+
+        # Loading and running a tool doesn't log INFO messages, such as one for every HTTP request
+        self.assertEqual(records, [])
+
     def testToolsQuestion(self):
         """
         Test the question tool asks the user
@@ -1296,8 +1334,14 @@ class Server:
     def __init__(self, app):
         self.server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=0, log_level="error"))
         self.thread = Thread(target=self.server.run, daemon=True)
+        self.level = logging.WARNING
 
     def __enter__(self):
+        # Test servers shouldn't add verbose logs to the test output. MCP servers configure the root logger at INFO
+        # when they're created, which makes the clients log every HTTP request.
+        self.level = logging.getLogger().level
+        logging.getLogger().setLevel(max(self.level, logging.WARNING))
+
         self.thread.start()
         while not self.server.started:
             time.sleep(0.05)
@@ -1307,6 +1351,8 @@ class Server:
     def __exit__(self, *args):
         self.server.should_exit = True
         self.thread.join()
+
+        logging.getLogger().setLevel(self.level)
 
 
 class CustomProcess:
