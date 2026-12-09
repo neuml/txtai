@@ -423,6 +423,9 @@ class TestOptional(unittest.TestCase):
             SparseVectors(None, None, None)
 
         with self.assertRaises(ImportError):
+            SparseVectorsFactory.create({"method": "model2vec", "path": "minishlab/shimmer"}, None)
+
+        with self.assertRaises(ImportError):
             SparseVectorsFactory.create({"method": "sentence-transformers", "path": "sparse-encoder-testing/splade-bert-tiny-nq"}, None)
 
         with self.assertRaises(ImportError):

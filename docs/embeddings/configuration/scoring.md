@@ -41,6 +41,8 @@ backend: ivfsparse|milvussparse|pgsparse|zvecsparse
 
 Sparse vector scoring options. The sparse scoring instance combines a sparse vector model with a sparse approximate nearest neighbor index (ANN). This method supports both vector normalization and score normalization.
 
+The vector method is `sentence-transformers` or `model2vec`. When `vectormethod` isn't set, a [Model2Vec](https://github.com/MinishLab/model2vec) `SparseStaticModel` is detected from its configuration and every other model uses `sentence-transformers`. Model2Vec encodes queries and documents with their own weights.
+
 Vector normalization normalizes all vectors to have a magnitude of 1. By extension, all generated scores will be 0 to 1.
 
 Score normalization scales the output between 0 and 1. This setting supports:
