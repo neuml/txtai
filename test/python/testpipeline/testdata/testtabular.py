@@ -212,17 +212,23 @@ class TestTabular(unittest.TestCase):
 
     def testSafeopen(self):
         """
-        # Test safeopen confines local CSV reads to the safeopen directory.
+        Test safeopen confines local CSV reads to the safeopen directory.
         """
 
-        tabular = Tabular("id", ["text"], safeopen=True)
+        # Dedicated safeopen directory. An explicit subdirectory (instead of the bool/temp-dir
+        # default) keeps this deterministic on macOS, where gettempdir() can resolve to /tmp and
+        # collide with the Utils.PATH test data under /tmp/txtai.
+        directory = os.path.join(tempfile.gettempdir(), "txtai-safeopen")
+        os.makedirs(directory, exist_ok=True)
+
+        tabular = Tabular("id", ["text"], safeopen=directory)
 
         # A CSV outside the safeopen directory is blocked when safeopen is enabled
         with self.assertRaises(IOError):
             tabular([Utils.PATH + "/tabular.csv"])
 
-        # A CSV inside the safeopen directory (temp dir) is allowed
-        path = os.path.join(tempfile.gettempdir(), "txtai-safeopen-tabular.csv")
+        # A CSV inside the safeopen directory is allowed
+        path = os.path.join(directory, "safeopen-tabular.csv")
         with open(path, "w", encoding="utf-8") as f:
             f.write("id,text\n0,The first sentence\n")
 
