@@ -304,6 +304,25 @@ class TestTextractor(unittest.TestCase):
         html = "<html><body><article><p><span>Test1</span></p><p><span>Test2</span></p></article></body></html>"
         self.assertEqual(textractor(html), ["Test1", "Test2"])
 
+    def testHTMLKoreanEncoding(self):
+        """
+        Test HTML files whose declared encoding fails to decode are detected with charset-normalizer
+        """
+
+        text = "똠방각하 뷁 공지사항입니다"
+        textractor = Textractor(backend=None)
+
+        with tempfile.TemporaryDirectory() as directory:
+            for label in ["euc-kr", "EUC-KR", "ks_c_5601-1987", "korean"]:
+                path = Path(directory) / "korean.html"
+                path.write_bytes(f"<html><head><meta charset='{label}'></head><body><p>{text}</p></body></html>".encode("cp949"))
+                self.assertEqual(textractor(str(path)), text)
+
+            # A UTF-8 file with a wrong EUC-KR label is still read as UTF-8
+            path = Path(directory) / "utf8.html"
+            path.write_bytes(f"<html><head><meta charset='euc-kr'></head><body><p>{text}</p></body></html>".encode("utf-8"))
+            self.assertEqual(textractor(str(path)), text)
+
     def testHTMLListStart(self):
         """
         Test ordered lists retain their starting number
