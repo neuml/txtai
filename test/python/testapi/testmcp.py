@@ -129,6 +129,21 @@ class TestMCP(unittest.TestCase):
         self.assertIn("batchsearch", tools)
         self.assertNotIn("search_search_get", tools)
 
+    def testResource(self):
+        """
+        Test the application description resource
+        """
+
+        resources = [resource["uri"] for resource in self.rpc(self.client, "resources/list")["resources"]]
+        self.assertEqual(resources, ["txtai://application"])
+
+        result = self.rpc(self.client, "resources/read", {"uri": "txtai://application"})
+        description = json.loads(result["contents"][0]["text"])
+        self.assertEqual(description["embeddings"]["count"], 2)
+        self.assertTrue(description["embeddings"]["sparse"])
+        self.assertFalse(description["embeddings"]["content"])
+        self.assertEqual(description["workflows"], [])
+
     def testSearch(self):
         """
         Test that the MCP search tool returns the same results as the REST endpoint
@@ -158,12 +173,14 @@ class TestMCP(unittest.TestCase):
                 async with Client(server) as client:
                     tools = sorted(tool.name for tool in await client.list_tools())
                     result = await client.call_tool("total", {})
-                    return tools, result.structured_content["result"]
+                    description = json.loads((await client.read_resource("txtai://application"))[0].text)
+                    return tools, result.structured_content["result"], description
 
             # Tools use the configured names and selection, and call the API in-process
-            tools, total = asyncio.run(session())
+            tools, total, description = asyncio.run(session())
             self.assertEqual(tools, ["delete", "search", "total"])
             self.assertEqual(total, 0)
+            self.assertEqual(description["embeddings"]["count"], 0)
 
     def testToken(self):
         """
