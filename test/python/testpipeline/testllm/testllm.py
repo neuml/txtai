@@ -170,6 +170,22 @@ class TestLLM(unittest.TestCase):
         # Raw prompts are echoed back in generated text
         self.assertEqual(model("Hello", defaultrole="prompt"), "there")
 
+    def testPromptTextRepeated(self):
+        """
+        Test that prompt text repeated by the model is kept in generated text for raw prompts
+        """
+
+        # pylint: disable=W0613
+        def execute(texts, *args, **kwargs):
+            return [f"{text} there. {text} again" for text in texts]
+
+        model = LLM("test", method="txtai.pipeline.Generation")
+        model.generator.execute = execute
+
+        # Only the echoed raw prompt at the start of the generated text is removed
+        self.assertEqual(model("Hello", defaultrole="prompt"), "there. Hello again")
+        self.assertEqual(model(["Hello", "Bye"], defaultrole="prompt"), ["there. Hello again", "there. Bye again"])
+
     def testStop(self):
         """
         Test stop strings
