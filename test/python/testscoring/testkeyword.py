@@ -429,6 +429,25 @@ class TestKeyword(unittest.TestCase):
 
         self.runTests("tfidf")
 
+    def testNormalizeInvalid(self):
+        """
+        Test invalid normalize method raises instead of silently using default
+        """
+
+        for config in ["bogus", "bayse", {"method": "bogus"}]:
+            with self.subTest(config=config):
+                self.assertRaises(ValueError, Normalize, config)
+                self.assertRaises(
+                    ValueError,
+                    ScoringFactory.create,
+                    {"method": "bm25", "terms": True, "normalize": config},
+                )
+
+        # Valid methods still accepted
+        for config in [True, "default", "bayes", "bayesian", "bayesian-bm25", "bb25", {"method": "bayes", "alpha": 2.0}]:
+            with self.subTest(config=config):
+                Normalize(config)
+
     def testWildcardEscapedCharacters(self):
         """
         Test explicit escaping while preserving SQL LIKE wildcard behavior
