@@ -235,6 +235,14 @@ class Common:
             self.assertEqual(embeddings.search("feel good story", 1), [])
             self.assertEqual(embeddings.search("select id, text from txtai"), [])
 
+            # Database reads, deletes and similarity searches also return empty
+            # results without a connection
+            self.assertEqual(embeddings.database.count(), 0)
+            self.assertEqual(embeddings.delete([0]), [])
+            self.assertEqual(
+                embeddings.database.search("select id, text, score from txtai where similar('lottery ticket')", similarity=[[(0, 1.0)]]), []
+            )
+
             # Search returns before opening a connection, since there is nothing to query
             self.assertIsNone(embeddings.database.cursor)
 
