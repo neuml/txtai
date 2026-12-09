@@ -22,6 +22,16 @@ class BM25(TFIDF):
         self.k1 = self.config.get("k1", 1.2)
         self.b = self.config.get("b", 0.75)
 
+        # Validate parameters: k1 controls term frequency saturation and
+        # must be non-negative, b controls length normalization and must
+        # be between 0 and 1. Invalid values silently produce empty or
+        # inverted rankings.
+        if not isinstance(self.k1, (int, float)) or not 0 <= self.k1 < float("inf"):
+            raise ValueError(f"BM25 k1 parameter must be a finite non-negative number, got {self.k1}")
+
+        if not isinstance(self.b, (int, float)) or not 0 <= self.b <= 1:
+            raise ValueError(f"BM25 b parameter must be between 0 and 1, got {self.b}")
+
     def computeidf(self, freq):
         # Calculate BM25 IDF score
         return np.log(1 + (self.total - freq + 0.5) / (freq + 0.5))
