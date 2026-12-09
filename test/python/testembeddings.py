@@ -333,6 +333,35 @@ class TestEmbeddings(unittest.TestCase):
         uid = embeddings.search(self.data[4], 1)[0][0]
         self.assertEqual(uid, 4)
 
+    def testExternalOptions(self):
+        """
+        Test external vectors with keyword=True and defaults=False
+        """
+
+        def transform(texts):
+            return np.array([[1.0, 0.0] if "cat" in text else [0.0, 1.0] for text in texts], dtype=np.float32)
+
+        data = ["the cat sat", "a dog barked"]
+
+        # keyword=True disables the default model
+        embeddings = Embeddings({"method": "external", "transform": transform, "keyword": True})
+        embeddings.index([(uid, text, None) for uid, text in enumerate(data)])
+
+        # Run search
+        uid = embeddings.search(data[0], 1)[0][0]
+        self.assertEqual(uid, 0)
+
+        # Test with no transform function
+        data = np.random.rand(5, 10).astype(np.float32)
+
+        # defaults=False disables the default model
+        embeddings = Embeddings({"method": "external", "defaults": False})
+        embeddings.index([(uid, row, None) for uid, row in enumerate(data)])
+
+        # Run search
+        uid = embeddings.search(data[4], 1)[0][0]
+        self.assertEqual(uid, 4)
+
     def testExternalPrecomputed(self):
         """
         Test embeddings backed by external pre-computed vectors
