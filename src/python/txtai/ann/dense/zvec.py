@@ -2,6 +2,7 @@
 zvec module
 """
 
+import math
 import os
 import shutil
 import tempfile
@@ -49,37 +50,31 @@ class Zvec(ANN):
         self.close()
 
         # Lookup index settings
-        efconstruction = self.setting("efconstruction", 200)
-        m = self.setting("m", 50)
+        param, metadata = self.indexparam(embeddings.shape[0])
 
         # Create collection
         self.directory = tempfile.mkdtemp()
         self.path = os.path.join(self.directory, "index")
         schema = zvec.CollectionSchema(
             name="txtai",
-            vectors=zvec.VectorSchema(
-                "embedding",
-                self.datatype(),
-                self.config["dimensions"],
-                index_param=zvec.HnswIndexParam(metric_type=zvec.MetricType.IP, m=m, ef_construction=efconstruction),
-            ),
+            vectors=zvec.VectorSchema("embedding", self.datatype(), self.config["dimensions"], index_param=param),
         )
         self.backend = zvec.create_and_open(path=self.path, schema=schema)
 
         # Add items - position in embeddings is used as the id
         self.insert(embeddings, 0)
 
-        # Build HNSW index
+        # Build index
         self.backend.optimize()
 
         # Add id offset and index build metadata
         self.config["offset"] = embeddings.shape[0]
-        self.metadata({"efconstruction": efconstruction, "m": m, "zvec": zvec.__version__})
+        self.metadata({**metadata, "zvec": zvec.__version__})
 
     def append(self, embeddings):
         self.insert(embeddings, self.config["offset"])
 
-        # Add new items to HNSW index
+        # Add new items to index
         self.backend.optimize()
 
         # Update id offset and index metadata
@@ -93,7 +88,7 @@ class Zvec(ANN):
 
     def search(self, queries, limit):
         # Lookup search settings
-        param = zvec.HnswQueryParam(ef=self.setting("efsearch", 300))
+        param = self.queryparam()
 
         results = []
         for query in queries:
@@ -141,6 +136,91 @@ class Zvec(ANN):
                 self.backend.insert(
                     [zvec.Doc(id=str(offset + start + uid), vectors={"embedding": self.prepare(embedding)}) for uid, embedding in enumerate(batch)]
                 )
+
+    def indexparam(self, count):
+        """
+        Gets the index parameters for the ``index`` setting: ``hnsw`` (default), ``hnswrabitq``, ``flat``, ``ivf``,
+        ``ivfrabitq`` or ``diskann``.
+
+        Args:
+            count: number of embeddings rows
+
+        Returns:
+            (zvec index parameters, index build metadata)
+        """
+
+        index, metric = self.setting("index", "hnsw"), zvec.MetricType.IP
+
+        if index == "flat":
+            return zvec.FlatIndexParam(metric_type=metric), {"index": index}
+
+        if index == "ivf":
+            nlist = self.setting("nlist", self.cells(count))
+            return zvec.IVFIndexParam(metric_type=metric, n_list=nlist), {"index": index, "nlist": nlist}
+
+        if index == "ivfrabitq":
+            nlist, nbits = self.setting("nlist", self.cells(count)), self.setting("nbits", 7)
+            param = zvec.IvfRabitqIndexParam(metric_type=metric, nlist=nlist, total_bits=nbits)
+            return param, {"index": index, "nlist": nlist, "nbits": nbits}
+
+        if index == "diskann":
+            maxdegree, listsize = self.setting("maxdegree", 100), self.setting("listsize", 50)
+            param = zvec.DiskAnnIndexParam(metric_type=metric, max_degree=maxdegree, list_size=listsize)
+            return param, {"index": index, "maxdegree": maxdegree, "listsize": listsize}
+
+        if index == "hnswrabitq":
+            efconstruction, m, nbits = self.setting("efconstruction", 200), self.setting("m", 50), self.setting("nbits", 7)
+            param = zvec.HnswRabitqIndexParam(metric_type=metric, total_bits=nbits, m=m, ef_construction=efconstruction)
+            return param, {"index": index, "efconstruction": efconstruction, "m": m, "nbits": nbits}
+
+        if index == "hnsw":
+            efconstruction, m = self.setting("efconstruction", 200), self.setting("m", 50)
+            param = zvec.HnswIndexParam(metric_type=metric, m=m, ef_construction=efconstruction)
+            return param, {"index": index, "efconstruction": efconstruction, "m": m}
+
+        raise ValueError(f"Unsupported zvec index: {index} - options are hnsw, hnswrabitq, flat, ivf, ivfrabitq, diskann")
+
+    def queryparam(self):
+        """
+        Gets the query parameters for the ``index`` setting.
+
+        Returns:
+            zvec query parameters
+        """
+
+        index = self.setting("index", "hnsw")
+
+        if index == "flat":
+            return None
+
+        if index == "ivf":
+            return zvec.IVFQueryParam(nprobe=self.setting("nprobe", 10))
+
+        # RaBitQ scores are estimates that aren't inner products, refine them with the stored vectors by default
+        if index == "ivfrabitq":
+            return zvec.IvfRabitqQueryParam(nprobe=self.setting("nprobe", 10), is_using_refiner=self.setting("refine", True))
+
+        if index == "diskann":
+            return zvec.DiskAnnQueryParam(list_size=self.setting("searchlistsize", 300))
+
+        if index == "hnswrabitq":
+            return zvec.HnswRabitqQueryParam(ef=self.setting("efsearch", 300), is_using_refiner=self.setting("refine", True))
+
+        return zvec.HnswQueryParam(ef=self.setting("efsearch", 300))
+
+    def cells(self, count):
+        """
+        Calculates the number of IVF cells for an IVF index, same as the Faiss backend.
+
+        Args:
+            count: number of embeddings rows
+
+        Returns:
+            number of IVF cells
+        """
+
+        # Calculate number of IVF cells where x = min(4 * sqrt(embeddings count), embeddings count / 39)
+        return max(min(round(4 * math.sqrt(count)), int(count / 39)), 1)
 
     def datatype(self):
         """
