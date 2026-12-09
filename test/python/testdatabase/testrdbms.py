@@ -1157,8 +1157,12 @@ class Common:
             self.assertEqual(embeddings.search("feel good story", 1), [])
             self.assertEqual(embeddings.search("select id, text from txtai"), [])
 
+            # Search returns before opening a connection, since there is nothing to query
+            self.assertIsNone(embeddings.database.cursor)
+
             # Index remains usable after the empty build
             embeddings.upsert([(0, self.data[4], None)])
+            self.assertIsNotNone(embeddings.database.cursor)
             result = embeddings.search("lottery ticket", 1)[0]
             self.assertEqual(result["text"], self.data[4])
 
