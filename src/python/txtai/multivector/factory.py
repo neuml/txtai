@@ -6,6 +6,7 @@ from ..util import Resolver
 
 from .base import MultiVector
 from .numpy import NumPy
+from .torch import Torch
 
 
 class MultiVectorFactory:
@@ -27,7 +28,12 @@ class MultiVectorFactory:
         """
 
         backend = config.get("backend", "numpy")
-        multivector = NumPy(embeddings, config) if backend == "numpy" else MultiVectorFactory.resolve(backend, embeddings, config)
+        if backend == "numpy":
+            multivector = NumPy(embeddings, config)
+        elif backend == "torch":
+            multivector = Torch(embeddings, config)
+        else:
+            multivector = MultiVectorFactory.resolve(backend, embeddings, config)
 
         # Store config back
         config["backend"] = backend
