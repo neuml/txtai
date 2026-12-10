@@ -2,6 +2,7 @@
 Tabular module tests
 """
 
+import os
 import unittest
 
 import numpy as np
@@ -224,3 +225,33 @@ class TestTabular(unittest.TestCase):
                 if content:
                     expected = data if content is True else [{"id": row["id"]} for row in data]
                     self.assertEqual([row[1] for row in rows[1::2]], expected)
+
+    def testSafeopen(self):
+        """
+        Test safeopen confines local CSV reads to the safeopen directory.
+        """
+
+        # Dedicated safeopen directory
+        directory = "/tmp/txtai-safeopen"
+        os.makedirs(directory, exist_ok=True)
+
+        tabular = Tabular("id", ["text"], safeopen=directory)
+
+        # A CSV outside the safeopen directory is blocked when safeopen is enabled
+        with self.assertRaises(IOError):
+            tabular([Utils.PATH + "/tabular.csv"])
+
+        # A CSV inside the safeopen directory is allowed
+        path = os.path.join(directory, "safeopen-tabular.csv")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write("id,text\n0,The first sentence\n")
+
+        try:
+            rows = tabular([path])
+            self.assertEqual(rows[0][0][1], "The first sentence")
+        finally:
+            os.remove(path)
+
+        # Default (safeopen disabled) is unchanged
+        rows = self.tabular([Utils.PATH + "/tabular.csv"])
+        self.assertEqual(rows[0][0][1], "The first sentence")

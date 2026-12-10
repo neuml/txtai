@@ -55,6 +55,7 @@ summary:
 
 # Tabular
 tabular:
+    safeopen: /tmp/txtai
 
 # Text extraction
 textractor:

@@ -141,7 +141,7 @@ class Application:
                     config["embeddings"] = None
                     config["similarity"] = self.pipelines["similarity"]
 
-                elif pipeline in ("textractor", "urlretrieve"):
+                elif pipeline in ("textractor", "urlretrieve", "tabular"):
                     # Default to safeopen enabled
                     config["safeopen"] = config.get("safeopen", True)
 
@@ -364,7 +364,7 @@ class Application:
         if function in self.workflows:
             return self.workflows[function]
 
-        if function in ("textractor", "urlretrieve"):
+        if function in ("textractor", "urlretrieve", "tabular"):
             # Default to safeopen enabled
             config["safeopen"] = config.get("safeopen", True)
 
