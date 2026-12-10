@@ -234,6 +234,40 @@ class Common:
             embeddings.upsert([])
             self.assertIsNotNone(embeddings.ann)
 
+        def testEmptyIndex(self):
+            """
+            Test searching an index built with no documents and content storage enabled.
+
+            Indexing an empty list never inserts into the document database, so
+            search must initialize it instead of failing on a missing connection.
+            """
+
+            embeddings = Embeddings({"keyword": True, "content": self.backend})
+            embeddings.index([])
+
+            self.assertEqual(embeddings.count(), 0)
+            self.assertEqual(embeddings.search("feel good story", 1), [])
+            self.assertEqual(embeddings.search("select id, text from txtai"), [])
+
+            # Database reads, deletes and similarity searches also return empty
+            # results without a connection
+            self.assertEqual(embeddings.database.count(), 0)
+            self.assertEqual(embeddings.delete([0]), [])
+            self.assertEqual(
+                embeddings.database.search("select id, text, score from txtai where similar('lottery ticket')", similarity=[[(0, 1.0)]]), []
+            )
+
+            # Search returns before opening a connection, since there is nothing to query
+            self.assertIsNone(embeddings.database.cursor)
+
+            # Index remains usable after the empty build
+            embeddings.upsert([(0, self.data[4], None)])
+            self.assertIsNotNone(embeddings.database.cursor)
+            result = embeddings.search("lottery ticket", 1)[0]
+            self.assertEqual(result["text"], self.data[4])
+
+            embeddings.close()
+
         def testEmptyString(self):
             """
             Test empty string indexing
