@@ -71,15 +71,18 @@ extras["ann"] = [
     "zvec>=0.7.0",
 ]
 
-extras["api"] = [
-    "aiohttp>=3.8.1",
+extras["api-cluster"] = ["aiohttp>=3.8.1"]
+
+extras["api-mcp"] = ["fastmcp>=4.0", "httpx>=0.28.1"]
+
+extras["api-server"] = [
     "fastapi>=0.94.0",
-    "fastmcp>=4.0",
-    "httpx>=0.28.1",
     "pillow>=7.1.2",
     "python-multipart>=0.0.7",
     "uvicorn>=0.12.1",
 ]
+
+extras["api"] = extras["api-cluster"] + extras["api-mcp"] + extras["api-server"]
 
 extras["cloud"] = ["apache-libcloud>=3.3.1", "fasteners>=0.14.1"]
 
