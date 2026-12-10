@@ -71,7 +71,7 @@ class Tabular(Pipeline):
                 _, extension = os.path.splitext(item)
                 extension = extension.replace(".", "").lower()
 
-                # Validate the path, applying safeopen confinement when enabled 
+                # Validate the path, applying safeopen confinement when enabled
                 # (raises IOError if the path is outside the safeopen directory)
                 # When safeopen is disabled this is a no-op.
                 path, exists = self.safeopen.valid(item)
