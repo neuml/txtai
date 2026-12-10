@@ -110,11 +110,33 @@ class Query:
             if match and re.search(r"order\s+by\s+\w+\.score\s+desc", query, flags=re.DOTALL | re.IGNORECASE):
                 offset = match.group(1)
 
-        # Parse similar clauses
-        for x, match in enumerate(re.finditer(r"""similar\(((?:"[^"]*"|'[^']*'|[^)'"])+)\)""", query, flags=re.DOTALL | re.IGNORECASE)):
-            # Replace similar clause with placeholder
-            query = query.replace(match.group(0), f"{Query.SIMILAR}{x}")
+        # Find string literal ranges. Similar clauses inside literals are text, not function calls.
+        quoted = []
+        x = 0
+        while x < len(query):
+            if query[x] in ("'", '"'):
+                start, quote = x, query[x]
+                x += 1
+                while x < len(query):
+                    if query[x] == "\\":
+                        x += 2
+                        continue
+                    if query[x] == quote:
+                        x += 1
+                        break
+                    x += 1
+                quoted.append((start, x))
+            else:
+                x += 1
 
+        # Parse similar clauses that are not inside string literals
+        matches = [
+            match
+            for match in re.finditer(r"""similar\(((?:"[^"]*"|'[^']*'|[^)'"])+)\)""", query, flags=re.DOTALL | re.IGNORECASE)
+            if not any(start <= match.start() < end for start, end in quoted)
+        ]
+
+        for x, match in enumerate(matches):
             # Parse similar clause parameters, commas inside quotes are kept
             params = shlex(match.group(1), posix=True)
             params.whitespace, params.whitespace_split = ",", True
@@ -122,6 +144,11 @@ class Query:
 
             nodes.append(params[0])
             similar.append(params[1:])
+
+        # Replace similar clauses with placeholders from the end to preserve match offsets
+        for x in reversed(range(len(matches))):
+            match = matches[x]
+            query = query[: match.start()] + f"{Query.SIMILAR}{x}" + query[match.end() :]
 
         # Return parsed query
         return {

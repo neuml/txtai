@@ -941,3 +941,41 @@ class TestGraph(unittest.TestCase):
         self.assertEqual(graph.edgecount(), 2)
         self.assertEqual(sum((len(graph.topics[x]) for x in graph.topics)), 6)
         self.assertEqual(len(graph.categories), 5)
+
+
+class TestQuery(unittest.TestCase):
+    """
+    Query parsing tests that don't require an embeddings model.
+    """
+
+    def testSearchSimilarLiteral(self):
+        """
+        Test that similar clauses inside string literals are not parsed or rewritten
+        """
+
+        query = Query()
+
+        # A RETURN string literal that looks like a similar clause is left as-is
+        original = "MATCH (n) RETURN 'similar(n, astronomy)' AS label"
+        parse = query.parse(original)
+        self.assertEqual(parse["similar"], [])
+        parse["results"] = []
+        self.assertEqual(query.build(parse)[0], original)
+
+        # A real similar clause is still parsed when a RETURN literal also matches
+        original = "MATCH (n) WHERE similar(n, astronomy) RETURN 'similar(n, astronomy)' AS label"
+        parse = query.parse(original)
+        self.assertEqual(parse["similar"], [["astronomy"]])
+        self.assertEqual(parse["query"], "MATCH (n) WHERE __SIMILAR__0 RETURN 'similar(n, astronomy)' AS label")
+
+        # Escaped quotes don't end the literal early
+        original = "MATCH (n) RETURN 'it\\'s similar(n, astronomy)' AS label"
+        parse = query.parse(original)
+        self.assertEqual(parse["similar"], [])
+        self.assertEqual(parse["query"], original)
+
+        # Double-quoted literals are treated the same way
+        original = 'MATCH (n) RETURN "similar(n, astronomy)" AS label'
+        parse = query.parse(original)
+        self.assertEqual(parse["similar"], [])
+        self.assertEqual(parse["query"], original)
