@@ -102,10 +102,10 @@ class HFModel(Tensors):
             (tokenization result, indices)
         """
 
-        # Pre-process and split on newlines
+        # Pre-process and split on newlines, skip lines without content
         batch, positions = [], []
         for x, text in enumerate(texts):
-            elements = [t + " " for t in text.split("\n") if t]
+            elements = [t + " " for t in text.split("\n") if t.strip()]
             batch.extend(elements)
             positions.extend([x] * len(elements))
 
