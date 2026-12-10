@@ -733,6 +733,24 @@ class TestMultiVector(unittest.TestCase):
                 rows = embeddings.search("lottery ticket", 3, index="keyword")
                 self.assertEqual([uid for uid, _ in self.results(embeddings, rows)], ["4" if content else 4])
 
+    def testRouteSubindexMissingText(self):
+        """
+        Test subindex results stay aligned with a component-only top level when documents have no text
+        """
+
+        indexes = {"labels": {"keyword": True, "columns": {"text": "label"}}}
+        for content in [True, False]:
+            with self.subTest(content=content), self.componentonly(content, indexes=indexes) as embeddings:
+                embeddings.index(
+                    [("a", {"text": self.data[0], "label": "red"}), ("b", {"label": "green"}), ("c", {"text": self.data[4], "label": "blue"})]
+                )
+
+                # Documents without text are skipped by subindexes, as they are by the top level
+                self.assertEqual(embeddings.search("green", index="labels"), [])
+                for label, uid in [("red", "a"), ("blue", "c")]:
+                    rows = embeddings.search(label, index="labels")
+                    self.assertEqual([x for x, _ in self.results(embeddings, rows)], [uid])
+
     def testRouteUpsertDelete(self):
         """
         Test empty component-only searches, upsert replacement and deletion

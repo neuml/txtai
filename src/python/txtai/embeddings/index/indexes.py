@@ -113,7 +113,7 @@ class Indexes:
 
         # Check if top-level indexing is enabled for this embeddings instance. Checked here since load() creates
         # subindexes before the vector model.
-        indexing = self.embeddings.model or self.embeddings.scoring
+        indexing = self.embeddings.model or self.embeddings.scoring or self.embeddings.multivector
 
         # Create batch containing documents added to parent index
         batch = []
