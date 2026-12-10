@@ -219,3 +219,22 @@ class TestTranslation(unittest.TestCase):
         self.assertEqual(language, "es")
         # Validate model
         self.assertEqual(modelpath, "Helsinki-NLP/opus-mt-es-en")
+
+    def testWhitespace(self):
+        """
+        Test translations with lines and text that only have whitespace
+        """
+
+        first, second = "This is the first line.", "This is the second line."
+        expected = self.translate(f"{first}\n{second}", "es", source="en")
+
+        # Validate blank lines with whitespace, including CRLF line endings, are skipped
+        for separator in ["\n \n", "\n\t\n", "\r\n\r\n"]:
+            self.assertEqual(self.translate(f"{first}{separator}{second}", "es", source="en"), expected)
+
+        # Validate text with only whitespace is returned in place
+        translation = self.translate([first, " ", "\r\n"], "es", source="en")
+        self.assertEqual(translation, [self.translate(first, "es", source="en"), "", ""])
+
+        # Validate a batch with only whitespace
+        self.assertEqual(self.translate([" ", "\t"], "es", source="en", showmodels=True), [("", "en", None), ("", "en", None)])

@@ -176,7 +176,7 @@ class Translation(HFModel):
         """
 
         # Return original if already in target language or no text has content to translate
-        if source == target or not any(text.strip("\n") for text in texts):
+        if source == target or not any(text.strip() for text in texts):
             return [(None, text) for text in texts] if showmodels else texts
 
         # Load model and tokenizer
@@ -215,7 +215,7 @@ class Translation(HFModel):
             else:
                 results[i] = (path, translated[x]) if showmodels else translated[x]
 
-        # Return text without content (empty or only newlines) as is
+        # Return text without content (empty or only whitespace) as is
         return [results[x] if x in results else (None, text) if showmodels else text for x, text in enumerate(texts)]
 
     def lookup(self, source, target):
