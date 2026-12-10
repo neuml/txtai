@@ -31,6 +31,10 @@ class Normalize:
         method = self.config.get("method", config if isinstance(config, str) else "default")
         self.method = str(method).lower()
 
+        # Validate method, unknown methods must not silently use default normalization
+        if self.method not in ("default", "bayes", "bayesian", "bayesian-bm25", "bb25"):
+            raise ValueError(f"Invalid normalize method: {method}")
+
         # Bayesian settings
         self.alpha = float(self.config.get("alpha", 1.0))
         self.beta = self.config.get("beta")
