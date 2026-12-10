@@ -47,6 +47,7 @@ class TestOptional(unittest.TestCase):
             "mcp",
             "milvus_lite",
             "model2vec",
+            "model2vec.sparse",
             "msgpack",
             "networkx",
             "nltk",
