@@ -53,6 +53,7 @@ class TestOptional(unittest.TestCase):
             "mcp",
             "milvus_lite",
             "model2vec",
+            "model2vec.sparse",
             "msgpack",
             "networkx",
             "nltk",
@@ -465,6 +466,9 @@ class TestOptional(unittest.TestCase):
         # Test sparse vectors
         with self.assertRaises(ImportError):
             SparseVectors(None, None, None)
+
+        with self.assertRaises(ImportError):
+            SparseVectorsFactory.create({"method": "model2vec", "path": "minishlab/shimmer"}, None)
 
         with self.assertRaises(ImportError):
             SparseVectorsFactory.create({"method": "sentence-transformers", "path": "sparse-encoder-testing/splade-bert-tiny-nq"}, None)
