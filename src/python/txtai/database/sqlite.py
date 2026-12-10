@@ -3,6 +3,7 @@ SQLite module
 """
 
 import os
+import re
 import sqlite3
 
 from .embedded import Embedded
@@ -30,6 +31,10 @@ class SQLite(Embedded):
         return self.cursor
 
     def addfunctions(self):
+        if self.connection:
+            if not any(name.lower() == "regexp" for name, _, _, _ in self.functions or []):
+                self.connection.create_function("regexp", 2, self.regexp)
+
         if self.connection and self.functions:
             # Enable callback tracebacks to show user-defined function errors
             sqlite3.enable_callback_tracebacks(True)
@@ -56,3 +61,23 @@ class SQLite(Embedded):
             self.connection.backup(connection)
 
         return connection
+
+    def regexp(self, pattern, value):
+        """
+        Match a SQLite REGEXP pattern against a non-null value.
+
+        Args:
+            pattern: regex pattern
+            value: value to search
+
+        Returns:
+            True if pattern matches, False otherwise
+        """
+
+        if pattern is None or value is None:
+            return False
+
+        # SQLite passes INTEGER and REAL values as numbers and BLOB values as bytes. Match against their text form.
+        pattern, value = [x.decode("utf-8", errors="replace") if isinstance(x, bytes) else str(x) for x in (pattern, value)]
+
+        return re.search(pattern, value) is not None

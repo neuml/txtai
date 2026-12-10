@@ -47,7 +47,7 @@ class Tokenizer(Pipeline):
             lowercase: lower cases all tokens if True, defaults to True
             emoji: tokenize emoji in text if True, defaults to True
             alphanum: requires 2+ character alphanumeric tokens if True, defaults to True
-            stopwords: removes provided stop words if a list, removes default English stop words if True, defaults to True
+            stopwords: removes provided stop words if a list, tuple, set or frozenset; removes default English stop words if True, defaults to True
             whitespace: tokenize on whitespace if True, defaults to False
             regexp: tokenize using the provided regular expression, defaults to None
             ngrams: tokenize into ngrams, defaults to None, supports int or dict
@@ -67,7 +67,7 @@ class Tokenizer(Pipeline):
             lowercase: lower cases all tokens if True, defaults to True
             emoji: tokenize emoji in text if True, defaults to True
             alphanum: requires 2+ character alphanumeric tokens if True, defaults to False
-            stopwords: removes provided stop words if a list, removes default English stop words if True, defaults to False
+            stopwords: removes provided stop words if a list, tuple, set or frozenset; removes default English stop words if True, defaults to False
             whitespace: tokenize on whitespace if True, defaults to False
             regexp: tokenize using the provided regular expression, defaults to None
             ngrams: tokenize into ngrams, defaults to None, supports int or dict
@@ -96,7 +96,7 @@ class Tokenizer(Pipeline):
             self.segment = regex.compile(rf"[{pattern}](?:\B\S)*", flags=regex.WORD)
 
         # Stop words
-        self.stopwords = stopwords if isinstance(stopwords, list) else Tokenizer.STOP_WORDS if stopwords else False
+        self.stopwords = list(stopwords) if isinstance(stopwords, (list, tuple, set, frozenset)) else Tokenizer.STOP_WORDS if stopwords else False
 
     def __call__(self, text):
         """

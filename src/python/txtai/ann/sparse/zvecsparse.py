@@ -18,7 +18,7 @@ class ZvecSparse(Zvec):
 
     def search(self, queries, limit):
         # Lookup search settings
-        param = zvec.HnswQueryParam(ef=self.setting("efsearch", 300))
+        param = self.queryparam()
 
         results = []
         for query in queries:

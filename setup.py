@@ -68,7 +68,7 @@ extras["ann"] = [
     "sqlalchemy>=2.0.20",
     "sqlite-vec>=0.1.1",
     "turbovec>=0.7.0",
-    "zvec>=0.5.1",
+    "zvec>=0.7.0",
 ]
 
 extras["api-cluster"] = ["aiohttp>=3.8.1"]
@@ -106,6 +106,7 @@ extras["pipeline-audio"] = [
 
 extras["pipeline-data"] = [
     "beautifulsoup4>=4.9.3",
+    "charset-normalizer>=3.0.0",
     "chonkie>=1.0.2",
     "docling>=2.8.2",
     "liteparse>=2.1.1",

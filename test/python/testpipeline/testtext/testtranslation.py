@@ -62,6 +62,20 @@ class TestTranslation(unittest.TestCase):
 
         self.assertListEqual(language, ["en"])
 
+    def testEmpty(self):
+        """
+        Test translations with text that has no content
+        """
+
+        text = "This is a test translation into Spanish"
+        translation = self.translate([text, "", "\n"], "es", source="en")
+
+        # Validate text without content is returned in place
+        self.assertEqual(translation, ["Esta es una traducción de prueba al español", "", ""])
+
+        # Validate a batch without any content
+        self.assertEqual(self.translate(["", "\n"], "es", source="en", showmodels=True), [("", "en", None), ("", "en", None)])
+
     def testLongTranslation(self):
         """
         Test a translation longer than max tokenization length

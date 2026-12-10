@@ -50,7 +50,10 @@ class MCPTool(Tool):
         self.name = tool["name"]
         self.description = tool["description"] if tool.get("description") else tool["name"]
         self.inputs = MCPTool.parameters(tool["inputSchema"])
-        self.output = "any"
+
+        # Output type and whether structured results wrap the value in a "result" field
+        self.wrapresult = MCPTool.wrapped(tool.get("outputSchema"))
+        self.output = MCPTool.outputtype(tool.get("outputSchema"), self.wrapresult)
 
         # Validate parameters and initialize tool
         super().__init__()
@@ -64,7 +67,7 @@ class MCPTool(Tool):
             kwargs: tool arguments
 
         Returns:
-            text content of the tool result
+            structured content of the tool result when the server sends it, otherwise its text content
         """
 
         result = MCPTool.run(self.url, self.transport, lambda session: session.call_tool(self.name, kwargs), self.headers).model_dump(by_alias=True)
@@ -72,6 +75,12 @@ class MCPTool(Tool):
 
         if result["isError"]:
             raise RuntimeError(text)
+
+        # Structured content keeps the tool's return value, such as a list, which the text content splits into
+        # one block per item
+        structured = result.get("structuredContent")
+        if structured is not None:
+            return structured["result"] if self.wrapresult and isinstance(structured, dict) and "result" in structured else structured
 
         return text
 
@@ -145,6 +154,45 @@ class MCPTool(Tool):
                 inputs[name]["nullable"] = True
 
         return inputs
+
+    @staticmethod
+    def wrapped(schema):
+        """
+        Checks if a MCP tool output schema wraps the return value in a "result" field. MCP servers such as FastMCP and
+        the MCP Python SDK do this for return values that aren't objects, since structured content must be an object.
+
+        Args:
+            schema: MCP tool output JSON schema or None
+
+        Returns:
+            True if structured results wrap the return value, False otherwise
+        """
+
+        if not schema:
+            return False
+
+        # FastMCP marks wrapped outputs, the MCP Python SDK uses an object with a single required "result" field
+        marked = bool(schema.get("x-fastmcp-wrap-result"))
+        return marked or (list(schema.get("properties", {})) == ["result"] and schema.get("required") == ["result"])
+
+    @staticmethod
+    def outputtype(schema, wrapped):
+        """
+        Gets the tool output type from a MCP tool output schema.
+
+        Args:
+            schema: MCP tool output JSON schema or None
+            wrapped: True if structured results wrap the return value in a "result" field
+
+        Returns:
+            output type, "any" when the schema doesn't have a single type
+        """
+
+        if schema and wrapped:
+            schema = schema.get("properties", {}).get("result", {})
+
+        types = ["string", "boolean", "integer", "number", "array", "object", "null"]
+        return schema["type"] if schema and schema.get("type") in types else "any"
 
     @staticmethod
     def run(url, transport, action, headers=None):

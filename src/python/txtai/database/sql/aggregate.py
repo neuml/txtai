@@ -195,9 +195,8 @@ class Aggregate(SQL):
             results grouped using group by clause
         """
 
-        # Group by columns are matched case-insensitively, either by column name or by the expression an alias names
-        names = {name.lower() for name in query["groupby"]}
-        groupby = [column for column in columns if column.lower() in names or expressions[column].lower() in names]
+        # Group by columns are matched by column name, by the expression an alias names or by column position
+        groupby = [column for x, column in enumerate(columns) if any(self.matches(name, x, column, expressions) for name in query["groupby"])]
         if groupby:
             # Order by storage class, keeping integer and real values comparable
             results = sorted(results, key=lambda row: [self.sortkey(row[column]) for column in groupby])
@@ -229,15 +228,35 @@ class Aggregate(SQL):
                 clause = clause.rsplit(" ", 1)[0].strip()
                 reverse = True
 
-            # Match order by column case-insensitively, either by column name or by the expression an alias names
-            clause = clause.lower()
-            column = next((column for column in columns if clause in (column.lower(), expressions[column].lower())), None)
+            # Match order by column by column name, by the expression an alias names or by column position
+            column = next((column for x, column in enumerate(columns) if self.matches(clause, x, column, expressions)), None)
 
             # Order by columns must be in select clause. NULLs sort first like in some databases (last when descending).
             if column:
                 results = sorted(results, key=lambda row, column=column: self.sortkey(row[column]), reverse=reverse)
 
         return results
+
+    def matches(self, name, index, column, expressions):
+        """
+        Checks if a group by or order by term references a result column. A term matches the column name or the
+        expression an alias names, case-insensitively. An integer term is a 1-based column position, like in SQL.
+
+        Args:
+            name: group by or order by term
+            index: column index
+            column: column name
+            expressions: {column: expression}
+
+        Returns:
+            True if the term references the column, False otherwise
+        """
+
+        name = name.lower()
+        if name.isdigit():
+            return int(name) == index + 1
+
+        return name in (column.lower(), expressions[column].lower())
 
     def sortkey(self, value):
         """

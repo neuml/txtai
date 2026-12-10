@@ -37,10 +37,10 @@ class Tar(Compress):
         with tarfile.open(path, f"r:{compression}" if compression else "r") as tar:
             # Validate paths
             for member in tar.getmembers():
-                fullpath = os.path.join(path, member.name)
+                fullpath = os.path.join(output, member.name)
 
                 # Reject paths outside of base directory and links
-                if not self.validate(path, fullpath) or member.issym() or member.islnk():
+                if not self.validate(output, fullpath) or member.issym() or member.islnk():
                     raise IOError(f"Invalid tar entry: {member.name}{'->' + member.linkname if member.linkname else ''}")
 
             # Unpack data. Apply default data filter to only allow basic TAR features.

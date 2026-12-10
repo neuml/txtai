@@ -113,6 +113,42 @@ class TestApp(unittest.TestCase):
         with self.assertRaises(FileNotFoundError):
             Application.read("No file here")
 
+    def testDescribe(self):
+        """
+        Test describing an application
+        """
+
+        app = Application(
+            """
+            writable: true
+            embeddings:
+                keyword: true
+                content: true
+            testapp.TestPipeline:
+                application:
+            workflow:
+                flow:
+                    tasks:
+                        - nop
+        """
+        )
+
+        with app.embeddings:
+            app.add(["alpha", "beta"])
+            app.index()
+
+            description = app.describe()
+            self.assertEqual(description["embeddings"]["count"], 2)
+            self.assertTrue(description["embeddings"]["sparse"])
+            self.assertTrue(description["embeddings"]["content"])
+            self.assertFalse(description["embeddings"]["dense"])
+            self.assertEqual(description["pipelines"], ["testapp.TestPipeline"])
+            self.assertEqual(description["workflows"], ["flow"])
+            self.assertEqual(description["agents"], [])
+
+        # No embeddings index
+        self.assertIsNone(Application("workflow: {}").describe()["embeddings"])
+
     def testParameter(self):
         """
         Test resolving application parameter

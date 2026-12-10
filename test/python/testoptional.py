@@ -8,8 +8,6 @@ import unittest
 
 from unittest.mock import patch
 
-from fastapi.testclient import TestClient
-
 # pylint: disable=C0415,W0611,W0621
 import timm
 import txtai
@@ -196,10 +194,17 @@ class TestOptional(unittest.TestCase):
         with self.assertRaisesRegex(ImportError, "api-cluster"):
             Cluster({"shards": []})
 
+        with self.assertRaisesRegex(ImportError, "api-cluster"):
+            API({"cluster": {"shards": []}})
+
         with self.assertRaises(ImportError):
             from txtai.api import app
 
-        # Clustering works without the server or MCP packages.
+    def testApiCluster(self):
+        """
+        Test clustering without server or MCP dependencies
+        """
+
         from txtai.api import cluster
 
         try:
@@ -209,22 +214,20 @@ class TestOptional(unittest.TestCase):
         finally:
             importlib.reload(cluster)
 
-        # The server works without clustering or MCP, unless either is enabled.
+    def testApiServer(self):
+        """
+        Test the server without clustering or MCP dependencies
+        """
+
         with patch.dict(sys.modules, {name: self.modules[name] for name in ("fastapi", "httpx", "msgpack", "PIL")}):
-            importlib.reload(sys.modules["txtai.api"])
             from txtai.api import application
 
-            with patch.object(application.Application, "read", return_value={}):
-                with TestClient(application.create()) as client:
-                    self.assertEqual(client.get("/openapi.json").status_code, 200)
-                    self.assertIsNone(application.get().cluster)
+            with patch.object(application.Application, "read", return_value={"mcp": False}):
+                self.assertIsNone(application.initialize(application.create()))
+                self.assertIsNone(application.get().cluster)
 
-            with self.assertRaisesRegex(ImportError, "api-cluster"):
-                application.API({"cluster": {"shards": []}})
-
-            self.assertIsNone(application.createmcp(application.create(), {"mcp": False}))
             with self.assertRaisesRegex(ImportError, "api-mcp"):
-                application.createmcp(application.create(), {"mcp": True})
+                application.mcpserver(application.create(), True)
 
     def testCloud(self):
         """

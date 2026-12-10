@@ -117,7 +117,8 @@ class Summary(HFModel):
             clean text
         """
 
-        text = re.sub(r"\s*\.\s*", ". ", text)
+        # Normalize spacing after periods. Skip periods followed by a word character such as in decimals, abbreviations and domains.
+        text = re.sub(r"\s*\.(?!\w)\s*", ". ", text)
         text = text.strip()
 
         return text

@@ -2,6 +2,7 @@
 MCP API module tests
 """
 
+import asyncio
 import hashlib
 import json
 import os
@@ -12,8 +13,10 @@ from contextlib import contextmanager, ExitStack
 from unittest.mock import patch
 
 from fastapi.testclient import TestClient
+from fastmcp import Client, FastMCP
 
 from txtai.api import application
+from txtai.api.mcp import stdio
 
 # Configuration for MCP
 MCP = """
@@ -126,6 +129,21 @@ class TestMCP(unittest.TestCase):
         self.assertIn("batchsearch", tools)
         self.assertNotIn("search_search_get", tools)
 
+    def testResource(self):
+        """
+        Test the application description resource
+        """
+
+        resources = [resource["uri"] for resource in self.rpc(self.client, "resources/list")["resources"]]
+        self.assertEqual(resources, ["txtai://application"])
+
+        result = self.rpc(self.client, "resources/read", {"uri": "txtai://application"})
+        description = json.loads(result["contents"][0]["text"])
+        self.assertEqual(description["embeddings"]["count"], 2)
+        self.assertTrue(description["embeddings"]["sparse"])
+        self.assertFalse(description["embeddings"]["content"])
+        self.assertEqual(description["workflows"], [])
+
     def testSearch(self):
         """
         Test that the MCP search tool returns the same results as the REST endpoint
@@ -134,6 +152,35 @@ class TestMCP(unittest.TestCase):
         result = self.rpc(self.client, "tools/call", {"name": "search", "arguments": {"query": "quartz"}})
         self.assertFalse(result["isError"])
         self.assertEqual(result["structuredContent"]["result"], self.client.get("search?query=quartz").json())
+
+    def testStdio(self):
+        """
+        Test serving the MCP tools of a configuration over stdio
+        """
+
+        config = os.path.join(tempfile.gettempdir(), "testmcpstdio.yml")
+        with open(config, "w", encoding="utf-8") as output:
+            output.write(TOOLS)
+
+        # Keep the API instance of the other tests
+        with patch.dict(os.environ, {"CONFIG": config}), patch.object(application, "INSTANCE"), patch.object(FastMCP, "run", autospec=True) as run:
+            stdio()
+
+            server, kwargs = run.call_args.args[0], run.call_args.kwargs
+            self.assertEqual(kwargs, {"transport": "stdio", "show_banner": False})
+
+            async def session():
+                async with Client(server) as client:
+                    tools = sorted(tool.name for tool in await client.list_tools())
+                    result = await client.call_tool("total", {})
+                    description = json.loads((await client.read_resource("txtai://application"))[0].text)
+                    return tools, result.structured_content["result"], description
+
+            # Tools use the configured names and selection, and call the API in-process
+            tools, total, description = asyncio.run(session())
+            self.assertEqual(tools, ["delete", "search", "total"])
+            self.assertEqual(total, 0)
+            self.assertEqual(description["embeddings"]["count"], 0)
 
     def testToken(self):
         """

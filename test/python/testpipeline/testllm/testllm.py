@@ -170,6 +170,22 @@ class TestLLM(unittest.TestCase):
         # Raw prompts are echoed back in generated text
         self.assertEqual(model("Hello", defaultrole="prompt"), "there")
 
+    def testPromptTextRepeated(self):
+        """
+        Test that prompt text repeated by the model is kept in generated text for raw prompts
+        """
+
+        # pylint: disable=W0613
+        def execute(texts, *args, **kwargs):
+            return [f"{text} there. {text} again" for text in texts]
+
+        model = LLM("test", method="txtai.pipeline.Generation")
+        model.generator.execute = execute
+
+        # Only the echoed raw prompt at the start of the generated text is removed
+        self.assertEqual(model("Hello", defaultrole="prompt"), "there. Hello again")
+        self.assertEqual(model(["Hello", "Bye"], defaultrole="prompt"), ["there. Hello again", "there. Bye again"])
+
     def testStop(self):
         """
         Test stop strings
@@ -177,6 +193,10 @@ class TestLLM(unittest.TestCase):
 
         model = LLM("sshleifer/tiny-gpt2")
         self.assertIsNotNone(model("Hello, how are", stop=["you"]))
+
+        # Generation ends at the first stop string, with and without streaming
+        self.assertEqual(model("Hello, how are", maxlength=20, do_sample=False, stop=["factors"]), "factors")
+        self.assertEqual("".join(model("Hello, how are", maxlength=20, do_sample=False, stop=["factors"], stream=True)).strip(), "factors")
 
     def testStream(self):
         """

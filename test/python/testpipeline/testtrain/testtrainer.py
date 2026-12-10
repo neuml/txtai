@@ -792,6 +792,26 @@ class TestTrainer(unittest.TestCase):
         questions = Questions((model, tokenizer), gpu=True)
         self.assertTrue("onion" in questions(["What ingredient?"], ["Peel 1 onion"])[0])
 
+    def testQAContextEnd(self):
+        """
+        Test QA training labels when the answer is the last word of the context
+        """
+
+        tokenizer = AutoTokenizer.from_pretrained("google/bert_uncased_L-2_H-128_A-2")
+        process = QuestionsData(tokenizer, None, 384, 128)
+
+        # Answers at the end of the context are followed by the [SEP] token and padding for shorter rows
+        data = {
+            "question": ["What ingredient?"] * 3,
+            "context": ["1 yellow onion", "Unwrap 3 cloves of garlic", "Peel 1 orange today"],
+            "answers": ["onion", "garlic", "orange"],
+        }
+
+        labels = process.process(dict(data))
+        for x, answer in enumerate(data["answers"]):
+            tokens = labels["input_ids"][x][labels["start_positions"][x] : labels["end_positions"][x] + 1]
+            self.assertEqual(tokenizer.decode(tokens), answer)
+
     def testQASpans(self):
         """
         Test QA training labels when a long context is split into multiple spans
