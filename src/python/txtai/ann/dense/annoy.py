@@ -45,7 +45,8 @@ class Annoy(ANN):
         ntrees = self.setting("ntrees", 10)
         self.backend.build(ntrees)
 
-        # Add index build metadata
+        # Add id offset and index build metadata
+        self.config["offset"] = embeddings.shape[0]
         self.metadata({"ntrees": ntrees})
 
     def search(self, queries, limit):
