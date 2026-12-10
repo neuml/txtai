@@ -226,6 +226,16 @@ class TestKeyword(unittest.TestCase):
 
             scoring.close()
 
+    def testInvalidBM25Parameters(self):
+        """
+        Test invalid BM25 k1/b parameters raise an error
+        """
+
+        for config in [{"k1": -1}, {"k1": float("nan")}, {"b": -1}, {"b": 2}]:
+            with self.subTest(config=config):
+                with self.assertRaises(ValueError):
+                    ScoringFactory.create({**{"method": "bm25"}, **config})
+
     def testMixedTermsOrder(self):
         """
         Test that mixed uncommon and common term queries don't depend on the order documents are indexed
