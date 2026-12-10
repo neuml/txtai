@@ -806,6 +806,11 @@ class TestAgent(unittest.TestCase):
         with open(path, "rb") as f:
             self.assertEqual(f.read(), b"bye\r\nworld\r\n")
 
+        # Multi-line edits with LF line breaks must match and keep CRLF line endings
+        ToolFactory.default("edit")(path, "bye\nworld\n", "hello\nthere\nworld\n")
+        with open(path, "rb") as f:
+            self.assertEqual(f.read(), b"hello\r\nthere\r\nworld\r\n")
+
     def testToolsEditEmptySearch(self):
         """
         Test the edit tool rejects an empty search string
