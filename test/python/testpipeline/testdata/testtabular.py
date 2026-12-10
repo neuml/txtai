@@ -232,10 +232,8 @@ class TestTabular(unittest.TestCase):
         Test safeopen confines local CSV reads to the safeopen directory.
         """
 
-        # Dedicated safeopen directory. An explicit subdirectory (instead of the bool/temp-dir
-        # default) keeps this deterministic on macOS, where gettempdir() can resolve to /tmp and
-        # collide with the Utils.PATH test data under /tmp/txtai.
-        directory = os.path.join(tempfile.gettempdir(), "txtai-safeopen")
+        # Dedicated safeopen directory
+        directory = "/tmp/txtai-safeopen"
         os.makedirs(directory, exist_ok=True)
 
         tabular = Tabular("id", ["text"], safeopen=directory)
