@@ -3,7 +3,6 @@ Tabular module tests
 """
 
 import os
-import tempfile
 import unittest
 
 import numpy as np
