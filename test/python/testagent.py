@@ -21,6 +21,7 @@ from typing import Any, Literal, Optional, Tuple, Union
 import torch
 import uvicorn
 
+from pydantic import BaseModel
 from pydantic_ai.exceptions import UsageLimitExceeded
 from pydantic_ai.messages import (
     ModelRequest,
@@ -1055,6 +1056,65 @@ class TestAgent(unittest.TestCase):
                 # Loading fails without the header
                 with self.assertRaises(Exception):
                     ToolFactory.create({"tools": [url]})
+
+    def testToolsMCPStructured(self):
+        """
+        Test MCP tools return structured results and declare their output type
+        """
+
+        server = MCPServer("test")
+
+        class Point(BaseModel):
+            """
+            Point
+            """
+
+            x: int
+            y: int
+
+        # pylint: disable=W0612
+        @server.tool(description="Searches")
+        def search(query: str) -> list[dict]:
+            return [{"id": "0", "text": query, "score": 0.9}, {"id": "1", "text": "cat", "score": 0.1}]
+
+        @server.tool(description="Gets a point")
+        def point() -> Point:
+            return Point(x=1, y=2)
+
+        @server.tool(description="Counts")
+        def count() -> Optional[int]:
+            return 2
+
+        @server.tool(description="Untyped")
+        def untyped():
+            return "text"
+
+        for app, path, transport in [(server.streamable_http_app(), "/mcp", "streamable-http"), (server.sse_app(), "/sse", "sse")]:
+            with self.subTest(transport=transport), Server(app) as port:
+                tools = {tool.name: tool for tool in ToolFactory.create({"tools": [f"http://127.0.0.1:{port}{path}"]})}
+
+                # Lists stay lists instead of one text block per item
+                self.assertEqual(tools["search"].output, "array")
+                results = [{"id": "0", "text": "quartz", "score": 0.9}, {"id": "1", "text": "cat", "score": 0.1}]
+                self.assertEqual(tools["search"]({"query": "quartz"}), results)
+
+                # Objects are returned as is
+                self.assertEqual(tools["point"].output, "object")
+                self.assertEqual(tools["point"](), {"x": 1, "y": 2})
+
+                # Outputs without a single type
+                self.assertEqual(tools["count"].output, "any")
+                self.assertEqual(tools["count"](), 2)
+
+                # Tools without an output schema return text
+                self.assertEqual(tools["untyped"].output, "any")
+                self.assertEqual(tools["untyped"](), "text")
+
+        # FastMCP marks wrapped results
+        schema = {"type": "object", "properties": {"result": {"type": "array"}}, "x-fastmcp-wrap-result": True}
+        self.assertTrue(MCPTool.wrapped(schema))
+        self.assertEqual(MCPTool.outputtype(schema, True), "array")
+        self.assertFalse(MCPTool.wrapped({"type": "object", "properties": {"result": {"type": "string"}, "other": {}}}))
 
     def testToolsQuestion(self):
         """
