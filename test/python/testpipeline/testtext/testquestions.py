@@ -12,6 +12,17 @@ class TestQuestions(unittest.TestCase):
     Questions tests.
     """
 
+    def testContext(self):
+        """
+        Test that answers are taken from the context and not from the question
+        """
+
+        questions = Questions("distilbert-base-cased-distilled-squad", gpu=False)
+
+        # The contexts don't have an answer and the best spans for these questions are in the questions
+        self.assertEqual(questions(["Who founded the company Acme Rockets in 1999?"], ["The weather today is sunny and warm."]), [None])
+        self.assertEqual(questions(["Who did the famous inventor Bob Smith marry?"], ["Nothing to see here."]), [None])
+
     def testNoAnswer(self):
         """
         Test unmapped span tokens alongside an ordinary context span
