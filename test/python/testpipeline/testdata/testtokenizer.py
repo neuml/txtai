@@ -82,3 +82,13 @@ class TestTokenizer(unittest.TestCase):
         for test, result in tests:
             # Unicode Text Segmentation per Unicode Annex #29
             self.assertEqual(tokenizer(test), result)
+
+    def testStopwordCollections(self):
+        """
+        Test custom stop words supplied as collections
+        """
+
+        for stopwords in (("this", "that"), {"this", "that"}, frozenset({"this", "that"})):
+            tokenizer = Tokenizer(stopwords=stopwords)
+            self.assertIsInstance(tokenizer.stopwords, list)
+            self.assertEqual(tokenizer("This test and that word"), ["test", "and", "word"])

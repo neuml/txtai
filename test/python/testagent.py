@@ -22,6 +22,7 @@ from typing import Any, Literal, Optional, Tuple, Union
 import torch
 import uvicorn
 
+from pydantic import BaseModel
 from pydantic_ai.exceptions import UsageLimitExceeded
 from pydantic_ai.messages import (
     ModelRequest,
@@ -806,6 +807,11 @@ class TestAgent(unittest.TestCase):
         with open(path, "rb") as f:
             self.assertEqual(f.read(), b"bye\r\nworld\r\n")
 
+        # Multi-line edits with LF line breaks must match and keep CRLF line endings
+        ToolFactory.default("edit")(path, "bye\nworld\n", "hello\nthere\nworld\n")
+        with open(path, "rb") as f:
+            self.assertEqual(f.read(), b"hello\r\nthere\r\nworld\r\n")
+
     def testToolsEditEmptySearch(self):
         """
         Test the edit tool rejects an empty search string
@@ -972,7 +978,7 @@ class TestAgent(unittest.TestCase):
         Test loading and running the tools of a MCP server
         """
 
-        server = MCPServer("test")
+        server = MCPServer("test", log_level="WARNING")
 
         # pylint: disable=W0612
         @server.tool(description="Sorts values")
@@ -1017,7 +1023,7 @@ class TestAgent(unittest.TestCase):
         Test loading and running the tools of a MCP server that requires an Authorization header
         """
 
-        server = MCPServer("test")
+        server = MCPServer("test", log_level="WARNING")
 
         # pylint: disable=W0612
         @server.tool(description="Echoes a value")
@@ -1062,37 +1068,102 @@ class TestAgent(unittest.TestCase):
         Test MCP tools don't log verbose INFO messages
         """
 
-        server = MCPServer("test")
+        root = logging.getLogger()
+        self.addCleanup(root.setLevel, root.level)
+        root.setLevel(logging.WARNING)
+
+        # The SDK only configures the root logger if it has no handlers.
+        # Exercise that path even if earlier tests have already configured logging.
+        with patch.object(root, "handlers", []):
+            server = MCPServer("test", log_level="WARNING")
+
+            # pylint: disable=W0612
+            @server.tool(description="Echoes a value")
+            def echo(value: str) -> str:
+                return value
+
+            records = []
+
+            class Handler(logging.Handler):
+                """
+                Captures log records.
+                """
+
+                def emit(self, record):
+                    records.append(record)
+
+            handler = Handler(logging.INFO)
+            root.addHandler(handler)
+
+            try:
+                for app, path, transport in [(server.streamable_http_app(), "/mcp", "streamable-http"), (server.sse_app(), "/sse", "sse")]:
+                    with self.subTest(transport=transport), Server(app) as port:
+                        tool = ToolFactory.create({"tools": [f"http://127.0.0.1:{port}{path}"]})[0]
+                        self.assertEqual(tool({"value": "txtai"}), "txtai")
+            finally:
+                root.removeHandler(handler)
+
+            # Loading and running a tool doesn't log INFO messages for every HTTP request.
+            self.assertEqual([record.getMessage() for record in records if record.levelno == logging.INFO], [])
+
+    def testToolsMCPStructured(self):
+        """
+        Test MCP tools return structured results and declare their output type
+        """
+
+        server = MCPServer("test", log_level="WARNING")
+
+        class Point(BaseModel):
+            """
+            Point
+            """
+
+            x: int
+            y: int
 
         # pylint: disable=W0612
-        @server.tool(description="Echoes a value")
-        def echo(value: str) -> str:
-            return value
+        @server.tool(description="Searches")
+        def search(query: str) -> list[dict]:
+            return [{"id": "0", "text": query, "score": 0.9}, {"id": "1", "text": "cat", "score": 0.1}]
 
-        # Capture log records emitted while a MCP client loads and runs a tool
-        records = []
+        @server.tool(description="Gets a point")
+        def point() -> Point:
+            return Point(x=1, y=2)
 
-        class Handler(logging.Handler):
-            """
-            Captures log records.
-            """
+        @server.tool(description="Counts")
+        def count() -> Optional[int]:
+            return 2
 
-            def emit(self, record):
-                records.append(record)
+        @server.tool(description="Untyped")
+        def untyped():
+            return "text"
 
-        handler = Handler(logging.INFO)
-        logging.getLogger().addHandler(handler)
+        for app, path, transport in [(server.streamable_http_app(), "/mcp", "streamable-http"), (server.sse_app(), "/sse", "sse")]:
+            with self.subTest(transport=transport), Server(app) as port:
+                tools = {tool.name: tool for tool in ToolFactory.create({"tools": [f"http://127.0.0.1:{port}{path}"]})}
 
-        try:
-            for app, path, transport in [(server.streamable_http_app(), "/mcp", "streamable-http"), (server.sse_app(), "/sse", "sse")]:
-                with self.subTest(transport=transport), Server(app) as port:
-                    tool = ToolFactory.create({"tools": [f"http://127.0.0.1:{port}{path}"]})[0]
-                    self.assertEqual(tool({"value": "txtai"}), "txtai")
-        finally:
-            logging.getLogger().removeHandler(handler)
+                # Lists stay lists instead of one text block per item
+                self.assertEqual(tools["search"].output, "array")
+                results = [{"id": "0", "text": "quartz", "score": 0.9}, {"id": "1", "text": "cat", "score": 0.1}]
+                self.assertEqual(tools["search"]({"query": "quartz"}), results)
 
-        # Loading and running a tool doesn't log INFO messages, such as one for every HTTP request
-        self.assertEqual(records, [])
+                # Objects are returned as is
+                self.assertEqual(tools["point"].output, "object")
+                self.assertEqual(tools["point"](), {"x": 1, "y": 2})
+
+                # Outputs without a single type
+                self.assertEqual(tools["count"].output, "any")
+                self.assertEqual(tools["count"](), 2)
+
+                # Tools without an output schema return text
+                self.assertEqual(tools["untyped"].output, "any")
+                self.assertEqual(tools["untyped"](), "text")
+
+        # FastMCP marks wrapped results
+        schema = {"type": "object", "properties": {"result": {"type": "array"}}, "x-fastmcp-wrap-result": True}
+        self.assertTrue(MCPTool.wrapped(schema))
+        self.assertEqual(MCPTool.outputtype(schema, True), "array")
+        self.assertFalse(MCPTool.wrapped({"type": "object", "properties": {"result": {"type": "string"}, "other": {}}}))
 
     def testToolsQuestion(self):
         """
@@ -1334,14 +1405,8 @@ class Server:
     def __init__(self, app):
         self.server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=0, log_level="error"))
         self.thread = Thread(target=self.server.run, daemon=True)
-        self.level = logging.WARNING
 
     def __enter__(self):
-        # Test servers shouldn't add verbose logs to the test output. MCP servers configure the root logger at INFO
-        # when they're created, which makes the clients log every HTTP request.
-        self.level = logging.getLogger().level
-        logging.getLogger().setLevel(max(self.level, logging.WARNING))
-
         self.thread.start()
         while not self.server.started:
             time.sleep(0.05)
@@ -1351,8 +1416,6 @@ class Server:
     def __exit__(self, *args):
         self.server.should_exit = True
         self.thread.join()
-
-        logging.getLogger().setLevel(self.level)
 
 
 class CustomProcess:
