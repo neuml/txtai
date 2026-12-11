@@ -898,3 +898,19 @@ class TestTrainer(unittest.TestCase):
         sequences = Sequences((model, tokenizer))
         result = sequences("translate Run to Sleep: run")
         self.assertEqual(result.lower(), "sleep")
+
+    def testSparseLabels(self):
+        """
+        Test training a model with integer labels that skip ids
+        """
+
+        data = [{"text": x["text"], "label": x["label"] * 2} for x in self.data]
+
+        trainer = HFTrainer()
+        model, tokenizer = trainer("google/bert_uncased_L-2_H-128_A-2", data)
+
+        # Labels 0 and 2 need 3 outputs
+        self.assertEqual(model.config.num_labels, 3)
+
+        labels = Labels((model, tokenizer), dynamic=False)
+        self.assertEqual(labels("cat")[0][0], 2)
