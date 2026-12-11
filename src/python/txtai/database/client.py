@@ -46,6 +46,18 @@ class Client(RDBMS):
         # SQLAlchemy parameters
         self.engine, self.dbconnection = None, None
 
+    def insert(self, documents, index=0):
+        # Initialize connection if not open
+        self.initialize()
+
+        # Wrap as a savepoint
+        savepoint = self.connection.begin_nested()
+        super().insert(documents, index)
+
+        # Release savepoint, finalize rolls it back when the batch has duplicate ids
+        if savepoint.is_active:
+            savepoint.commit()
+
     def save(self, path):
         # Commit session and database connection
         super().save(path)
@@ -101,15 +113,10 @@ class Client(RDBMS):
         # Flush cached objects
         pending = list(self.connection.new)
         try:
-            # Add cached objects within a savepoint, so that a failed flush only rolls back this batch
-            for obj in pending:
-                self.connection.expunge(obj)
-
-            with self.connection.begin_nested():
-                self.connection.add_all(pending)
-                self.connection.flush()
+            self.connection.flush()
         except IntegrityError:
-            # Keep the last document and object for each id
+            # Roll back this batch only, then replace stored rows. Keep the last document and object for each id.
+            self.connection.get_nested_transaction().rollback()
             rows = {}
             for obj in pending:
                 if isinstance(obj, (Document, Object)):
