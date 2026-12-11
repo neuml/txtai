@@ -122,12 +122,41 @@ class URLRetrieve(Pipeline):
         addresses = []
         for family, _, _, _, sockaddr in infos:
             ip = sockaddr[0]
-            addresses.append((family, ip, not ipaddress.ip_address(ip).is_global))
+            addresses.append((family, ip, self.isprivateip(ip)))
 
         # Prefer IPv4 + private=False
         _, ip, private = sorted(addresses, key=lambda x: (x[2], x[0]))[0]
 
         return (ip, private)
+
+    def isprivateip(self, ip):
+        """
+        Checks if IP address or embedded IPv4 address is private/internal.
+
+        Args:
+            ip: IP address
+
+        Returns:
+            True if address is private, False otherwise
+        """
+
+        address = ipaddress.ip_address(ip)
+
+        # Validate outer address
+        if not address.is_global:
+            return True
+
+        # Check IPv4 embedded in IPv6
+        if isinstance(address, ipaddress.IPv6Address):
+            embedded = address.ipv4_mapped or address.sixtofour
+
+            if embedded is None and (address in ipaddress.ip_network("64:ff9b::/96") or address in ipaddress.ip_network("::/96")):
+                embedded = ipaddress.IPv4Address(int(address) & 0xFFFFFFFF)
+
+            if embedded and not embedded.is_global:
+                return True
+
+        return False
 
 
 class SafeHTTPConnection(HTTPConnection):
