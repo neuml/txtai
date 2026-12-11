@@ -31,9 +31,7 @@ class DuckDB(Embedded):
     DELETE_OBJECT = "DELETE FROM objects WHERE id = ?"
 
     # Added to errors that abort the transaction
-    ABORTED = (
-        "This error aborted the DuckDB transaction. Unsaved changes are lost and later operations fail until the index is loaded or built again."
-    )
+    FAILURE = "This error aborted the DuckDB transaction. Unsaved changes are lost and the transaction has been rolled back."
 
     def __init__(self, config):
         super().__init__(config)
@@ -57,8 +55,28 @@ class DuckDB(Embedded):
             # Call parent method with DuckDB compatible arguments
             return super().execute(function, *self.formatargs(args))
         except SQLError as e:
+            # Reset the transaction
+            self.reset()
+
             # Runtime errors abort the transaction. DuckDB has no savepoints, so it can't be recovered without a rollback.
-            raise SQLError(f"{e}\n\n{DuckDB.ABORTED}") from None
+            raise SQLError(f"{e}\n\n{DuckDB.FAILURE}") from None
+
+    def reset(self):
+        """
+        Rolls back the current transaction and starts a new one, which lets the instance recover from an aborted transaction.
+        """
+
+        try:
+            self.connection.rollback()
+        except duckdb.TransactionException:  # pylint: disable=I1101
+            # Nothing to roll back, a failed statement outside of a transaction doesn't abort anything
+            return
+
+        self.connection.begin()
+
+        # Temporary tables are rolled back with the transaction that created them
+        self.createbatch()
+        self.createscores()
 
     def insertdocument(self, uid, data, tags, entry):
         # Delete existing document
