@@ -3,6 +3,7 @@ Agent module tests
 """
 
 import copy
+import logging
 import os
 import sys
 import tempfile
@@ -977,7 +978,7 @@ class TestAgent(unittest.TestCase):
         Test loading and running the tools of a MCP server
         """
 
-        server = MCPServer("test")
+        server = MCPServer("test", log_level="WARNING")
 
         # pylint: disable=W0612
         @server.tool(description="Sorts values")
@@ -1022,7 +1023,7 @@ class TestAgent(unittest.TestCase):
         Test loading and running the tools of a MCP server that requires an Authorization header
         """
 
-        server = MCPServer("test")
+        server = MCPServer("test", log_level="WARNING")
 
         # pylint: disable=W0612
         @server.tool(description="Echoes a value")
@@ -1062,12 +1063,55 @@ class TestAgent(unittest.TestCase):
                 with self.assertRaises(Exception):
                     ToolFactory.create({"tools": [url]})
 
+    def testToolsMCPLogging(self):
+        """
+        Test MCP tools don't log verbose INFO messages
+        """
+
+        root = logging.getLogger()
+        self.addCleanup(root.setLevel, root.level)
+        root.setLevel(logging.WARNING)
+
+        # The SDK only configures the root logger if it has no handlers.
+        # Exercise that path even if earlier tests have already configured logging.
+        with patch.object(root, "handlers", []):
+            server = MCPServer("test", log_level="WARNING")
+
+            # pylint: disable=W0612
+            @server.tool(description="Echoes a value")
+            def echo(value: str) -> str:
+                return value
+
+            records = []
+
+            class Handler(logging.Handler):
+                """
+                Captures log records.
+                """
+
+                def emit(self, record):
+                    records.append(record)
+
+            handler = Handler(logging.INFO)
+            root.addHandler(handler)
+
+            try:
+                for app, path, transport in [(server.streamable_http_app(), "/mcp", "streamable-http"), (server.sse_app(), "/sse", "sse")]:
+                    with self.subTest(transport=transport), Server(app) as port:
+                        tool = ToolFactory.create({"tools": [f"http://127.0.0.1:{port}{path}"]})[0]
+                        self.assertEqual(tool({"value": "txtai"}), "txtai")
+            finally:
+                root.removeHandler(handler)
+
+            # Loading and running a tool doesn't log INFO messages for every HTTP request.
+            self.assertEqual([record.getMessage() for record in records if record.levelno == logging.INFO], [])
+
     def testToolsMCPStructured(self):
         """
         Test MCP tools return structured results and declare their output type
         """
 
-        server = MCPServer("test")
+        server = MCPServer("test", log_level="WARNING")
 
         class Point(BaseModel):
             """
