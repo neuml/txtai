@@ -8,6 +8,7 @@ import time
 # Conditional import
 try:
     from sqlalchemy import StaticPool, create_engine, insert, text as textsql
+    from sqlalchemy.exc import IntegrityError
     from sqlalchemy.orm import Session, aliased
     from sqlalchemy.schema import CreateSchema
 
@@ -44,6 +45,18 @@ class Client(RDBMS):
 
         # SQLAlchemy parameters
         self.engine, self.dbconnection = None, None
+
+    def insert(self, documents, index=0):
+        # Initialize connection if not open
+        self.initialize()
+
+        # Wrap as a savepoint
+        savepoint = self.connection.begin_nested()
+        super().insert(documents, index)
+
+        # Release savepoint, finalize rolls it back when the batch has duplicate ids
+        if savepoint.is_active:
+            savepoint.commit()
 
     def save(self, path):
         # Commit session and database connection
@@ -98,7 +111,23 @@ class Client(RDBMS):
 
     def finalize(self):
         # Flush cached objects
-        self.connection.flush()
+        pending = list(self.connection.new)
+        try:
+            self.connection.flush()
+        except IntegrityError:
+            # Roll back this batch only, then replace stored rows. Keep the last document and object for each id.
+            self.connection.get_nested_transaction().rollback()
+            rows = {}
+            for obj in pending:
+                if isinstance(obj, (Document, Object)):
+                    rows[(type(obj), obj.id)] = obj
+                else:
+                    self.connection.add(obj)
+
+            for obj in rows.values():
+                self.connection.merge(obj)
+
+            self.connection.flush()
 
     def insertdocument(self, uid, data, tags, entry):
         self.connection.add(Document(id=uid, data=data, tags=tags, entry=entry))
@@ -145,7 +174,7 @@ class Client(RDBMS):
         self.prefix = self.jsoncolumn("data").partition("d.data")[0] + "d.data"
 
         # Create database session
-        database = Session(self.dbconnection)
+        database = Session(self.dbconnection, autoflush=False)
 
         # Set default schema, if necessary
         schema = self.config.get("schema")
