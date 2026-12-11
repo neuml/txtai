@@ -112,17 +112,19 @@ class Faiss(ANN):
             self.backend.nflip = self.setting("nflip", self.nprobe())
 
         # Faiss requires a limit of at least 1
-        if not limit:
+        count = self.count()
+        if not limit or limit <= 0 or not count:
             return [[] for _ in queries]
 
         # Run the query
-        scores, ids = self.backend.search(queries, limit)
+        scores, ids = self.backend.search(queries, min(limit, count))
 
         # Map results to [(id, score)]
         results = []
         for x, score in enumerate(scores):
             # Transform scores and add results
-            results.append(list(zip(ids[x].tolist(), self.scores(score))))
+            # Transform scores and add results. IVF indexes still pad with -1 ids when the probed cells hold fewer rows than limit.
+            results.append([(uid, value) for uid, value in zip(ids[x].tolist(), self.scores(score)) if uid >= 0])
 
         return results
 

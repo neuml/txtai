@@ -192,6 +192,32 @@ class TestFaiss(DenseTest):
                 ann = ANNFactory.create({"backend": "faiss", "dimensions": 4, "quantize": quantize})
                 self.assertEqual(ann.configure(100, 100), expected)
 
+    def testFaissSearchLimit(self):
+        """
+        Test Faiss search limit is bound to the index count
+        """
+
+        ann, rng = self.faissmodel(5, {})
+        queries = rng.random((2, 8), dtype=np.float32)
+        self.normalize(queries)
+
+        # Faiss pads search results when the limit exceeds the index count
+        results = ann.search(queries, 10)
+        self.assertEqual([len(result) for result in results], [5, 5])
+        self.assertTrue(all(uid >= 0 for result in results for uid, _ in result))
+
+        # Limits within the index count are unchanged
+        self.assertEqual([len(result) for result in ann.search(queries, 5)], [5, 5])
+        self.assertEqual([len(result) for result in ann.search(queries, 2)], [2, 2])
+
+        # Non-positive limits return empty results
+        self.assertEqual(ann.search(queries, 0), [[], []])
+        self.assertEqual(ann.search(queries, -1), [[], []])
+
+        # An empty index returns empty results
+        empty, _ = self.faissmodel(0, {})
+        self.assertEqual(empty.search(queries, 5), [[], []])
+
     def faissmodel(self, length, settings):
         """
         Builds a seeded Faiss model.
