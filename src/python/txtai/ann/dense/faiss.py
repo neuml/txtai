@@ -112,11 +112,12 @@ class Faiss(ANN):
             self.backend.nflip = self.setting("nflip", self.nprobe())
 
         # Faiss requires a limit of at least 1
-        if not limit:
+        count = self.count()
+        if not limit or limit <= 0 or not count:
             return [[] for _ in queries]
 
         # Run the query
-        scores, ids = self.backend.search(queries, limit)
+        scores, ids = self.backend.search(queries, min(limit, count))
 
         # Map results to [(id, score)]
         results = []
