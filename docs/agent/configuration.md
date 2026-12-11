@@ -45,7 +45,7 @@ agent = Agent(
 backend: smolagents|pydantic|custom class path
 ```
 
-Sets the agent backend. Defaults to `smolagents`. Both backends use the txtai [LLM pipeline](../../pipeline/text/llm) and support the same tools.
+Sets the agent backend. Defaults to `smolagents`. Both backends use the txtai [LLM pipeline](../../pipeline/llm/llm) and support the same tools.
 
 ```python
 agent = Agent(
@@ -64,7 +64,7 @@ The `pydantic` backend has the following differences.
 
 A custom backend can be set with a full class path, for example `backend="mymodule.MyProcess"`. The class is created with the model, the list of txtai tools and the remaining options, `MyProcess(model, tools, **kwargs)`. It needs a `tools` dictionary, a `model` with a `parameters(maxlength)` method and a `run(text, stream=False, **kwargs)` method. `PydanticProcess` follows the same interface.
 
-The `smolagents` package is only required by the `smolagents` backend. The `pydantic` backend runs the built-in txtai tools without it. The `python` tool and MCP tool collections come from smolagents, so they are only available with the `smolagents` backend.
+The `smolagents` package is only required by the `smolagents` backend. The `pydantic` backend runs the built-in txtai tools and MCP tool collections without it. The `python` tool comes from smolagents, so it is only available with the `smolagents` backend.
 
 ## model
 
@@ -74,7 +74,7 @@ model: string|llm instance
 
 LLM model path or LLM pipeline instance. The `llm` parameter is also supported for backwards compatibility.
 
-See the [LLM pipeline](../../pipeline/text/llm) for more information.
+See the [LLM pipeline](../../pipeline/llm/llm) for more information.
 
 ## tools
 
@@ -117,7 +117,7 @@ The following shortcut strings load tools directly. Passing a Tool instance is a
 | edit        | Edits a file in place and returns a diff                  |
 | glob        | Finds matching file patterns in a directory               |
 | grep        | Finds matching file content in a directory                |
-| http.*      | HTTP Path to a [Model Context Protocol (MCP)](https://modelcontextprotocol.io/docs/getting-started/intro) server, `smolagents` backend only |
+| http.*      | HTTP Path to a [Model Context Protocol (MCP)](https://modelcontextprotocol.io/docs/getting-started/intro) server, adds each tool from the server. Streamable HTTP and HTTP+SSE servers are supported. |
 | python      | Runs a Python action, `smolagents` backend only           |
 | question    | Asks the user a question and returns the answer           |
 | read        | Reads file or url content, supports text extraction       |
@@ -126,6 +126,27 @@ The following shortcut strings load tools directly. Passing a Tool instance is a
 | webview     | Extracts content from a web page. Alias for `read` tool   |
 | write       | Writes content to file                                    |
 | *.md        | Loads a [`skill.md`](https://agentskills.io/specification) file |
+
+A MCP server that requires authorization can be set as a dictionary with a `url` and the `headers` to send with each request.
+
+```python
+agent = Agent(
+    model="Qwen/Qwen3-4B-Instruct-2507",
+    tools=[{"url": "http://localhost:8000/mcp", "headers": {"Authorization": f"Bearer {token}"}}]
+)
+```
+
+A bearer token can also be set with `token`. When neither `token` nor an Authorization header is set, the `MCP_TOKEN` environment variable is used, which keeps the token out of the configuration. This is the client side of the API's `TOKEN` setting.
+
+```python
+# export MCP_TOKEN=<token>
+agent = Agent(
+    model="Qwen/Qwen3-4B-Instruct-2507",
+    tools=[{"url": "http://localhost:8000/mcp"}]
+)
+```
+
+MCP tools return the structured content of a result when the server sends it, so a tool that returns a list, such as a txtai `search`, gives the agent the list and not one text block per item. Servers built with FastMCP or the MCP Python SDK send it for tools with a return type. The tool's output type, such as `array` or `object`, comes from the tool's output schema. Tools without structured content return their text content.
 
 ## instructions
 

@@ -36,11 +36,14 @@ class RequestHandler(BaseHTTPRequestHandler):
         # Save request for inspection
         RequestHandler.request = {"path": self.path, "data": data}
 
+        # Mock an empty response when the token limit is reached before any content is generated
+        text = "" if data.get("max_tokens") == 1 else "blue"
+
         # Completions API returns text, chat completions API returns messages
         if self.path.endswith("/chat/completions"):
-            choice = {"delta": {"content": "blue"}} if data.get("stream") else {"message": {"role": "assistant", "content": "blue"}}
+            choice = {"delta": {"content": text}} if data.get("stream") else {"message": {"role": "assistant", "content": text}}
         else:
-            choice = {"text": "blue"}
+            choice = {"text": text}
 
         response = {
             "id": str(uuid.uuid4()),
@@ -148,6 +151,11 @@ class TestOpenAI(unittest.TestCase):
         request = RequestHandler.request
         self.assertTrue(request["path"].endswith("/v1/completions"))
         self.assertEqual((request["data"]["prompt"], request["data"]["stop"]), ("The sky is", ["."]))
+
+        # Test empty responses return one empty string per input
+        self.assertEqual(model("The sky is", maxlength=1), "")
+        self.assertEqual(model(["The sky is", "The grass is"], maxlength=1), ["", ""])
+        self.assertEqual(model("The sky is", maxlength=1, defaultrole="prompt"), "")
 
         # Test streaming
         self.assertEqual(" ".join(x for x in model("The sky is", stream=True)), "blue")

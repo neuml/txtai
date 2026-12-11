@@ -16,7 +16,7 @@ path: /tmp/index
 # Allow indexing of documents
 writable: True
 
-# Enbeddings index
+# Embeddings index
 embeddings:
   path: sentence-transformers/nli-mpnet-base-v2
 
@@ -120,7 +120,7 @@ The following programming languages have bindings with the txtai API:
 - [Rust](https://github.com/neuml/txtai.rs)
 - [Go](https://github.com/neuml/txtai.go)
 
-The API also supports hosting [OpenAI-compatible](./openai) and [Model Context Protocol (MCP)](./mcp) endpoints.
+The API also supports hosting [OpenAI-compatible](./openai), [Anthropic-compatible](./anthropic) and [Model Context Protocol (MCP)](./mcp) endpoints.
 
 See the links below for detailed examples covering the API.
 

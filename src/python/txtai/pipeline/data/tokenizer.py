@@ -4,6 +4,7 @@ Tokenizer module
 
 import re
 import string
+import unicodedata
 
 from ..base import Pipeline
 
@@ -46,7 +47,7 @@ class Tokenizer(Pipeline):
             lowercase: lower cases all tokens if True, defaults to True
             emoji: tokenize emoji in text if True, defaults to True
             alphanum: requires 2+ character alphanumeric tokens if True, defaults to True
-            stopwords: removes provided stop words if a list, removes default English stop words if True, defaults to True
+            stopwords: removes provided stop words if a list, tuple, set or frozenset; removes default English stop words if True, defaults to True
             whitespace: tokenize on whitespace if True, defaults to False
             regexp: tokenize using the provided regular expression, defaults to None
             ngrams: tokenize into ngrams, defaults to None, supports int or dict
@@ -66,7 +67,7 @@ class Tokenizer(Pipeline):
             lowercase: lower cases all tokens if True, defaults to True
             emoji: tokenize emoji in text if True, defaults to True
             alphanum: requires 2+ character alphanumeric tokens if True, defaults to False
-            stopwords: removes provided stop words if a list, removes default English stop words if True, defaults to False
+            stopwords: removes provided stop words if a list, tuple, set or frozenset; removes default English stop words if True, defaults to False
             whitespace: tokenize on whitespace if True, defaults to False
             regexp: tokenize using the provided regular expression, defaults to None
             ngrams: tokenize into ngrams, defaults to None, supports int or dict
@@ -95,7 +96,7 @@ class Tokenizer(Pipeline):
             self.segment = regex.compile(rf"[{pattern}](?:\B\S)*", flags=regex.WORD)
 
         # Stop words
-        self.stopwords = stopwords if isinstance(stopwords, list) else Tokenizer.STOP_WORDS if stopwords else False
+        self.stopwords = list(stopwords) if isinstance(stopwords, (list, tuple, set, frozenset)) else Tokenizer.STOP_WORDS if stopwords else False
 
     def __call__(self, text):
         """
@@ -161,12 +162,10 @@ class Tokenizer(Pipeline):
         unique = self.ngrams.get("unique", False)
         edge = self.ngrams.get("edge", False)
 
-        # Split on non-whitespace and apply optional word padding
-        words = [f"{lpad}{x}{rpad}" for x in re.split(r"\W+", text) if x.strip()]
-
         # Generate ngrams
         ngrams = []
-        for word in words:
+        for word in self.ngramwords(text):
+            word = f"{lpad}{word}{rpad}"
             for n in range(nmin, min(nmax, len(word)) + 1):
                 for x in range(0, len(word) - n + 1):
                     if not edge or x == 0:
@@ -174,3 +173,24 @@ class Tokenizer(Pipeline):
 
         # Reduce to unique ngrams in the order they first appear, if necessary and return
         return list(dict.fromkeys(ngrams)) if unique else ngrams
+
+    def ngramwords(self, text):
+        """
+        Yields words for ngram tokenization, retaining marks attached to a word.
+        """
+
+        if text.isascii():
+            yield from (word for word in re.split(r"\W+", text) if word)
+            return
+
+        start = None
+        for index, char in enumerate(text):
+            if char.isalnum() or char == "_":
+                if start is None:
+                    start = index
+            elif start is not None and not unicodedata.category(char).startswith("M"):
+                yield text[start:index]
+                start = None
+
+        if start is not None:
+            yield text[start:]

@@ -518,6 +518,11 @@ class Terms:
 
         # Get topn candidates, allows for score shifting when adding in common term scores
         matches = self.candidates(scores, topn)
+        if hasscores and skipped and 0 < topn < len(scores):
+            # The first partitioned candidate holds the cutoff score.
+            cutoff = scores[matches[0]]
+            if cutoff > 0 and np.count_nonzero(scores >= cutoff) > topn:
+                matches = np.flatnonzero(scores >= cutoff)
 
         if hasscores:
             # Only keep candidates that match the less common terms. Other candidates have a zero score and are

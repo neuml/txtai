@@ -53,7 +53,7 @@ extras["dev"] = [
     "pylint",
 ]
 
-extras["agent"] = ["beautifulsoup4>=4.9.3", "jinja2>=3.1.6", "mcp<2.0", "mcpadapt>=0.1.0", "pydantic-ai-slim>=2.0.0", "smolagents>=1.23"]
+extras["agent"] = ["beautifulsoup4>=4.9.3", "jinja2>=3.1.6", "mcp>=1.24.0", "pydantic-ai-slim>=2.0.0", "smolagents>=1.23"]
 
 extras["ann"] = [
     "annoy>=1.16.3",
@@ -68,19 +68,21 @@ extras["ann"] = [
     "sqlalchemy>=2.0.20",
     "sqlite-vec>=0.1.1",
     "turbovec>=0.7.0",
-    "zvec>=0.5.1",
+    "zvec>=0.7.0",
 ]
 
-extras["api"] = [
-    "aiohttp>=3.8.1",
+extras["api-cluster"] = ["aiohttp>=3.8.1"]
+
+extras["api-mcp"] = ["fastmcp>=4.0", "httpx>=0.28.1"]
+
+extras["api-server"] = [
     "fastapi>=0.94.0",
-    "fastapi-mcp>=0.4.0",
-    "httpx>=0.28.1",
-    "mcp<2.0",
     "pillow>=7.1.2",
     "python-multipart>=0.0.7",
     "uvicorn>=0.12.1",
 ]
+
+extras["api"] = extras["api-cluster"] + extras["api-mcp"] + extras["api-server"]
 
 extras["cloud"] = ["apache-libcloud>=3.3.1", "fasteners>=0.14.1"]
 
@@ -104,6 +106,7 @@ extras["pipeline-audio"] = [
 
 extras["pipeline-data"] = [
     "beautifulsoup4>=4.9.3",
+    "charset-normalizer>=3.0.0",
     "chonkie>=1.0.2",
     "docling>=2.8.2",
     "liteparse>=2.1.1",
@@ -143,7 +146,7 @@ extras["vectors"] = [
     "ai-edge-litert>=2.1.5",
     "litellm>=1.37.16",
     "llama-cpp-python>=0.2.75",
-    "model2vec>=0.3.0",
+    "model2vec>=0.12.0",
     "onnxruntime>=1.11.0",
     "openai>=1.0.0",
     "scikit-learn>=0.23.1",

@@ -64,27 +64,6 @@ class DenseTest(unittest.TestCase):
 
         return model
 
-    def faissmodel(self, length, settings):
-        """
-        Builds a seeded Faiss model.
-
-        Args:
-            length: number of rows to generate
-            settings: Faiss settings
-
-        Returns:
-            Faiss model and random number generator
-        """
-
-        rng = np.random.default_rng(0)
-        data = rng.random((length, 8), dtype=np.float32)
-        self.normalize(data)
-
-        model = ANNFactory.create({"backend": "faiss", "dimensions": data.shape[1], "faiss": settings})
-        model.index(data)
-
-        return model, rng
-
     def append(self, name, params=None, length=500):
         """
         Appends new data to index.

@@ -41,6 +41,17 @@ class DuckDB(Embedded):
         if not DUCKDB:
             raise ImportError('DuckDB is not available - install "database" extra to enable')
 
+    def save(self, path):
+        # Saving to the current path commits, which ends the transaction
+        committed = self.path == path
+
+        # Call parent method
+        super().save(path)
+
+        # Start a new transaction, so that later changes are only persisted by the next save
+        if committed:
+            self.connection.begin()
+
     def execute(self, function, *args):
         try:
             # Call parent method with DuckDB compatible arguments
@@ -64,9 +75,10 @@ class DuckDB(Embedded):
         super().insertobject(uid, data, tags, entry)
 
     def connect(self, path=":memory:"):
-        # Create connection and start a transaction
+        # Create connection, enable implicit string-to-number casting and start a transaction
         # pylint: disable=I1101
         connection = duckdb.connect(path)
+        connection.execute("SET old_implicit_casting = true")
         connection.begin()
 
         return connection
@@ -128,7 +140,8 @@ class DuckDB(Embedded):
             # Sync data to database file
             connection.execute("CHECKPOINT")
 
-        # Start transaction
+        # Enable implicit string-to-number casting and start transaction
+        connection.execute("SET old_implicit_casting = true")
         connection.begin()
 
         return connection

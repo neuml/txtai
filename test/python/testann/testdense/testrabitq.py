@@ -110,7 +110,7 @@ class TestRaBitQ(DenseTest):
 
     def testRabitQNativeCounts(self):
         """
-        Test native counts after loading deleted rows and spare HNSW capacity.
+        Test native counts after loading deleted rows and spare HNSW capacity
         """
 
         data = np.random.default_rng(0).random((8, 64), dtype=np.float32)

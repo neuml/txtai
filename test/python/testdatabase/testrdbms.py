@@ -113,6 +113,20 @@ class Common:
             result = embeddings.search("select id from txtai where cast(n as integer) > 9 order by id")
             self.assertEqual([x["id"] for x in result], ["0", "2"])
 
+        def testCastSection(self):
+            """
+            Test a cast in a query doesn't exclude rows without a JSON document
+            """
+
+            embeddings = Embeddings({"keyword": True, "content": self.backend})
+            embeddings.index(["first", {"text": "second", "flag": 1}])
+
+            for cast in ["cast", "CAST"]:
+                result = embeddings.search(f"select text from txtai where {cast}(id as integer) = 0")
+                self.assertEqual(result, [{"text": "first"}])
+
+            embeddings.close()
+
         def testCheckpoint(self):
             """
             Test embeddings index checkpoints
@@ -220,6 +234,40 @@ class Common:
             embeddings.upsert([])
             self.assertIsNotNone(embeddings.ann)
 
+        def testEmptyIndex(self):
+            """
+            Test searching an index built with no documents and content storage enabled.
+
+            Indexing an empty list never inserts into the document database, so
+            search must initialize it instead of failing on a missing connection.
+            """
+
+            embeddings = Embeddings({"keyword": True, "content": self.backend})
+            embeddings.index([])
+
+            self.assertEqual(embeddings.count(), 0)
+            self.assertEqual(embeddings.search("feel good story", 1), [])
+            self.assertEqual(embeddings.search("select id, text from txtai"), [])
+
+            # Database reads, deletes and similarity searches also return empty
+            # results without a connection
+            self.assertEqual(embeddings.database.count(), 0)
+            self.assertEqual(embeddings.delete([0]), [])
+            self.assertEqual(
+                embeddings.database.search("select id, text, score from txtai where similar('lottery ticket')", similarity=[[(0, 1.0)]]), []
+            )
+
+            # Search returns before opening a connection, since there is nothing to query
+            self.assertIsNone(embeddings.database.cursor)
+
+            # Index remains usable after the empty build
+            embeddings.upsert([(0, self.data[4], None)])
+            self.assertIsNotNone(embeddings.database.cursor)
+            result = embeddings.search("lottery ticket", 1)[0]
+            self.assertEqual(result["text"], self.data[4])
+
+            embeddings.close()
+
         def testEmptyString(self):
             """
             Test empty string indexing
@@ -261,6 +309,27 @@ class Common:
             """
 
             self.assertEqual(self.embeddings.explain("select * from txtai limit 1")[0]["id"], "0")
+
+        def testExplainHybrid(self):
+            """
+            Test query explain with a hybrid index
+            """
+
+            embeddings = Embeddings({"path": "sentence-transformers/nli-mpnet-base-v2", "hybrid": True, "content": self.backend})
+            embeddings.index([(uid, text, None) for uid, text in enumerate(self.data)])
+
+            # Hybrid search score combines dense and keyword scores
+            result = embeddings.explain("lottery ticket", limit=1)[0]
+            self.assertEqual(result["text"], self.data[4])
+            self.assertNotAlmostEqual(result["score"], embeddings.similarity("lottery ticket", [self.data[4]])[0][1], places=3)
+
+            # Token importance is the same as when explaining the text with the dense vector model
+            expected = [row for row in embeddings.explain("lottery ticket", self.data) if row["id"] == 4][0]
+            for (token, score), (etoken, escore) in zip(result["tokens"], expected["tokens"]):
+                self.assertEqual(token, etoken)
+                self.assertAlmostEqual(score, escore, places=5)
+
+            embeddings.close()
 
         def testExplainSimilarArgs(self):
             """
@@ -429,7 +498,7 @@ class Common:
 
         def testInstructions(self):
             """
-            Test indexing with instruction prefixes.
+            Test indexing with instruction prefixes
             """
 
             embeddings = Embeddings(
@@ -547,6 +616,27 @@ class Common:
             self.embeddings.load(indexupdate)
             result = self.embeddings.search("feel good story", 1)[0]
             self.assertEqual(result["text"], self.data[4])
+
+        def testNested(self):
+            """
+            Test querying nested JSON fields
+            """
+
+            embeddings = Embeddings({"keyword": True, "content": self.backend})
+            embeddings.index(
+                [
+                    {"text": "first", "my field": "x", "parent": {"child element": "abc"}},
+                    {"text": "second", "my field": "y", "parent": {"child element": "def"}},
+                ]
+            )
+
+            result = embeddings.search("select text, [parent.child element] from txtai where [parent.child element] = 'abc'")
+            self.assertEqual(result, [{"text": "first", "parent.child element": "abc"}])
+
+            result = embeddings.search("select text from txtai where [my field] = 'y'")
+            self.assertEqual(result, [{"text": "second"}])
+
+            embeddings.close()
 
         def testNoIndex(self):
             """

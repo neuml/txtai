@@ -2,12 +2,16 @@
 Optional module tests
 """
 
+import importlib
 import sys
 import unittest
+
+from unittest.mock import patch
 
 # pylint: disable=C0415,W0611,W0621
 import timm
 import txtai
+from txtai import api
 
 
 class TestOptional(unittest.TestCase):
@@ -22,6 +26,7 @@ class TestOptional(unittest.TestCase):
         """
 
         modules = [
+            "aiohttp",
             "ai_edge_litert.compiled_model",
             "annoy",
             "bitsandbytes",
@@ -32,6 +37,7 @@ class TestOptional(unittest.TestCase):
             "duckdb",
             "faiss",
             "fastapi",
+            "fastmcp",
             "ggml",
             "gliner",
             "grandcypher",
@@ -44,8 +50,10 @@ class TestOptional(unittest.TestCase):
             "liteparse",
             "litert_lm",
             "llama_cpp",
+            "mcp",
             "milvus_lite",
             "model2vec",
+            "model2vec.sparse",
             "msgpack",
             "networkx",
             "nltk",
@@ -111,10 +119,13 @@ class TestOptional(unittest.TestCase):
         """
 
         from txtai.agent import Agent
-        from txtai.agent.tool import WebSearchTool
+        from txtai.agent.tool import MCPTool, WebSearchTool
 
         with self.assertRaises(ImportError):
             Agent(llm="hf-internal-testing/tiny-random-LlamaForCausalLM", max_steps=1)
+
+        with self.assertRaises(ImportError):
+            MCPTool.load("http://localhost:8000/mcp")
 
         with self.assertRaises(ImportError):
             WebSearchTool()
@@ -178,8 +189,46 @@ class TestOptional(unittest.TestCase):
         Test missing api dependencies
         """
 
+        from txtai.api import API, Cluster
+
+        self.assertIsNone(API({}).cluster)
+        with self.assertRaisesRegex(ImportError, "api-cluster"):
+            Cluster({"shards": []})
+
+        with self.assertRaisesRegex(ImportError, "api-cluster"):
+            API({"cluster": {"shards": []}})
+
         with self.assertRaises(ImportError):
-            import txtai.api
+            from txtai.api import app
+
+    def testApiCluster(self):
+        """
+        Test clustering without server or MCP dependencies
+        """
+
+        from txtai.api import cluster
+
+        try:
+            with patch.dict(sys.modules, {"aiohttp": self.modules["aiohttp"]}):
+                importlib.reload(cluster)
+                self.assertEqual(cluster.Cluster({"shards": []}).count(), 0)
+        finally:
+            importlib.reload(cluster)
+
+    def testApiServer(self):
+        """
+        Test the server without clustering or MCP dependencies
+        """
+
+        with patch.dict(sys.modules, {name: self.modules[name] for name in ("fastapi", "httpx", "msgpack", "PIL")}):
+            from txtai.api import application
+
+            with patch.object(application.Application, "read", return_value={"mcp": False}):
+                self.assertIsNone(application.initialize(application.create()))
+                self.assertIsNone(application.get().cluster)
+
+            with self.assertRaisesRegex(ImportError, "api-mcp"):
+                application.mcpserver(application.create(), True)
 
     def testCloud(self):
         """
@@ -417,6 +466,9 @@ class TestOptional(unittest.TestCase):
         # Test sparse vectors
         with self.assertRaises(ImportError):
             SparseVectors(None, None, None)
+
+        with self.assertRaises(ImportError):
+            SparseVectorsFactory.create({"method": "model2vec", "path": "minishlab/shimmer"}, None)
 
         with self.assertRaises(ImportError):
             SparseVectorsFactory.create({"method": "sentence-transformers", "path": "sparse-encoder-testing/splade-bert-tiny-nq"}, None)

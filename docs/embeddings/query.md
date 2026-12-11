@@ -160,7 +160,7 @@ translate = Translation()
 # Create embeddings index
 embeddings = Embeddings(path="sentence-transformers/nli-mpnet-base-v2",
                         content=True,
-                        functions=[translate]})
+                        functions=[translate])
 
 # Run a search using a custom SQL function
 embeddings.search("""
@@ -173,6 +173,31 @@ FROM txtai WHERE similar('feel good story')
 LIMIT 1
 """)
 ```
+
+### Regular expressions
+
+`REGEXP` is a supported operator. SQLite internally maps it as a function
+that is to be user defined. The SQLite content database provides `REGEXP`
+using Python regular-expression syntax. NULL values do not match and numeric
+values are matched against their text form. A custom function named `regexp`
+can override the default; SQLite passes the pattern first and the column value
+second:
+
+```python
+import re
+from txtai import Embeddings
+
+def regexp(pattern, value):
+    return value is not None and re.search(pattern, value) is not None
+
+embeddings = Embeddings(content=True, keyword=True, functions=[regexp])
+embeddings.index([("a", "alpha", None), ("b", "beta", None)])
+results = embeddings.search("SELECT id, text FROM txtai WHERE text REGEXP '^a'")
+# results: [{'id': 'a', 'text': 'alpha'}]
+```
+
+This example uses Python's regular-expression syntax. Other database backends
+may provide their own `REGEXP` behavior.
 
 ## Expressions
 

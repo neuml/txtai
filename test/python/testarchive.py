@@ -2,6 +2,7 @@
 Compress module tests
 """
 
+import io
 import os
 import tarfile
 import tempfile
@@ -103,6 +104,23 @@ class TestArchive(unittest.TestCase):
         with self.assertRaises(IOError):
             archive.load(path, "tar")
 
+    def testInvalidTarOutputPath(self):
+        """
+        Test tar entries traversing via the archive filename are rejected against the output directory
+        """
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "bad.tar")
+            with tarfile.open(path, "w") as tar:
+                info = tarfile.TarInfo("../bad.tar/escape.txt")
+                data = b"test"
+                info.size = len(data)
+                tar.addfile(info, io.BytesIO(data))
+
+            archive = ArchiveFactory.create(os.path.join(directory, "out"))
+            with self.assertRaises(IOError):
+                archive.load(path, "tar")
+
     def testInvalidTarPath(self):
         """
         Test invalid tar file with a path outside of base directory
@@ -117,6 +135,20 @@ class TestArchive(unittest.TestCase):
         # Validate error is thrown for file
         with self.assertRaises(IOError):
             archive.load(path, "tar")
+
+    def testInvalidZipOutputPath(self):
+        """
+        Test zip entries traversing via the archive filename are rejected against the output directory
+        """
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "bad.zip")
+            with ZipFile(path, "w", ZIP_DEFLATED) as zfile:
+                zfile.writestr("../bad.zip/escape.txt", "test")
+
+            archive = ArchiveFactory.create(os.path.join(directory, "out"))
+            with self.assertRaises(IOError):
+                archive.load(path, "zip")
 
     def testInvalidZipPath(self):
         """

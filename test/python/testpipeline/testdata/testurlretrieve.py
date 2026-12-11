@@ -113,3 +113,11 @@ class TestURLRetrieve(unittest.TestCase):
 
         with self.assertRaises(IOError):
             urlretrieve("https://[::1]")
+
+        # Verify that NAT64 addresses with private IPv4 fail
+        for ip in ("192.168.1.1", "169.254.169.254"):
+            with self.assertRaises(IOError):
+                urlretrieve(f"http://[64:ff9b::{ip}]")
+
+        # Verify that NAT64 addresses with public IPv4 pass validation
+        self.assertFalse(urlretrieve.isprivateip("64:ff9b::8.8.8.8"))

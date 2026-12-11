@@ -30,7 +30,7 @@ class ImageTask(FileTask):
 
     def accept(self, element):
         # Only accept image files
-        return super().accept(element) and re.search(r"\.(gif|bmp|jpg|jpeg|png|webp)$", element.lower())
+        return super().accept(element) and re.search(r"\.(gif|bmp|jpg|jpeg|png|webp)$", self.normalize(element).lower())
 
     def prepare(self, element):
         return Image.open(super().prepare(element))

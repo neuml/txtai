@@ -42,6 +42,25 @@ class TestKeyword(unittest.TestCase):
 
         self.runTests("bm25")
 
+    def testBM25CutoffTie(self):
+        """
+        Test that a common term can break a tie at the candidate cutoff
+        """
+
+        leaders = [("alpha1", "alpha alpha"), ("alpha2", "alpha"), ("beta1", "beta"), ("beta2", "beta")]
+        tied = [("winner", "gamma common"), ("twin", "gamma other")]
+        fillers = [(str(i), "common" if i < 2 else "other") for i in range(14)]
+
+        for order in [tied, tied[::-1]]:
+            with self.subTest(first=order[0][0]):
+                scoring = ScoringFactory.create({"method": "bm25", "terms": True})
+                try:
+                    scoring.index([(uid, text, None) for uid, text in leaders + order + fillers])
+                    results = scoring.search("alpha beta gamma common", 1)
+                    self.assertEqual([uid for uid, _ in results], ["winner"])
+                finally:
+                    scoring.close()
+
     def testCustom(self):
         """
         Test custom method
@@ -207,6 +226,16 @@ class TestKeyword(unittest.TestCase):
 
             scoring.close()
 
+    def testInvalidBM25Parameters(self):
+        """
+        Test invalid BM25 k1/b parameters raise an error
+        """
+
+        for config in [{"k1": -1}, {"k1": float("nan")}, {"b": -1}, {"b": 2}]:
+            with self.subTest(config=config):
+                with self.assertRaises(ValueError):
+                    ScoringFactory.create({**{"method": "bm25"}, **config})
+
     def testMixedTermsOrder(self):
         """
         Test that mixed uncommon and common term queries don't depend on the order documents are indexed
@@ -230,6 +259,25 @@ class TestKeyword(unittest.TestCase):
             with self.subTest(method=method):
                 self.assertEqual(len(results[0]), 2)
                 self.assertEqual(results[0], results[1])
+
+    def testNormalizeInvalid(self):
+        """
+        Test invalid normalize method raises instead of silently using default
+        """
+
+        for config in ["bogus", "bayse", {"method": "bogus"}]:
+            with self.subTest(config=config):
+                self.assertRaises(ValueError, Normalize, config)
+                self.assertRaises(
+                    ValueError,
+                    ScoringFactory.create,
+                    {"method": "bm25", "terms": True, "normalize": config},
+                )
+
+        # Valid methods still accepted
+        for config in [True, "default", "bayes", "bayesian", "bayesian-bm25", "bb25", {"method": "bayes", "alpha": 2.0}]:
+            with self.subTest(config=config):
+                Normalize(config)
 
     def testNotImplemented(self):
         """

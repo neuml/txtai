@@ -16,7 +16,7 @@ class TestHybrid(unittest.TestCase):
 
     def testCalibrationControls(self):
         """
-        Odd, tied, singleton and absent positive scores preserve calibration.
+        Test that odd, tied, singleton and absent positive scores preserve calibration
         """
 
         for scores, expected in [([0.9, 0.1, 0.5], 0.5), ([0.4, 0.4], 0.4), ([0.3], 0.3), ([], 0.0), ([0.0, -1.0], 0.0)]:
@@ -27,7 +27,7 @@ class TestHybrid(unittest.TestCase):
 
     def testEvenMedian(self):
         """
-        Even candidate sets use the midpoint of the two central scores.
+        Test that even candidate sets use the midpoint of the two central scores
         """
 
         for scores, expected in [([0.8, 0.2], 0.5), ([0.9, 0.1, 0.3, 0.5], 0.4), ([0.0, -1.0, 0.8, 0.2], 0.5)]:
@@ -37,7 +37,7 @@ class TestHybrid(unittest.TestCase):
 
     def testEvenMedianFusion(self):
         """
-        Median calibration preserves dense evidence against sparse-only matches.
+        Test that median calibration preserves dense evidence against sparse-only matches
         """
 
         scoring = ScoringFactory.create({"method": "bm25", "normalize": "bb25"})

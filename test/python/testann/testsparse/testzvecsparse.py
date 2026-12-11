@@ -91,6 +91,40 @@ class TestZvecSparse(SparseTest):
         # Close ANN
         ann.close()
 
+    def testZvecSparseFlat(self):
+        """
+        Test Sparse zvec backend with a flat index
+        """
+
+        # Generate test record
+        data = self.generate(1, 30522)
+
+        # Create ANN
+        path = os.path.join(tempfile.gettempdir(), "zvecsparse.flat")
+        ann = SparseANNFactory.create({"backend": "zvecsparse", "dimensions": 30522, "zvecsparse": {"index": "flat"}})
+
+        # Test indexing
+        ann.index(data)
+        ann.append(data)
+
+        # Validate search results
+        self.assertEqual([[(uid, round(score, 5)) for uid, score in x] for x in ann.search(data, 1)], [[(0, 1.0)]])
+
+        # Validate save/load
+        ann.save(path)
+        ann.load(path)
+
+        # Validate count
+        self.assertEqual(ann.count(), 2)
+
+        # Test delete
+        ann.delete([0])
+        self.assertEqual(ann.count(), 1)
+        self.assertEqual(ann.search(data, 1)[0][0][0], 1)
+
+        # Close ANN
+        ann.close()
+
     def testZvecSparseScores(self):
         """
         Test ZvecSparse scores are exact inner products

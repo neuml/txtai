@@ -26,11 +26,11 @@ class Zip(Compress):
 
     def unpack(self, path, output):
         with ZipFile(path, "r") as zfile:
-            # Validate paths if directory specified
-            for fullpath in zfile.namelist():
-                fullpath = os.path.join(path, fullpath)
-                if os.path.dirname(fullpath) and not self.validate(path, fullpath):
-                    raise IOError(f"Invalid zip entry: {fullpath}")
+            # Validate paths
+            for name in zfile.namelist():
+                fullpath = os.path.join(output, name)
+                if not self.validate(output, fullpath):
+                    raise IOError(f"Invalid zip entry: {name}")
 
             # Unpack data
             zfile.extractall(output)

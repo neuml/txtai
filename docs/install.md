@@ -42,6 +42,16 @@ Serve txtai via a web API.
 pip install txtai[api]
 ```
 
+More granular extras are available for API components:
+
+- `api-server`: FastAPI server and response handling.
+- `api-cluster`: client support for querying embeddings shards with aiohttp.
+- `api-mcp`: MCP service support with FastMCP.
+
+For example, install `txtai[api-server]` for a standalone web API, or
+`txtai[api-server,api-mcp]` to also expose it as an MCP service. Add `api-cluster`
+when configuring embeddings shards. The existing `api` extra includes all three.
+
 ### Cloud
 
 Interface with cloud compute.

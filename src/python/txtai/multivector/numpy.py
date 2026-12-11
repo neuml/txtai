@@ -171,21 +171,20 @@ class NumPy(MultiVector):
         if not candidates:
             return []
 
-        # Build candidate padding in numpy before one transfer to the query's dtype and device
         queries = self.encoder.encode([query], "query")
-        counts = [self.offsets[index + 1] - self.offsets[index] for index, _ in candidates]
-        data = np.zeros((len(candidates), max(counts), self.tokens.shape[1]), dtype=np.float32)
-        for position, (index, _) in enumerate(candidates):
-            start, end = self.offsets[index : index + 2]
-            rows = self.tokens[start:end].astype(np.float32)
-            scales = self.scales[start:end].astype(np.float32)
-            vectors = rows * (scales[:, None] / 127)
-            data[position, : end - start] = vectors
-        data = torch.from_numpy(data).to(queries)
+        indices = [index for index, _ in candidates]
+        if len(indices) <= self.batchsize:
+            ranked = self.encoder.score(queries, self.unpack(indices, queries), limit)[0]
+        else:
+            # Rank scalar scores in the original candidate order to preserve tie selection at the cutoff.
+            scores = []
+            for offset in range(0, len(indices), self.batchsize):
+                batch = indices[offset : offset + self.batchsize]
+                scores.append(self.encoder.maxsim(queries, self.unpack(batch, queries)))
 
-        # Score stored candidates through the shipped late encoder
-        scores = self.encoder.score(queries, data, limit)[0]
-        return [(candidates[index][1], score) for index, score in scores]
+            ranked = self.encoder.rank(np.concatenate(scores, axis=1), limit)[0]
+
+        return [(candidates[index][1], score) for index, score in ranked]
 
     def search(self, query, limit=None):
         """
@@ -200,36 +199,64 @@ class NumPy(MultiVector):
             list of (id, score) sorted descending
         """
 
-        if not self.tokens.size:
+        scores = self.batchsearch([query], limit)[0]
+        if not scores:
             return []
 
         embeddings = self.embeddings
-        queries = self.encoder.encode([query], "query")
-        results = []
+        if embeddings.database:
+            return [(row["id"], row["score"]) for row in embeddings.database.search("", [scores])]
+        return [(embeddings.ids[index], score) for index, score in scores if embeddings.ids[index] is not None]
+
+    def batchsearch(self, queries, limit=None):
+        """
+        Computes exact MaxSim in shared document batches for several queries.
+
+        Args:
+            queries: list of query texts
+            limit: maximum results per query, defaults to all
+
+        Returns:
+            list of (index id, score) per query sorted descending
+        """
+
+        results = [[] for _ in queries]
+        if not self.tokens.size or not queries:
+            return results
+
+        queries = self.encoder.encode(queries, "query")
         for offset in range(0, len(self.offsets) - 1, self.batchsize):
             indices = [
                 index for index in range(offset, min(offset + self.batchsize, len(self.offsets) - 1)) if self.offsets[index + 1] > self.offsets[index]
             ]
             if indices:
-                counts = [self.offsets[index + 1] - self.offsets[index] for index in indices]
-                data = np.zeros((len(indices), max(counts), self.tokens.shape[1]), dtype=np.float32)
-                for position, index in enumerate(indices):
-                    start, end = self.offsets[index : index + 2]
-                    rows = self.tokens[start:end].astype(np.float32)
-                    scales = self.scales[start:end].astype(np.float32)
-                    data[position, : end - start] = rows * (scales[:, None] / 127)
-                data = torch.from_numpy(data).to(queries)
-                scores = [(indices[index], score) for index, score in self.encoder.score(queries, data, None)[0]]
-
-                # Resolve internal slots through the embeddings search paths
-                if embeddings.database:
-                    scores = [(row["id"], row["score"]) for row in embeddings.database.search("", [scores])]
-                else:
-                    scores = [(embeddings.ids[index], score) for index, score in scores if embeddings.ids[index] is not None]
-
-                results = sorted(results + scores, key=lambda row: -row[1])[:limit]
+                for x, scores in enumerate(self.encoder.score(queries, self.unpack(indices, queries), None)):
+                    scores = [(indices[index], score) for index, score in scores]
+                    results[x] = sorted(results[x] + scores, key=lambda row: -row[1])[:limit]
 
         return results
+
+    def unpack(self, indices, queries):
+        """
+        Dequantizes a batch of stored documents, padding only to its longest document.
+
+        Args:
+            indices: nonempty internal document slots
+            queries: query tensor providing the target device and dtype
+
+        Returns:
+            padded document token tensor
+        """
+
+        counts = [self.offsets[index + 1] - self.offsets[index] for index in indices]
+        data = np.zeros((len(indices), max(counts), self.tokens.shape[1]), dtype=np.float32)
+        for position, index in enumerate(indices):
+            start, end = self.offsets[index : index + 2]
+            rows = self.tokens[start:end].astype(np.float32)
+            scales = self.scales[start:end].astype(np.float32)
+            data[position, : end - start] = rows * (scales[:, None] / 127)
+
+        return torch.from_numpy(data).to(queries)
 
     def save(self, path):
         """

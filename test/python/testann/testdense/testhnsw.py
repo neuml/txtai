@@ -30,7 +30,7 @@ class TestHNSW(DenseTest):
         """
 
         # Test with custom settings
-        self.runTests("hnsw", {"hnsw": {"efconstruction": 100, "m": 8, "randomseed": 0, "efsearch": 15}})
+        self.runTests("hnsw", {"hnsw": {"efconstruction": 250, "m": 20, "randomseed": 16, "efsearch": 15}})
 
     def testHnswLoad(self):
         """

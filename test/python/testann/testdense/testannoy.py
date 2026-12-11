@@ -36,3 +36,11 @@ class TestAnnoy(DenseTest):
         for method in ["append", "delete"]:
             with self.assertRaisesRegex(NotImplementedError, f"{method} is not supported by the annoy backend"):
                 model.implements(method)
+
+    def testAnnoySetsOffset(self):
+        """
+        Test that Annoy records the id offset on index, which Embeddings.exists requires
+        """
+
+        model = self.backend("annoy", length=10)
+        self.assertEqual(model.config["offset"], 10)

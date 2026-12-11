@@ -161,7 +161,7 @@ class TestIVFSparse(SparseTest):
 
     def testIVFSparseMultiWorker(self):
         """
-        Check that pooled batch searches preserve single-worker scores and query order.
+        Check that pooled batch searches preserve single-worker scores and query order
         """
 
         ann = SparseANNFactory.create({"backend": "ivfsparse"})

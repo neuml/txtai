@@ -7,7 +7,7 @@ import time
 
 # Conditional import
 try:
-    from sqlalchemy import StaticPool, Text, cast, create_engine, insert, text as textsql
+    from sqlalchemy import StaticPool, create_engine, insert, text as textsql
     from sqlalchemy.exc import IntegrityError
     from sqlalchemy.orm import Session, aliased
     from sqlalchemy.schema import CreateSchema
@@ -34,6 +34,9 @@ class Client(RDBMS):
         Args:
             config: database configuration parameters
         """
+
+        # JSON column prefix, set to the SQL generated for the database dialect when connected
+        self.prefix = "cast("
 
         super().__init__(config)
 
@@ -73,14 +76,18 @@ class Client(RDBMS):
 
     def jsonprefix(self):
         # JSON column prefix
-        return "cast("
+        return self.prefix
 
     def jsoncolumn(self, name):
         # Alias documents table
         d = aliased(Document, name="d")
 
+        # Support both single keys ('status') and nested paths ('user.status')
+        keys = name.split(".")
+        target = tuple(keys) if len(keys) > 1 else keys[0]
+
         # Build JSON column expression for column
-        return str(cast(d.data[name].as_string(), Text).compile(dialect=self.engine.dialect, compile_kwargs={"literal_binds": True}))
+        return str(d.data[target].as_string().compile(dialect=self.engine.dialect, compile_kwargs={"literal_binds": True}))
 
     def createtables(self):
         # Create tables
@@ -154,6 +161,10 @@ class Client(RDBMS):
         # Create engine using database URL
         self.engine = create_engine(content, poolclass=StaticPool, echo=False, json_serializer=lambda x: x)
         self.dbconnection = self.engine.connect()
+
+        # JSON column prefix, the generated SQL up to the data column. For example, CAST(JSON_EXTRACT(d.data with SQLite.
+        # Used to skip columns that are already resolved. Stopping at d.data keeps it from matching casts in user queries.
+        self.prefix = self.jsoncolumn("data").partition("d.data")[0] + "d.data"
 
         # Create database session
         database = Session(self.dbconnection, autoflush=False)

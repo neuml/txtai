@@ -14,6 +14,7 @@ from .embeddings import EmbeddingsTool
 from .function import FunctionTool
 from .glob import GlobTool
 from .grep import GrepTool
+from .mcp import MCPTool
 from .question import QuestionTool
 from .read import ReadTool
 from .schema import ToolSchema, TypeHintError
@@ -45,7 +46,7 @@ class ToolFactory:
     DEFAULTS["webview"] = DEFAULTS["read"]
 
     @staticmethod
-    def create(config, defaults=None, mcp=None):
+    def create(config, defaults=None):
         """
         Creates a new list of tools. This method iterates of the `tools` configuration option and creates a Tool instance
         for each entry. This supports the following:
@@ -53,11 +54,12 @@ class ToolFactory:
           - Tool instance
           - Dictionary with `name`, `description`, `inputs`, `output` and `target` function configuration
           - String with a tool alias name
+          - String with a Model Context Protocol (MCP) server url, which adds the tools of that server
+          - Dictionary with a MCP server `url` and optional `headers` or `token`, for servers that require authorization
 
         Args:
             config: agent configuration
             defaults: additional default tools provided by the agent backend, {alias name: tool class}
-            mcp: function that loads the tools of an MCP server url, provided by the agent backend
 
         Returns:
             list of tools
@@ -71,6 +73,11 @@ class ToolFactory:
             # Create tool from function and it's documentation
             if not ToolFactory.istool(tool) and (isinstance(tool, (FunctionType, MethodType)) or hasattr(tool, "__call__")):
                 tool = ToolFactory.createtool(tool)
+
+            # Load the tools of a MCP server with request headers or a token
+            elif isinstance(tool, dict) and str(tool.get("url", "")).startswith("http"):
+                tools.extend(MCPTool.load(tool["url"], MCPTool.authorization(tool)))
+                tool = None
 
             # Create tool from input dictionary
             elif isinstance(tool, dict):
@@ -93,12 +100,9 @@ class ToolFactory:
                 tools.extend(default() for name, default in defaults.items() if name != "webview")
                 tool = None
 
-            # Support importing MCP tool collections
+            # Load the tools of a MCP server
             elif isinstance(tool, str) and tool.startswith("http"):
-                if not mcp:
-                    raise ValueError("MCP tools are only supported by the smolagents backend")
-
-                tools.extend(mcp(tool))
+                tools.extend(MCPTool.load(tool))
                 tool = None
 
             # Load skill.md files

@@ -2,6 +2,7 @@
 Tabular module tests
 """
 
+import os
 import unittest
 
 import numpy as np
@@ -103,7 +104,7 @@ class TestTabular(unittest.TestCase):
 
     def testFalsyIDColumn(self):
         """
-        Explicit column labels are used for IDs and excluded from default text.
+        Explicit column labels are used for IDs and excluded from default text
         """
 
         for column in ("", 0, "id"):
@@ -165,9 +166,7 @@ class TestTabular(unittest.TestCase):
 
     def testMissingIDFallsBack(self):
         """
-        Rows without an ID (missing key, None or NaN) fall back to the row index.
-        pandas coerces the missing value to NaN, which previously bypassed the
-        is-not-None fallback and indexed rows with a NaN uid.
+        Rows without an ID (missing key, None or NaN) fall back to the row index
         """
 
         tabular = Tabular("id", ["text"])
@@ -212,7 +211,7 @@ class TestTabular(unittest.TestCase):
 
     def testNumericTypes(self):
         """
-        Mixed numeric rows preserve integer IDs and content without float rounding.
+        Mixed numeric rows preserve integer IDs and content without float rounding
         """
 
         data = [{"id": 2**53 + 1, "count": 2, "value": 1.5}, {"id": 2**53, "count": 3, "value": 2.5}]
@@ -226,3 +225,33 @@ class TestTabular(unittest.TestCase):
                 if content:
                     expected = data if content is True else [{"id": row["id"]} for row in data]
                     self.assertEqual([row[1] for row in rows[1::2]], expected)
+
+    def testSafeopen(self):
+        """
+        Test safeopen confines local CSV reads to the safeopen directory.
+        """
+
+        # Dedicated safeopen directory
+        directory = "/tmp/txtai-safeopen"
+        os.makedirs(directory, exist_ok=True)
+
+        tabular = Tabular("id", ["text"], safeopen=directory)
+
+        # A CSV outside the safeopen directory is blocked when safeopen is enabled
+        with self.assertRaises(IOError):
+            tabular([Utils.PATH + "/tabular.csv"])
+
+        # A CSV inside the safeopen directory is allowed
+        path = os.path.join(directory, "safeopen-tabular.csv")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write("id,text\n0,The first sentence\n")
+
+        try:
+            rows = tabular([path])
+            self.assertEqual(rows[0][0][1], "The first sentence")
+        finally:
+            os.remove(path)
+
+        # Default (safeopen disabled) is unchanged
+        rows = self.tabular([Utils.PATH + "/tabular.csv"])
+        self.assertEqual(rows[0][0][1], "The first sentence")

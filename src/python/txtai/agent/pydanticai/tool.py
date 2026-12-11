@@ -47,8 +47,10 @@ class PydanticTool:
 
         properties, required = {}, []
         for name, config in inputs.items():
-            # Unknown types (i.e. any) accept any value
+            # Unknown types (i.e. any) accept any value. Other JSON schema keys, such as allowed values and
+            # array item types, are kept so the model sees the same arguments as the tool accepts.
             parameter = {"type": config["type"]} if config.get("type") in PydanticTool.TYPES else {}
+            parameter.update((key, value) for key, value in config.items() if key not in ("type", "description", "nullable"))
             if config.get("description"):
                 parameter["description"] = config["description"]
 

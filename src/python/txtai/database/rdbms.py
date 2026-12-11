@@ -124,6 +124,10 @@ class RDBMS(Database):
             self.connection.close()
 
     def ids(self, ids):
+        # No connection means the database was never created, so there are no ids
+        if self.cursor is None:
+            return []
+
         # Batch ids and run query
         self.batch(ids=ids)
         self.cursor.execute(Statement.SELECT_IDS)
@@ -132,6 +136,10 @@ class RDBMS(Database):
         return self.cursor.fetchall()
 
     def count(self):
+        # No connection means the database was never created, so there is nothing to count
+        if self.cursor is None:
+            return 0
+
         self.cursor.execute(Statement.COUNT_IDS)
         return self.cursor.fetchone()[0]
 
@@ -154,7 +162,7 @@ class RDBMS(Database):
             return self.expressions[name]["expression"]
 
         # Name is already resolved, skip
-        if name.startswith(self.jsonprefix()) or any(f"s.{s}" == name for s in sections):
+        if name.lower().startswith(self.jsonprefix().lower()) or any(f"s.{s}" == name for s in sections):
             return name
 
         # Standard columns - need prefixes
@@ -181,6 +189,11 @@ class RDBMS(Database):
 
     # pylint: disable=R0912
     def query(self, query, limit, parameters, indexids):
+        # An index built with no documents never inserts, so there is no connection and
+        # nothing to search
+        if self.cursor is None:
+            return []
+
         # Extract query components
         select = query.get("select", self.defaults())
         where = query.get("where")
@@ -194,7 +207,7 @@ class RDBMS(Database):
 
         # Use JOIN when a JSON field is filtered, since that filter already excludes rows without a
         # documents row. GROUP BY/ORDER BY don't filter, so they keep the LEFT JOIN.
-        join = "JOIN" if where and self.jsonprefix() in where else "LEFT JOIN"
+        join = "JOIN" if where and self.jsonprefix().lower() in where.lower() else "LEFT JOIN"
 
         # Build query text
         query = Statement.TABLE_CLAUSE % (select, join)
@@ -306,7 +319,7 @@ class RDBMS(Database):
                     # Get parameters
                     name = f"expression_{key}".lower()
                     expression = values["expression"]
-                    table = "documents" if expression.startswith(self.jsonprefix()) else "sections"
+                    table = "documents" if expression.lower().startswith(self.jsonprefix().lower()) else "sections"
 
                     # Execute statement
                     self.cursor.execute(Statement.CREATE_EXPRESSION_INDEX % (name, table, expression))
@@ -458,6 +471,10 @@ class RDBMS(Database):
             batch: batch index, used when statement has multiple subselects
         """
 
+        # No connection means the database was never created, so there is nothing to batch
+        if self.cursor is None:
+            return
+
         # Delete batch when batch id is empty or for batch 0
         if not batch:
             self.cursor.execute(Statement.DELETE_BATCH)
@@ -490,6 +507,10 @@ class RDBMS(Database):
         Args:
             similarity: similarity results as [(indexid, score)]
         """
+
+        # No connection means the database was never created, so there are no scores to load
+        if self.cursor is None:
+            return
 
         # Delete scores
         self.cursor.execute(Statement.DELETE_SCORES)
@@ -561,7 +582,7 @@ class RDBMS(Database):
 
     def jsonprefix(self):
         """
-        Returns json column prefix to test for.
+        Returns json column prefix to test for. Tests are case insensitive.
 
         Returns:
             dynamic column prefix

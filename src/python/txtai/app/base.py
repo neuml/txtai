@@ -141,7 +141,7 @@ class Application:
                     config["embeddings"] = None
                     config["similarity"] = self.pipelines["similarity"]
 
-                elif pipeline in ("textractor", "urlretrieve"):
+                elif pipeline in ("textractor", "urlretrieve", "tabular"):
                     # Default to safeopen enabled
                     config["safeopen"] = config.get("safeopen", True)
 
@@ -364,7 +364,7 @@ class Application:
         if function in self.workflows:
             return self.workflows[function]
 
-        if function in ("textractor", "urlretrieve"):
+        if function in ("textractor", "urlretrieve", "tabular"):
             # Default to safeopen enabled
             config["safeopen"] = config.get("safeopen", True)
 
@@ -604,6 +604,36 @@ class Application:
             return self.embeddings.count()
 
         return None
+
+    def describe(self):
+        """
+        Describes what this application serves: a summary of the embeddings index and the names of the configured
+        pipelines, workflows and agents. The embeddings summary only has fields that describe the index, since the
+        index configuration can hold credentials such as database urls.
+
+        Returns:
+            dict with embeddings, pipelines, workflows and agents keys, embeddings is None without an index
+        """
+
+        embeddings = None
+        if self.embeddings:
+            config = self.embeddings.config if self.embeddings.config else {}
+            embeddings = {
+                "count": self.embeddings.count(),
+                "path": config.get("path"),
+                "backend": config.get("backend"),
+                "dense": bool(self.embeddings.isdense()),
+                "sparse": bool(self.embeddings.issparse()),
+                "content": bool(config.get("content")),
+                "graph": bool(config.get("graph")),
+            }
+
+        return {
+            "embeddings": embeddings,
+            "pipelines": sorted(self.pipelines),
+            "workflows": sorted(self.workflows),
+            "agents": sorted(self.agents),
+        }
 
     def similarity(self, query, texts):
         """

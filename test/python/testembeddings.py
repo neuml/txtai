@@ -118,6 +118,23 @@ class TestEmbeddings(unittest.TestCase):
         uid = embeddings.search("lottery", 1)[0][0]
         self.assertEqual(uid, 4)
 
+    def testConfigReuse(self):
+        """
+        Test creating multiple embeddings instances with the same config dictionary
+        """
+
+        config = {"keyword": True, "content": True}
+
+        first, second = Embeddings(config), Embeddings(config)
+        first.index(self.data)
+        second.index(["Feel good story: baby panda born"])
+        first.upsert(["Maine man wins $1M from $25 lottery ticket"])
+
+        # Indexing and upserts don't modify the input config or overwrite documents in other instances
+        self.assertEqual(config, {"keyword": True, "content": True})
+        self.assertEqual(first.count(), len(self.data) + 1)
+        self.assertEqual(first.search("select text from txtai where id = 1")[0]["text"], self.data[1])
+
     def testContext(self):
         """
         Test embeddings context manager
@@ -277,6 +294,23 @@ class TestEmbeddings(unittest.TestCase):
             self.assertEqual(embeddings.indexes.terms.count(), 0)
             self.assertEqual(embeddings.search("apple", index="terms"), [])
 
+    def testExplainNegative(self):
+        """
+        Test explain token importance when a masked text has a negative similarity
+        """
+
+        vectors = {"query": [1.0, 0.0], "bright sky": [0.6, 0.8], "sky": [-0.8, 0.6], "bright": [0.0, 1.0]}
+
+        def transform(data):
+            return [np.array(vectors[text], dtype=np.float32) for text in data]
+
+        embeddings = Embeddings({"method": "external", "transform": transform})
+
+        # Removing "bright" drops similarity from 0.6 to -0.8, removing "sky" drops similarity from 0.6 to 0.0
+        tokens = embeddings.explain("query", ["bright sky"])[0]["tokens"]
+        self.assertEqual([token for token, _ in tokens], ["bright", "sky"])
+        self.assertTrue(np.allclose([score for _, score in tokens], [1.4, 0.6]))
+
     def testExternal(self):
         """
         Test embeddings backed by external vectors
@@ -297,6 +331,35 @@ class TestEmbeddings(unittest.TestCase):
 
         # Run search
         uid = embeddings.search(self.data[4], 1)[0][0]
+        self.assertEqual(uid, 4)
+
+    def testExternalOptions(self):
+        """
+        Test external vectors with keyword=True and defaults=False
+        """
+
+        def transform(texts):
+            return np.array([[1.0, 0.0] if "cat" in text else [0.0, 1.0] for text in texts], dtype=np.float32)
+
+        data = ["the cat sat", "a dog barked"]
+
+        # keyword=True disables the default model
+        embeddings = Embeddings({"method": "external", "transform": transform, "keyword": True})
+        embeddings.index([(uid, text, None) for uid, text in enumerate(data)])
+
+        # Run search
+        uid = embeddings.search(data[0], 1)[0][0]
+        self.assertEqual(uid, 0)
+
+        # Test with no transform function
+        data = np.random.rand(5, 10).astype(np.float32)
+
+        # defaults=False disables the default model
+        embeddings = Embeddings({"method": "external", "defaults": False})
+        embeddings.index([(uid, row, None) for uid, row in enumerate(data)])
+
+        # Run search
+        uid = embeddings.search(data[4], 1)[0][0]
         self.assertEqual(uid, 4)
 
     def testExternalPrecomputed(self):
@@ -683,6 +746,15 @@ class TestEmbeddings(unittest.TestCase):
             uid = embeddings.search("feel good story", 1)[0][0]
             self.assertEqual(uid, 4)
 
+    def testQuantizeReducer(self):
+        """
+        Test scalar quantization with principal components removed is not supported
+        """
+
+        embeddings = Embeddings({"path": "sentence-transformers/nli-mpnet-base-v2", "pca": 1, "quantize": 1})
+        with self.assertRaisesRegex(ValueError, "requires floating point embeddings"):
+            embeddings.index([(uid, text, None) for uid, text in enumerate(self.data)])
+
     def testReducer(self):
         """
         Test reducer model
@@ -731,6 +803,13 @@ class TestEmbeddings(unittest.TestCase):
         batch = np.array([[1, 0], [0, 1], [0, 0]], dtype=np.float32)
         reducer(batch)
         self.assertTrue(np.array_equal(batch, np.array([[0, 0], [0, 1], [0, 0]], dtype=np.float32)))
+
+        # Test that integer embeddings are not supported
+        with self.assertRaisesRegex(ValueError, "requires floating point embeddings"):
+            Reducer(np.array([[1, 0], [0, 1]], dtype=np.uint8), 1)
+
+        with self.assertRaisesRegex(ValueError, "requires floating point embeddings"):
+            reducer(np.array([[1, 0], [0, 1]], dtype=np.uint8))
 
     @patch.dict(os.environ, {"ALLOW_PICKLE": "True"})
     def testReducerLegacy(self):
@@ -939,6 +1018,7 @@ class TestEmbeddings(unittest.TestCase):
         # Search for best match
         uid = embeddings.search("feel good story", 10)[0][0]
         self.assertEqual(uid, 0)
+        self.assertEqual(embeddings.count(), len(data))
 
         # Check missing text is set to id when top-level indexing is disabled
         embeddings.upsert([(embeddings.count(), {"content": "empty text"}, None)])

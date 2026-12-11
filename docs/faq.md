@@ -30,6 +30,16 @@ Wrap the list or generator passed to the index call with tqdm. See [#478](https:
 
 __Question__
 
+Why are Embeddings IDs stored as strings even when passed as integers?
+
+__Answer__
+
+With SQLite content storage (`content: true` or `content: sqlite`), document IDs are stored as text. For example, the integer `1` and the string `"1"` are both stored as `"1"`. If they identify different documents, assign distinct string IDs such as `"int:1"` and `"str:1"` before indexing, and use those same IDs for lookups, upserts and deletes.
+
+----------
+
+__Question__
+
 What is the best way to analyze and debug a txtai process?
 
 __Answer__

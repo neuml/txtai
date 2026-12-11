@@ -417,7 +417,7 @@ class Expression:
         """
 
         # Resolve left side (left side already had function processing applied through standard loop)
-        if Token.iscolumn(tokens[x - 1]) and not Token.iscollate(Token.get(tokens, x - 2)):
+        if Token.iscolumn(Token.get(tokens, x - 1)) and not Token.iscollate(Token.get(tokens, x - 2)):
             tokens[x - 1] = self.resolve(tokens[x - 1], aliases)
 
         # Consume operator(s), handle both single and compound operators, i.e. column NOT LIKE 1

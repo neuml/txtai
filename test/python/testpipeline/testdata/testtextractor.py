@@ -117,7 +117,7 @@ class TestTextractor(unittest.TestCase):
 
     def testFileURI(self):
         """
-        Test encoded file URIs and plain paths with literal percent sequences.
+        Test encoded file URIs and plain paths with literal percent sequences
         """
 
         with tempfile.TemporaryDirectory() as directory:
@@ -304,6 +304,25 @@ class TestTextractor(unittest.TestCase):
         html = "<html><body><article><p><span>Test1</span></p><p><span>Test2</span></p></article></body></html>"
         self.assertEqual(textractor(html), ["Test1", "Test2"])
 
+    def testHTMLKoreanEncoding(self):
+        """
+        Test HTML files whose declared encoding fails to decode are detected with charset-normalizer
+        """
+
+        text = "똠방각하 뷁 공지사항입니다"
+        textractor = Textractor(backend=None)
+
+        with tempfile.TemporaryDirectory() as directory:
+            for label in ["euc-kr", "EUC-KR", "ks_c_5601-1987", "korean"]:
+                path = Path(directory) / "korean.html"
+                path.write_bytes(f"<html><head><meta charset='{label}'></head><body><p>{text}</p></body></html>".encode("cp949"))
+                self.assertEqual(textractor(str(path)), text)
+
+            # A UTF-8 file with a wrong EUC-KR label is still read as UTF-8
+            path = Path(directory) / "utf8.html"
+            path.write_bytes(f"<html><head><meta charset='euc-kr'></head><body><p>{text}</p></body></html>".encode("utf-8"))
+            self.assertEqual(textractor(str(path)), text)
+
     def testHTMLListStart(self):
         """
         Test ordered lists retain their starting number
@@ -336,7 +355,7 @@ class TestTextractor(unittest.TestCase):
 
     def testHTMLNestedArticles(self):
         """
-        Test nested articles are processed once while independent articles are kept.
+        Test nested articles are processed once while independent articles are kept
         """
 
         textractor = Textractor(backend=None, paragraphs=True)
@@ -346,6 +365,24 @@ class TestTextractor(unittest.TestCase):
         ]:
             with self.subTest(html=html):
                 self.assertEqual(textractor(f"<html><body>{html}</body></html>"), expected)
+
+    def testHTMLNestedTable(self):
+        """
+        Test a table nested in a cell stays in that cell and its rows are not repeated in the outer table
+        """
+
+        self.assertMarkdown(
+            "<table><tr><th>A</th><th>B</th></tr>"
+            "<tr><td>x</td><td><table><tr><td>in1</td><td>in2</td></tr></table></td></tr>"
+            "<tr><td>y</td><td>z</td></tr></table>",
+            "|A|B|\n|---|---|\n|x|\\|in1\\|in2\\||\n|y|z|",
+        )
+
+        # Rows in thead, tbody and tfoot are read
+        self.assertMarkdown(
+            "<table><thead><tr><th>A</th></tr></thead><tbody><tr><td>1</td></tr></tbody><tfoot><tr><td>2</td></tr></tfoot></table>",
+            "|A|\n|---|\n|1|\n|2|",
+        )
 
     def testLines(self):
         """

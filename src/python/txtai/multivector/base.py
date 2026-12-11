@@ -73,6 +73,20 @@ class MultiVector:
 
         raise NotImplementedError
 
+    def batchsearch(self, queries, limit=None):
+        """
+        Searches stored rows and returns internal index ids for each query.
+
+        Args:
+            queries: list of query texts
+            limit: maximum results per query, defaults to all
+
+        Returns:
+            list of (index id, score) per query sorted descending
+        """
+
+        raise NotImplementedError
+
     def save(self, path):
         """
         Saves the component.

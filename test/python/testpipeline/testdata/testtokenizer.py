@@ -33,6 +33,15 @@ class TestTokenizer(unittest.TestCase):
         self.assertEqual(Tokenizer.tokenize(""), [])
         self.assertEqual(Tokenizer.tokenize(None), None)
 
+    def testNgramCombiningMarks(self):
+        """
+        Test that vowel signs and accents stay within ngram words
+        """
+
+        tokenizer = Tokenizer(ngrams=3)
+        self.assertEqual(tokenizer("किताब"), ["कित", "िता", "ताब"])
+        self.assertEqual(tokenizer("\u0301-cafe\u0301,tea"), ["caf", "afe", "fe\u0301", "tea"])
+
     def testNgramTokenize(self):
         """
         Test ngram tokenization
@@ -73,3 +82,13 @@ class TestTokenizer(unittest.TestCase):
         for test, result in tests:
             # Unicode Text Segmentation per Unicode Annex #29
             self.assertEqual(tokenizer(test), result)
+
+    def testStopwordCollections(self):
+        """
+        Test custom stop words supplied as collections
+        """
+
+        for stopwords in (("this", "that"), {"this", "that"}, frozenset({"this", "that"})):
+            tokenizer = Tokenizer(stopwords=stopwords)
+            self.assertIsInstance(tokenizer.stopwords, list)
+            self.assertEqual(tokenizer("This test and that word"), ["test", "and", "word"])

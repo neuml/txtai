@@ -80,7 +80,7 @@ class Embeddings:
         self.models = models
 
         # Merge configuration into single dictionary
-        config = {**config, **kwargs} if config and kwargs else kwargs if kwargs else config
+        config = {**(config or {}), **kwargs} if config or kwargs else None
 
         # Set initial configuration
         self.configure(config)
@@ -244,7 +244,7 @@ class Embeddings:
 
             # Delete ids from database
             self.database.delete(deletes)
-        elif self.ann or self.scoring:
+        elif self.ids:
             # Find existing ids with a single pass over the index ids
             uids = set(ids)
             indices = [index for index, value in enumerate(self.ids) if value in uids]
@@ -936,7 +936,7 @@ class Embeddings:
             True if a default model is allowed, False otherwise
         """
 
-        params = [("keyword", False), ("sparse", False), ("defaults", True)]
+        params = [("keyword", False), ("sparse", False), ("multivector", False), ("defaults", True)]
         return all(self.config.get(key, default) == default for key, default in params)
 
     def loadvectors(self):
@@ -1022,7 +1022,9 @@ class Embeddings:
         if self.ann:
             self.ann.close()
 
-        return ANNFactory.create(self.config) if self.config.get("path") or self.defaultallowed() else None
+        return (
+            ANNFactory.create(self.config) if any(self.config.get(key) for key in ["path", "method", "transform"]) or self.defaultallowed() else None
+        )
 
     def createdatabase(self):
         """
