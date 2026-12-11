@@ -123,7 +123,8 @@ class Faiss(ANN):
         results = []
         for x, score in enumerate(scores):
             # Transform scores and add results
-            results.append(list(zip(ids[x].tolist(), self.scores(score))))
+            # Transform scores and add results. IVF indexes still pad with -1 ids when the probed cells hold fewer rows than limit.
+            results.append([(uid, value) for uid, value in zip(ids[x].tolist(), self.scores(score)) if uid >= 0])
 
         return results
 
