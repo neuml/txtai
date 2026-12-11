@@ -137,6 +137,11 @@ class TestOpenAI(unittest.TestCase):
         response = self.client.post("/v1/chat/completions", json={"messages": messages, "model": "segmentation"}).json()
         self.assertEqual(response["choices"][0]["message"]["content"], "Hello\nWorld")
 
+        # Structured JSON payloads are preserved and returned as JSON
+        for payload in [{"key": "value"}, [{"key": "value"}]]:
+            response = self.client.post("/v1/chat/completions", json={"messages": [{"role": "user", "content": payload}], "model": "echo"}).json()
+            self.assertEqual(response["choices"][0]["message"]["content"], payload)
+
         # Default LLM receives the original structured messages unchanged
         llm = MagicMock(return_value="Hi")
         with patch.dict(application.get().pipelines, {"llm": llm}):

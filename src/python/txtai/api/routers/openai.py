@@ -79,19 +79,24 @@ def chat(
 
 def extract(content):
     """
-    Extracts text from message content. Content is either a string or a list of content parts.
+    Extracts text from OpenAI content parts while preserving strings and structured JSON values.
 
     Args:
         content: message content
 
     Returns:
-        text
+        extracted text or original content
     """
 
-    if isinstance(content, str):
-        return content
+    if (
+        isinstance(content, list)
+        and content
+        and all(isinstance(part, dict) and "type" in part for part in content)
+        and any(part.get("type") == "text" and isinstance(part.get("text"), str) for part in content)
+    ):
+        return "\n".join(part["text"] for part in content if part.get("type") == "text" and isinstance(part.get("text"), str))
 
-    return "\n".join(part["text"] for part in content if part.get("type") == "text") if content else ""
+    return content
 
 
 @router.post("/v1/embeddings")
