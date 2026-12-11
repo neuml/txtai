@@ -1274,6 +1274,13 @@ class TestAgent(unittest.TestCase):
         self.assertEqual(wrapped.name, "hello_world")
         self.assertIn("Says hello world", wrapped("say hello"))
 
+        # Leading digits are also invalid in Python identifiers
+        with open(skill, "w", encoding="utf-8") as output:
+            output.write(SKILL.replace("name: hello", "name: 2-hello"))
+
+        tool = ToolFactory.create({"tools": [skill]})[0]
+        self.assertEqual(SmolagentsTool.create(tool).name, "_2_hello")
+
     def testToolsWebSearch(self):
         """
         Test the web search tool parses search results

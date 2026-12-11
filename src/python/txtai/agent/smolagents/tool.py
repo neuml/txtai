@@ -30,8 +30,8 @@ class SmolagentsTool(Tool):
         self.tool = tool
 
         # Tool parameters. smolagents requires names to be Python identifiers, replace other characters
-        # such as the hyphens in skill.md and MCP tool names.
-        self.name = re.sub(r"\W", "_", tool.name)
+        # such as the hyphens in skill.md and MCP tool names and prefix names that start with a digit.
+        self.name = re.sub(r"\W|^(?=\d|$)", "_", tool.name)
         self.description = tool.description
         self.inputs = tool.inputs
         self.output_type = tool.output
