@@ -111,7 +111,7 @@ extras["pipeline-data"] = [
     "docling>=2.8.2",
     "liteparse>=2.1.1",
     "nltk>=3.5",
-    "opendockit>=0.4.2; python_full_version >= '3.11.5'",
+    "opendockit>=0.4.2",
     "pandas>=1.1.0",
     "tika>=1.24",
 ]
