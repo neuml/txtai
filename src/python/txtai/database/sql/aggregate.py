@@ -43,10 +43,21 @@ class Aggregate(SQL):
             columns = list(results[0].keys())
             expressions = self.expressions(query, columns)
             aggcolumns = self.aggcolumns(columns, expressions)
-            if aggcolumns or query["orderby"]:
-                # Merge aggregate columns
-                if aggcolumns:
+
+            # Each shard returns its own copy of a group or distinct row, merge them into a single row
+            tokens = query["select"][0].split() if query["select"] else []
+            distinct = bool(tokens) and Token.isdistinct(tokens[0])
+            grouped = query["groupby"] and all(
+                any(self.matches(name, x, column, expressions) for x, column in enumerate(columns)) for name in query["groupby"]
+            )
+            if aggcolumns or grouped or distinct or query["orderby"]:
+                # Merge aggregate columns and groups
+                if aggcolumns or grouped:
                     results = self.aggregate(query, results, columns, expressions, aggcolumns)
+
+                # Remove duplicate rows
+                if distinct:
+                    results = self.distinct(results)
 
                 # Sort results and return
                 return self.orderby(query, results, columns, expressions) if query["orderby"] else self.defaultsort(results)
@@ -203,6 +214,24 @@ class Aggregate(SQL):
             return [list(value) for _, value in itertools.groupby(results, operator.itemgetter(*groupby))]
 
         return [results]
+
+    def distinct(self, results):
+        """
+        Removes duplicate rows from results, keeping the first occurrence of each row.
+
+        Args:
+            results: query results
+
+        Returns:
+            unique results
+        """
+
+        unique = []
+        for row in results:
+            if row not in unique:
+                unique.append(row)
+
+        return unique
 
     def orderby(self, query, results, columns, expressions):
         """
