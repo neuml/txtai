@@ -172,7 +172,9 @@ class Transcription(HFPipeline):
         segments = []
 
         # Split into batches, use sample rate * chunk seconds
-        for segment in self.batch(raw, rate * chunk):
+        # Convert to an integer sample count so fractional chunk sizes are supported
+        size = max(1, int(round(rate * chunk)))
+        for segment in self.batch(raw, size):
             segments.append((segment, rate))
 
         return segments
