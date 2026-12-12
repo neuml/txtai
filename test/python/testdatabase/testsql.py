@@ -56,6 +56,27 @@ class TestSQL(unittest.TestCase):
         self.assertEqual(aggregate("select id, score as s from txtai order by s desc", results), expected)
         self.assertEqual(aggregate("select id, score as s from txtai order by score desc", results), expected)
 
+    def testAggregateDistinct(self):
+        """
+        Test Aggregate merges group by and distinct rows returned by multiple shards
+        """
+
+        aggregate = Aggregate()
+
+        # Each shard returns the same groups
+        results = [{"tag": "a"}, {"tag": "b"}, {"tag": "a"}, {"tag": "b"}]
+        self.assertEqual(aggregate("select tag from txtai group by tag", results), [{"tag": "a"}, {"tag": "b"}])
+        self.assertEqual(aggregate("select tag from txtai group by 1 order by tag desc", results), [{"tag": "b"}, {"tag": "a"}])
+
+        # Each shard returns the same distinct rows
+        self.assertEqual(aggregate("select distinct tag from txtai", results), [{"tag": "a"}, {"tag": "b"}])
+        self.assertEqual(aggregate("SELECT DISTINCT tag FROM txtai ORDER BY tag DESC", results), [{"tag": "b"}, {"tag": "a"}])
+
+        # Rows aren't merged when the group by column isn't selected
+        results = [{"text": "x"}, {"text": "x"}]
+        self.assertEqual(aggregate("select text from txtai group by tag", results), results)
+        self.assertEqual(aggregate("select text from txtai group by text, tag", results), results)
+
     def testAggregateAvg(self):
         """
         Test Aggregate combines avg() results as a count()-weighted mean, not an unweighted
