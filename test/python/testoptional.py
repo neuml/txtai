@@ -61,6 +61,7 @@ class TestOptional(unittest.TestCase):
             "onnxruntime",
             "onnxruntime.quantization",
             "openai",
+            "opendockit",
             "pandas",
             "peft",
             "pgvector",
@@ -345,6 +346,9 @@ class TestOptional(unittest.TestCase):
 
         with self.assertRaises(ImportError):
             FileToHTML(backend="liteparse")
+
+        with self.assertRaises(ImportError):
+            FileToHTML(backend="opendockit")
 
         with self.assertRaises(ImportError):
             FileToHTML(backend="tika")

@@ -6,6 +6,8 @@ import os
 import re
 import shutil
 
+from html import escape
+
 # Conditional import
 try:
     from tika import detector, parser
@@ -30,6 +32,14 @@ try:
 except ImportError:
     LITEPARSE = False
 
+# Conditional import
+try:
+    import opendockit
+
+    OPENDOCKIT = True
+except ImportError:
+    OPENDOCKIT = False
+
 from ..base import Pipeline
 
 
@@ -43,7 +53,7 @@ class FileToHTML(Pipeline):
         Creates a new File to HTML pipeline.
 
         Args:
-            backend: backend to use to extract content, supports "tika", "docling", "liteparse" or
+            backend: backend to use to extract content, supports "tika", "docling", "liteparse", "opendockit" or
                      "available" (default) which finds the first available
         """
 
@@ -52,10 +62,18 @@ class FileToHTML(Pipeline):
 
         # Check for available backend
         if backend == "available":
-            backend = "tika" if Tika.available() else "docling" if Docling.available() else "liteparse" if LiteParse.available() else None
+            backend = (
+                "tika"
+                if Tika.available()
+                else "docling" if Docling.available() else "liteparse" if LiteParse.available() else "opendockit" if OpenDocKit.available() else None
+            )
 
         # Create backend instance
-        self.backend = Tika() if backend == "tika" else Docling() if backend == "docling" else LiteParse() if backend == "liteparse" else None
+        self.backend = (
+            Tika()
+            if backend == "tika"
+            else Docling() if backend == "docling" else LiteParse() if backend == "liteparse" else OpenDocKit() if backend == "opendockit" else None
+        )
 
     def __call__(self, path):
         """
@@ -264,3 +282,79 @@ class LiteParse(Backend):
         output.append("</body></html>")
 
         return "\n".join(output)
+
+
+class OpenDocKit(Backend):
+    """
+    File to HTML conversion via OpenDocKit.
+    """
+
+    @staticmethod
+    def available():
+        """
+        Checks if OpenDocKit is available.
+
+        Returns:
+            True if OpenDocKit is available, False otherwise
+        """
+
+        return OPENDOCKIT
+
+    def __init__(self):
+        """
+        Creates a new OpenDocKit instance.
+        """
+
+        if not OpenDocKit.available():
+            raise ImportError('OpenDocKit is not available - install "pipeline" extra to enable')
+
+        # Read documents to the end, without page markers and without decoding images
+        self.options = opendockit.ConvertOptions(max_chars=None, page_markers=False, decode_images=False)
+
+    def __call__(self, path):
+        """
+        Parses content to HTML.
+
+        Args:
+            path: file path
+
+        Returns:
+            html
+        """
+
+        # Skip parsing if input is HTML
+        if self.ishtml(path):
+            return None
+
+        # Parse content to Markdown
+        result = opendockit.convert_file(path, self.options)
+        pages = [section.text for section in result.sections if section.kind == opendockit.SectionKind.PAGE]
+
+        # Return documents without pages as text, which splits sections on Markdown headings
+        if not pages:
+            return self.escape(result.text) if result.text.strip() else "<html><body></body></html>"
+
+        # Output text
+        output = ["<html><body>"]
+
+        # Add each page followed by a paragraph break
+        for page in pages:
+            output.append(f"<div class='page'>{self.escape(page)}</div><p/>")
+
+        output.append("</body></html>")
+
+        return "\n".join(output)
+
+    def escape(self, text):
+        """
+        Escapes Markdown text so that text such as "<tag>" stays text. Line breaks in table cells are replaced with spaces.
+
+        Args:
+            text: markdown text
+
+        Returns:
+            escaped text
+        """
+
+        lines = [line.replace("<br>", " ") if line.startswith("|") else line for line in text.split("\n")]
+        return escape("\n".join(lines), quote=False)
