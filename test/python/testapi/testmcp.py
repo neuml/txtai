@@ -41,6 +41,18 @@ embeddings:
 """
 
 
+# Configuration with the OpenAI and Anthropic compatible chat endpoints enabled
+OPENENDED = """
+writable: true
+mcp: true
+openai: true
+anthropic: true
+
+embeddings:
+  keyword: true
+"""
+
+
 class TestMCP(unittest.TestCase):
     """
     API tests for model context protocol (MCP)
@@ -118,6 +130,18 @@ class TestMCP(unittest.TestCase):
         self.assertEqual(tools["add"], {"readOnlyHint": False, "destructiveHint": False})
         self.assertEqual(tools["delete"], {"readOnlyHint": False, "destructiveHint": True})
         self.assertEqual(tools["index"], {"readOnlyHint": False, "destructiveHint": True})
+
+    def testAnnotationsOpenended(self):
+        """
+        Test that endpoints which run configured tasks aren't annotated as read-only
+        """
+
+        with TestMCP.start(settings=OPENENDED) as client:
+            tools = {tool["name"]: tool.get("annotations") for tool in self.rpc(client, "tools/list")["tools"]}
+
+            self.assertIsNone(tools["v1_chat_completions"])
+            self.assertIsNone(tools["v1_messages"])
+            self.assertEqual(tools["search"], {"readOnlyHint": True})
 
     def testMCP(self):
         """
