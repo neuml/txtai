@@ -319,7 +319,8 @@ class RDBMS(Database):
                     # Get parameters
                     name = f"expression_{key}".lower()
                     expression = values["expression"]
-                    table = "documents" if expression.lower().startswith(self.jsonprefix().lower()) else "sections"
+                    # JSON fields are stored in the documents table, including when wrapped in a function (e.g. lower(field))
+                    table = "documents" if self.jsonprefix().lower() in expression.lower() else "sections"
 
                     # Execute statement
                     self.cursor.execute(Statement.CREATE_EXPRESSION_INDEX % (name, table, expression))
