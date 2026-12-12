@@ -90,6 +90,25 @@ class TestDuckDB(Common.TestRDBMS):
 
         embeddings.close()
 
+    def testAbortedNoTransaction(self):
+        """
+        Test that a SQL error without an active transaction doesn't roll back anything
+        """
+
+        embeddings = Embeddings(keyword=True, content=self.backend)
+        embeddings.index([(0, "apple pie", None), (1, "banana bread", None)])
+
+        # End the active transaction, a failed statement outside of a transaction doesn't abort anything
+        embeddings.database.connection.commit()
+
+        with self.assertRaises(SQLError):
+            embeddings.search("select id from txtai where text = :x", parameters={"x": 1})
+
+        # Committed data is intact
+        self.assertEqual(embeddings.search("select id from txtai order by id"), [{"id": "0"}, {"id": "1"}])
+
+        embeddings.close()
+
     def testAbortedUnsaved(self):
         """
         Test that an instance can be used again after a SQL error when the index was never saved
