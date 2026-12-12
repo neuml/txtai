@@ -408,6 +408,42 @@ class TestTextractor(unittest.TestCase):
         text = textractor(Utils.PATH + "/article.pdf")
         self.assertTrue("# Introducing txtai" in text)
 
+    def testOpenDocKit(self):
+        """
+        Test opendockit backend
+        """
+
+        textractor = Textractor(backend="opendockit")
+
+        # Extract text and check for Markdown formatting
+        text = textractor(Utils.PATH + "/article.pdf")
+        self.assertTrue("# Introducing txtai" in text)
+
+        with tempfile.TemporaryDirectory() as directory:
+            # Test text that looks like markup stays text
+            path = Path(directory) / "markup.txt"
+            path.write_text("<b>not bold</b> & <tag>", encoding="utf-8")
+            self.assertEqual(textractor(str(path)), "<b>not bold</b> & <tag>")
+
+            # Test line breaks in table cells are replaced with spaces
+            path = Path(directory) / "table.csv"
+            path.write_text('id,text\n0,"first line\nsecond line"\n', encoding="utf-8")
+            self.assertTrue("| first line second line |" in textractor(str(path)))
+
+            # Test a document without text returns empty text
+            path = Path(directory) / "empty.csv"
+            path.write_text(",,\n,,\n", encoding="utf-8")
+            self.assertEqual(textractor(str(path)), "")
+
+        # Test PDFs are split into pages and other documents into Markdown sections
+        textractor = Textractor(backend="opendockit", sections=True)
+        self.assertEqual(len(textractor(Utils.PATH + "/document.pdf")), 2)
+        self.assertEqual(len(textractor(Utils.PATH + "/document.docx")), 4)
+
+        # Test the last paragraph of a page is not joined with the first paragraph of the next page
+        textractor = Textractor(backend="opendockit", paragraphs=True)
+        self.assertTrue("## Model guide" in textractor(Utils.PATH + "/document.pdf"))
+
     def testParagraphs(self):
         """
         Test extraction to paragraphs
@@ -503,7 +539,7 @@ class TestTextractor(unittest.TestCase):
         """
 
         # Test parsing URLs for each backend
-        for backend in ["docling", "liteparse", "tika"]:
+        for backend in ["docling", "liteparse", "opendockit", "tika"]:
             textractor = Textractor(backend=backend)
             text = textractor("https://github.com/neuml/txtai")
             self.assertTrue("txtai is an all-in-one AI framework" in text)
