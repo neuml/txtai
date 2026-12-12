@@ -33,6 +33,18 @@ class TestTranscription(unittest.TestCase):
         self.assertEqual(transcribe((raw, samplerate)), "Make huge profits without working make up to one hundred thousand dollars a day")
         self.assertEqual(transcribe(raw, samplerate), "Make huge profits without working make up to one hundred thousand dollars a day")
 
+    def testChunkFloat(self):
+        """
+        Test splitting transcription into chunks with a fractional chunk size
+        """
+
+        transcribe = Transcription()
+
+        result = transcribe(Utils.PATH + "/Make_huge_profits.wav", chunk=1.5, join=False)[0]
+
+        self.assertIsInstance(result["raw"], np.ndarray)
+        self.assertIsNotNone(result["rate"])
+
     def testChunks(self):
         """
         Test splitting transcription into chunks
