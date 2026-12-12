@@ -1322,6 +1322,30 @@ class TestAgent(unittest.TestCase):
             self.assertEqual(agent("List files"), "Done")
             forward.assert_called_once_with(command=["ls", "/"])
 
+    def testToolsSmolagentsName(self):
+        """
+        Test txtai tools with names that aren't Python identifiers are converted to smolagents tools
+        """
+
+        skill = os.path.join(tempfile.gettempdir(), "skill-name.md")
+        with open(skill, "w", encoding="utf-8") as output:
+            output.write(SKILL.replace("name: hello", "name: hello-world"))
+
+        tool = ToolFactory.create({"tools": [skill]})[0]
+        self.assertEqual(tool.name, "hello-world")
+
+        # smolagents requires tool names to be valid Python identifiers
+        wrapped = SmolagentsTool.create(tool)
+        self.assertEqual(wrapped.name, "hello_world")
+        self.assertIn("Says hello world", wrapped("say hello"))
+
+        # Leading digits are also invalid in Python identifiers
+        with open(skill, "w", encoding="utf-8") as output:
+            output.write(SKILL.replace("name: hello", "name: 2-hello"))
+
+        tool = ToolFactory.create({"tools": [skill]})[0]
+        self.assertEqual(SmolagentsTool.create(tool).name, "_2_hello")
+
     def testToolsWebSearch(self):
         """
         Test the web search tool parses search results
