@@ -9,13 +9,14 @@ import unittest
 import weakref
 
 from contextlib import contextmanager
+from itertools import product
 from unittest.mock import patch
 
 import numpy as np
 import torch
 
 from txtai.embeddings import Embeddings
-from txtai.multivector import MultiVector, MultiVectorFactory, NumPy
+from txtai.multivector import MultiVector, MultiVectorFactory, NumPy, Torch
 from txtai.pipeline import LateEncoder
 
 
@@ -39,6 +40,70 @@ class TestMultiVector(unittest.TestCase):
             "Make huge profits without work, earn up to $100,000 a day",
         ]
 
+    def testBackendFiles(self):
+        """
+        Test byte-equal files and mutation after loading with either backend
+        """
+
+        for content, source in product([True, False], ("numpy", "torch")):
+            target = "torch" if source == "numpy" else "numpy"
+            with tempfile.TemporaryDirectory() as directory, self.componentonly(content, source) as reference, self.componentonly(
+                content, target
+            ) as embeddings:
+                reference.index(list(enumerate(self.data)))
+                reference.save(directory)
+                path = os.path.join(directory, "multivector")
+                embeddings.load(directory, config={"multivector": {"backend": target, "path": "neuml/colbert-bert-tiny", "gpu": False}})
+                embeddings.multivector.save(path + ".other")
+                with open(path, "rb") as left, open(path + ".other", "rb") as right:
+                    self.assertEqual(left.read(), right.read())
+                embeddings.save(os.path.join(directory, "target"))
+                embeddings.load(os.path.join(directory, "target"))
+                for index in [reference, embeddings]:
+                    index.upsert([(0, self.data[3]), (6, self.data[0])])
+                    index.delete([1, 1])
+                ids = [str(x) if content else x for x in [0, 2, 3, 4, 5, 6]]
+                self.assertResults(embeddings.multivector.score("virus", ids), reference.multivector.score("virus", ids))
+                self.assertResults(embeddings.multivector.search("bear"), reference.multivector.search("bear"))
+                np.testing.assert_array_equal(embeddings.multivector.offsets, reference.multivector.offsets)
+
+    def testBackendParity(self):
+        """
+        Test candidate lists, mixed lengths and bounded batches with custom columns
+        """
+
+        for content in [True, False]:
+            with self.componentonly(content, columns={"text": "body"}, batch=1) as reference, self.componentonly(
+                content, "torch", columns={"text": "body"}, batch=1
+            ) as embeddings:
+                documents = [(i, {"body": text}) for i, text in enumerate(["ice", self.data[0] * 100, self.data[3], "", ["ice", "shelf"]])]
+                for index in [reference, embeddings]:
+                    index.index(documents + [(5, {"object": 123}), (6, {"object": 456})])
+                    index.multivector.batchsize = 2
+                for deleted in [False, True]:
+                    if deleted:
+                        for index in [reference, embeddings]:
+                            index.delete([1, 1])
+                            index.upsert([(2, {"body": self.data[0]})])
+                    store, expected = embeddings.multivector, reference.multivector
+                    self.assertIsInstance(store, Torch)
+                    self.assertEqual((store.tokens.dtype, store.scales.dtype), (torch.int8, torch.float16))
+                    self.assertEqual((store.tokens.device, store.scales.device), (store.encoder.device,) * 2)
+                    self.assertIsInstance(store.offsets, np.ndarray)
+                    self.assertEqual(store.offsets.dtype, np.int64)
+                    for name in ["tokens", "scales"]:
+                        self.assertIsInstance(store.numpy(getattr(store, name)), np.ndarray)
+                        np.testing.assert_array_equal(store.numpy(getattr(store, name)), getattr(expected, name))
+                    queries = expected.encoder.encode(["virus"], "query")
+                    torch.testing.assert_close(store.unpack([2, 0, 2, 3], queries), expected.unpack([2, 0, 2, 3], queries), rtol=0, atol=1e-5)
+                    for query in ["virus", "ice shelf"]:
+                        for candidates, limit in product([[2, 0, 2, 1], [4, 3, 1, 0, 2], [1], [2]], [None, 0, 1, 3, 20]):
+                            ids = [str(x) if content else x for x in candidates]
+                            self.assertResults(store.score(query, ids, limit), expected.score(query, ids, limit))
+                            self.assertResults(store.search(query, limit), expected.search(query, limit))
+                    for actual, matches in zip(store.batchsearch(["virus", "ice shelf"], 3), expected.batchsearch(["virus", "ice shelf"], 3)):
+                        self.assertResults(actual, matches)
+
     def testCandidateScoreBatches(self):
         """
         Test that candidate scoring bounds document batches and ranks ties across batch boundaries.
@@ -55,8 +120,8 @@ class TestMultiVector(unittest.TestCase):
             shapes.append(data.shape)
             return einsum(equation, queries, data)
 
-        for content in [False, True]:
-            with self.subTest(content=content), self.localvectors(content) as embeddings:
+        for content, backend in product([False, True], ("numpy", "torch")):
+            with self.subTest(content=content, backend=backend), self.localvectors(content, backend) as embeddings:
                 embeddings.index(list(documents.items()))
                 store = embeddings.multivector
 
@@ -342,20 +407,28 @@ class TestMultiVector(unittest.TestCase):
         Test non-text objects get empty multi-vector rows
         """
 
-        # Index metadata, an object and tokens
-        with self.componentonly(batch=1) as embeddings:
-            embeddings.index([("meta", {"label": "x"}), ("object", {"object": b"bytes"}), ("text", ["lottery", "ticket"])])
-            store = embeddings.multivector
-            self.assertEqual(store.offsets.dtype, np.int64)
-            self.assertEqual(store.offsets[:2].tolist(), [0, 0])
-            self.assertEqual(len(store.offsets), 3)
-            self.assertEqual(store.score("lottery", ["object"]), [])
-            self.assertEqual(store.score("lottery", ["object", "text"])[0][0], "text")
+        for backend in ("numpy", "torch"):
+            # Index metadata, an object and tokens
+            with self.componentonly(backend=backend, batch=1) as embeddings:
+                embeddings.index([("meta", {"label": "x"}), ("object", {"object": b"bytes"}), ("text", ["lottery", "ticket"])])
+                store = embeddings.multivector
+                self.assertEqual(store.offsets.dtype, np.int64)
+                self.assertEqual(store.offsets[:2].tolist(), [0, 0])
+                self.assertEqual(len(store.offsets), 3)
+                self.assertEqual(store.score("lottery", ["object"]), [])
+                self.assertEqual(store.score("lottery", ["object", "text"])[0][0], "text")
 
-            # Reindex an object only
-            embeddings.index([("object", {"object": b"bytes"})])
-            self.assertEqual(embeddings.multivector.offsets.tolist(), [0, 0])
-            self.assertEqual(embeddings.multivector.score("lottery", ["object"]), [])
+                # Reindex an object only
+                embeddings.index([("object", {"object": b"bytes"})])
+                self.assertEqual(embeddings.multivector.offsets.tolist(), [0, 0])
+                self.assertEqual(embeddings.multivector.score("lottery", ["object"]), [])
+                embeddings.index([("a", {"object": 12}), ("b", {"object": 34})])
+                self.assertEqual(embeddings.multivector.search("virus"), [])
+                self.assertEqual(embeddings.multivector.batchsearch([]), [])
+                self.assertEqual(embeddings.multivector.score("virus", []), [])
+                self.assertEqual(embeddings.multivector.score("virus", ["a", "missing"]), [])
+                embeddings.upsert([("new", self.data[0])])
+                self.assertEqual(embeddings.multivector.search("virus")[0][0], "new")
 
     def testMultiVectorOwnership(self):
         """
@@ -873,22 +946,23 @@ class TestMultiVector(unittest.TestCase):
         self.assertEqual([uid for uid, _ in actual], [uid for uid, _ in expected])
         np.testing.assert_allclose([score for _, score in actual], [score for _, score in expected], rtol=0, atol=atol)
 
-    def componentonly(self, content=True, **kwargs):
+    def componentonly(self, content=True, backend="numpy", **kwargs):
         """
         Creates an embeddings instance with a multi-vector index and no default dense model.
 
         Args:
             content: enable content storage, defaults to True
+            backend: multi-vector backend, defaults to numpy
             kwargs: additional configuration
 
         Returns:
             Embeddings
         """
 
-        return Embeddings(content=content, multivector={"path": "neuml/colbert-bert-tiny", "gpu": False}, **kwargs)
+        return Embeddings(content=content, multivector={"backend": backend, "path": "neuml/colbert-bert-tiny", "gpu": False}, **kwargs)
 
     @contextmanager
-    def localvectors(self, content):
+    def localvectors(self, content, backend="numpy"):
         """
         Build a local multi-vector index with axis-aligned and oblique unit vectors.
         """
@@ -910,7 +984,7 @@ class TestMultiVector(unittest.TestCase):
 
         with patch("txtai.pipeline.text.lateencoder.PoolingFactory.create") as create:
             create.return_value.encode.side_effect = encode
-            with self.componentonly(content) as embeddings:
+            with self.componentonly(content, backend) as embeddings:
                 yield embeddings
 
     def multivector(self, content=True, **kwargs):

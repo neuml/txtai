@@ -8,10 +8,18 @@ Enabling the component also implicitly disables the [defaults](../general#defaul
 
 ## backend
 ```yaml
-backend: numpy|custom
+backend: numpy|torch|custom
 ```
 
 Sets the multi-vector backend. Defaults to `numpy`.
+
+The `torch` backend keeps int8 token rows and fp16 scales on the encoder's device, selected by `multivector.gpu`. Offsets remain CPU int64 arrays. New rows are quantized on CPU before transfer. The complete token bank must fit on the device. Appending rows can allocate a larger buffer while the old rows remain live, and deleting rows compacts the arrays. These operations need temporary device capacity; allocation errors propagate without a host fallback.
+
+```python
+multivector={"backend": "torch", "path": "neuml/colbert-bert-tiny"}
+```
+
+Both backends read and write the same safetensors schema. To switch a saved index, pass the desired backend in the `multivector` load configuration. Loaded rows support subsequent upserts and deletes.
 
 Add custom multi-vector storage engines via setting this parameter to the fully resolvable class string, such as `txtai.multivector.NumPy`. Custom stores extend `txtai.multivector.MultiVector`.
 
