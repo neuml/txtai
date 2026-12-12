@@ -113,8 +113,8 @@ class Data:
 
         # Labels are single numeric values per entry
         #   - Consider a regression task if at least one label isn't an integer
-        #   - Otherwise use number of labels for a classification task
-        return 1 if [x for x in labels if float(x) != int(x)] else len(labels)
+        #   - Otherwise use the highest integer label plus one for a classification task
+        return 1 if [x for x in labels if float(x) != int(x)] else max((int(x) for x in labels), default=-1) + 1
 
     def process(self, data):
         """
