@@ -42,6 +42,26 @@ class TestSQLite(Common.TestRDBMS):
         if cls.embeddings:
             cls.embeddings.close()
 
+    def testExpressionFunctionIndex(self):
+        """
+        Test indexed expressions that wrap a JSON field in a function
+        """
+
+        expressions = [{"name": "category", "expression": "lower(category)", "index": True}]
+
+        embeddings = Embeddings(keyword=True, content=self.backend, expressions=expressions)
+        try:
+            embeddings.index([{"text": "alpha", "category": "First"}, {"text": "beta", "category": "Second"}])
+
+            # Index is created on the documents table
+            result = embeddings.database.connection.execute("SELECT tbl_name FROM sqlite_master WHERE type='index' AND name='expression_category'")
+            self.assertEqual(result.fetchone()[0], "documents")
+
+            result = embeddings.search("select id, category from txtai where category = 'second'")
+            self.assertEqual(result, [{"id": "1", "category": "second"}])
+        finally:
+            embeddings.close()
+
     def testFunction(self):
         """
         Test custom functions
