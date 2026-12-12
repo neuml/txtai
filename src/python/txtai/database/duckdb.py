@@ -72,11 +72,16 @@ class DuckDB(Embedded):
             # Nothing to roll back, a failed statement outside of a transaction doesn't abort anything
             return
 
+        # Reset connection
         self.connection.begin()
 
-        # Temporary tables are rolled back with the transaction that created them
-        self.createbatch()
-        self.createscores()
+        # Re-initialize session, temporary tables are rolled back with the transaction that created them
+        self.session(connection=self.connection)
+
+        # Recreate tables - covers rollback with a temporary database
+        if not self.connection.execute("SELECT 1 FROM duckdb_tables() WHERE NOT temporary").fetchone():
+            self.createtables()
+            self.createindexes()
 
     def insertdocument(self, uid, data, tags, entry):
         # Delete existing document

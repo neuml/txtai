@@ -90,6 +90,26 @@ class TestDuckDB(Common.TestRDBMS):
 
         embeddings.close()
 
+    def testAbortedUnsaved(self):
+        """
+        Test that an instance can be used again after a SQL error when the index was never saved
+        """
+
+        embeddings = Embeddings(keyword=True, content=self.backend)
+        embeddings.index([(0, "apple pie", None), (1, "banana bread", None)])
+
+        # Nothing was committed, so the rollback also removes the tables
+        with self.assertRaises(SQLError):
+            embeddings.search("select id from txtai where text = :x", parameters={"x": 1})
+
+        # Tables are recreated and the instance accepts new changes
+        self.assertEqual(embeddings.search("select id from txtai order by id"), [])
+
+        embeddings.upsert([(3, "date cake", None)])
+        self.assertEqual(embeddings.search("select id from txtai order by id"), [{"id": "3"}])
+
+        embeddings.close()
+
     @unittest.skipIf(os.name == "nt", "testArchive skipped on Windows")
     def testArchive(self):
         """
