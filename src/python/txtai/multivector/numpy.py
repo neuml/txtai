@@ -34,9 +34,12 @@ class NumPy(MultiVector):
         # Component settings are not late encoder arguments
         self.encoder = LateEncoder(**{key: value for key, value in config.items() if key not in ("backend", "columns")})
 
+        # Array function definitions
+        self.empty, self.promote = np.empty, np.result_type
+
         # Initialize token arrays and document row boundaries
-        self.tokens = np.empty((0, 0), dtype=np.int8)
-        self.scales = np.empty(0, dtype=np.float16)
+        self.tokens = self.tensor(np.empty((0, 0), dtype=np.int8))
+        self.scales = self.tensor(np.empty(0, dtype=np.float16))
         self.offsets = np.zeros(1, dtype=np.int64)
         self.buffers = {}
 
@@ -102,18 +105,19 @@ class NumPy(MultiVector):
         """
 
         # Match concatenate's shape and dtype
+        values, empty, promote = (values, np.empty, np.result_type) if name == "offsets" else (self.tensor(values), self.empty, self.promote)
         array = getattr(self, name)
         if name == "tokens" and array.shape[1] == 0:
             array = values[:0]
         if array.shape[1:] != values.shape[1:]:
             raise ValueError("Batch trailing shape differs from stored rows")
-        dtype = np.result_type(array.dtype, values.dtype)
+        dtype = promote(array.dtype, values.dtype)
 
         # Reuse only the published view or copy into the next capacity step
         published, buffer = self.buffers.get(name, (None, array))
         size = len(array) + len(values)
         if array is not published or size > len(buffer) or buffer.dtype != dtype:
-            buffer = np.empty((max(size, 2 * len(array)), *values.shape[1:]), dtype=dtype)
+            buffer = empty((max(size, 2 * len(array)), *values.shape[1:]), dtype=dtype)
             buffer[: len(array)] = array
         buffer[len(array) : size] = values
         self.buffers[name] = (buffer[:size], buffer)
@@ -136,6 +140,7 @@ class NumPy(MultiVector):
             counts[index] = 0
 
         # Compact each array and recompute document boundaries once
+        keep = self.tensor(keep)
         self.tokens = self.tokens[keep]
         self.scales = self.scales[keep]
         self.offsets = self.offsets.copy()
@@ -221,7 +226,7 @@ class NumPy(MultiVector):
         """
 
         results = [[] for _ in queries]
-        if not self.tokens.size or not queries:
+        if len(self.tokens) == 0 or not queries:
             return results
 
         queries = self.encoder.encode(queries, "query")
@@ -268,8 +273,8 @@ class NumPy(MultiVector):
 
         safetensors.numpy.save_file(
             {
-                "tokens": np.ascontiguousarray(self.tokens),
-                "scales": np.ascontiguousarray(self.scales),
+                "tokens": np.ascontiguousarray(self.numpy(self.tokens)),
+                "scales": np.ascontiguousarray(self.numpy(self.scales)),
                 "offsets": np.ascontiguousarray(self.offsets),
             },
             path,
@@ -284,8 +289,8 @@ class NumPy(MultiVector):
         """
 
         with safetensors.safe_open(path, framework="np") as source:
-            self.tokens = source.get_tensor("tokens")
-            self.scales = source.get_tensor("scales")
+            self.tokens = self.tensor(source.get_tensor("tokens"))
+            self.scales = self.tensor(source.get_tensor("scales"))
             self.offsets = source.get_tensor("offsets")
             self.buffers.clear()
 
@@ -299,3 +304,29 @@ class NumPy(MultiVector):
         # Release published arrays and their allocated buffers
         self.tokens, self.scales, self.offsets = None, None, None
         self.buffers.clear()
+
+    def tensor(self, array):
+        """
+        Converts CPU rows to the backend representation.
+
+        Args:
+            array: input array
+
+        Returns:
+            array in the backend representation
+        """
+
+        return array
+
+    def numpy(self, array):
+        """
+        Converts stored rows to NumPy for persistence.
+
+        Args:
+            array: stored array
+
+        Returns:
+            NumPy array
+        """
+
+        return array
