@@ -110,16 +110,11 @@ class TFIDF(Scoring):
         if self.terms:
             self.terms.delete(ids)
 
-        # Recompute aggregate stats if any documents remain
+        # Recompute aggregate stats
         if self.wordfreq and self.total > 0:
-            self.tokens = sum(self.wordfreq.values())
-            self.avgfreq = self.tokens / len(self.wordfreq.values())
-            self.avgdl = self.tokens / self.total
-            idfs = self.computeidf(np.array(list(self.docfreq.values())))
-            for x, word in enumerate(self.docfreq):
-                self.idf[word] = float(idfs[x])
-            self.avgidf = float(np.mean(idfs))
-            self.avgscore = self.score(self.avgfreq, self.avgidf, self.avgdl)
+            self.index()
+        else:
+            self.tokens, self.avgfreq, self.avgdl, self.avgidf, self.avgscore = 0, 0, 0, 0, 0
 
     def index(self, documents=None):
         # Call base method
