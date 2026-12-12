@@ -2,6 +2,8 @@
 SQLite module tests
 """
 
+import math
+
 from txtai.embeddings import Embeddings
 
 from .testrdbms import Common
@@ -62,6 +64,19 @@ class TestSQLite(Common.TestRDBMS):
         result = embeddings.search("select textlength(text) length from txtai where id = 0", 1)[0]
 
         self.assertEqual(int(result["length"]), 39)
+
+    def testFunctionNames(self):
+        """
+        Test custom functions passed as builtins and bound methods are registered under their own names
+        """
+
+        embeddings = Embeddings(keyword=True, content=self.backend, functions=[math.factorial, Scale(10).scale])
+        try:
+            embeddings.index([{"text": "alpha", "value": 4}])
+            result = embeddings.search("select factorial(value) factorial, scale(value) scaled from txtai")
+            self.assertEqual(result, [{"factorial": 24, "scaled": 40}])
+        finally:
+            embeddings.close()
 
     def testRegexpDefault(self):
         """
@@ -142,3 +157,25 @@ def matchall(pattern, value):
     """
 
     return bool(pattern) and value is not None
+
+
+class Scale:
+    """
+    Scales values by a factor. Used to test bound method custom functions.
+    """
+
+    def __init__(self, factor):
+        self.factor = factor
+
+    def scale(self, value):
+        """
+        Scales value by factor.
+
+        Args:
+            value: input value
+
+        Returns:
+            scaled value
+        """
+
+        return value * self.factor
