@@ -136,12 +136,17 @@ class TestMCP(unittest.TestCase):
         Test that endpoints which run configured tasks aren't annotated as read-only
         """
 
-        with TestMCP.start(settings=OPENENDED) as client:
-            tools = {tool["name"]: tool.get("annotations") for tool in self.rpc(client, "tools/list")["tools"]}
+        # Starting a second app replaces the module globals, restore them for the other tests
+        previous = (application.app, application.INSTANCE)
+        try:
+            with TestMCP.start(settings=OPENENDED) as client:
+                tools = {tool["name"]: tool.get("annotations") for tool in self.rpc(client, "tools/list")["tools"]}
 
-            self.assertIsNone(tools["v1_chat_completions"])
-            self.assertIsNone(tools["v1_messages"])
-            self.assertEqual(tools["search"], {"readOnlyHint": True})
+                self.assertIsNone(tools["v1_chat_completions"])
+                self.assertIsNone(tools["v1_messages"])
+                self.assertEqual(tools["search"], {"readOnlyHint": True})
+        finally:
+            application.app, application.INSTANCE = previous
 
     def testMCP(self):
         """
