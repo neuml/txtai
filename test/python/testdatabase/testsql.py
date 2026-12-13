@@ -736,6 +736,8 @@ class TestSQL(unittest.TestCase):
         self.assertSql("select", "select a*-1 as x from txtai", "json_extract(data, '$.a') * - 1 as x")
 
         # SQLite operators and keywords
+        self.assertSql("where", prefix + "where a == 1", "json_extract(data, '$.a') == 1")
+        self.assertSql("where", prefix + "where a==b and id == 1", "json_extract(data, '$.a') == json_extract(data, '$.b') and s.id == 1")
         self.assertSql("where", prefix + "where a glob 'a*'", "json_extract(data, '$.a') glob 'a*'")
         self.assertSql("where", prefix + "where a NOT GLOB 'a*'", "json_extract(data, '$.a') NOT GLOB 'a*'")
         self.assertSql("where", prefix + "where a regexp 'a'", "json_extract(data, '$.a') regexp 'a'")
