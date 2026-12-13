@@ -888,6 +888,18 @@ class Common:
 
             self.assertEqual(result["text"], self.data[4])
 
+        def testSimilarGroupBy(self):
+            """
+            Test grouping similar() results without an ORDER BY clause
+            """
+
+            embeddings = Embeddings({"keyword": True, "content": self.backend})
+            embeddings.index([(uid, {"text": text, "flag": uid % 2}, None) for uid, text in enumerate(self.data)])
+
+            # The default score ordering can't be applied to grouped rows
+            result = embeddings.search("select flag, count(*) as total from txtai where similar('virus cases') group by flag")
+            self.assertEqual([x["total"] for x in result], [1])
+
         def testSortMixed(self):
             """
             Test sorting and grouping by a JSON field with mixed text and document data
