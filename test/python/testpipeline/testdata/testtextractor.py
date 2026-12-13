@@ -323,6 +323,15 @@ class TestTextractor(unittest.TestCase):
             path.write_bytes(f"<html><head><meta charset='euc-kr'></head><body><p>{text}</p></body></html>".encode("utf-8"))
             self.assertEqual(textractor(str(path)), text)
 
+    def testHTMLListValue(self):
+        """Test explicit list item numbers reset subsequent numbering."""
+        for value, number in [("7", 7), ("0", 0), ("invalid", 3)]:
+            with self.subTest(value=value):
+                self.assertMarkdown(
+                    f"<ol start='2'><li>A</li><li value='{value}'>B</li><li>C</li></ol>",
+                    f"2. A\n{number}. B\n{number + 1}. C",
+                )
+
     def testHTMLListStart(self):
         """
         Test ordered lists retain their starting number

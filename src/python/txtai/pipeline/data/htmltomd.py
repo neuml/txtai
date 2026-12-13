@@ -300,6 +300,12 @@ class HTMLToMarkdown(Pipeline):
             else:
                 # Unordered lists use dashes. Ordered lists use numbers.
                 count += 1
+                if node.name == "ol" and element.has_attr("value"):
+                    try:
+                        count = int(element["value"])
+                    except ValueError:
+                        pass
+
                 prefix = "-" if node.name == "ul" else f"{count}."
 
                 # Detach nested lists, these are formatted separately
