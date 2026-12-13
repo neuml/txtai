@@ -148,6 +148,8 @@ agent = Agent(
 
 MCP tools return the structured content of a result when the server sends it, so a tool that returns a list, such as a txtai `search`, gives the agent the list and not one text block per item. Servers built with FastMCP or the MCP Python SDK send it for tools with a return type. The tool's output type, such as `array` or `object`, comes from the tool's output schema. Tools without structured content return their text content.
 
+For a complete runnable Streamable HTTP MCP example with endpoint validation, read-only tool allowlisting, and local preflight checks against the public `https://api.battle.training/mcp` server, see [battle_training_mcp.py](https://github.com/neuml/txtai/blob/master/examples/battle_training_mcp.py) ([guide](https://github.com/neuml/txtai/blob/master/examples/battle_training_mcp.md)).
+
 ## instructions
 
 ```yaml

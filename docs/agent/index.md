@@ -142,7 +142,7 @@ Write the output in Markdown.
 
 # More examples
 
-Check out this [Agent Quickstart Example](https://github.com/neuml/txtai/blob/master/examples/agent_quickstart.py). Additional examples are listed below.
+Check out this [Agent Quickstart Example](https://github.com/neuml/txtai/blob/master/examples/agent_quickstart.py) and the [Fail-Closed Streamable HTTP MCP Example](https://github.com/neuml/txtai/blob/master/examples/battle_training_mcp.py) (`battle.training`). Additional examples are listed below.
 
 | Notebook  | Description  |       |
 |:----------|:-------------|------:|
