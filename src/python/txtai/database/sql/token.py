@@ -25,6 +25,7 @@ class Token:
     # Default list of comparison operators
     OPERATORS = [
         "=",
+        "==",
         "!=",
         "<>",
         ">",
