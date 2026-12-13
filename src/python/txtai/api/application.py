@@ -280,7 +280,7 @@ def mcpoptions(application, tools, mcpargs):
     destructive = {"delete", "index", "reindex"}
 
     # Endpoints whose effects depend on the tasks they're configured with
-    openended = {"agent", "workflow"}
+    openended = {"agent", "workflow", "v1_chat_completions", "v1_messages"}
 
     def routemap(route, mcptype):
         # Exclude endpoints not listed in tools
