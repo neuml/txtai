@@ -83,10 +83,6 @@ class HNSW(ANN):
                 continue
 
     def search(self, queries, limit):
-        # Hnswlib requires a positive k
-        if limit <= 0:
-            return [[] for _ in queries]
-
         # Set ef query param
         ef = self.setting("efsearch")
         if ef:

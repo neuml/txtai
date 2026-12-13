@@ -105,6 +105,9 @@ class Search:
         if index:
             return self.subindex(queries, limit, weights, index)
 
+        if limit <= 0:
+            return [[] for _ in queries]
+
         # Use stored multi-vectors only when no dense or sparse index is available
         if self.multivector and not self.ann and not self.scoring:
             results = self.multivector.batchsearch(queries, limit)

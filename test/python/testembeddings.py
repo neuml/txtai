@@ -15,6 +15,48 @@ from txtai.embeddings import Documents, Embeddings, IndexIds, Reducer
 from txtai.serialize import SerializeFactory
 
 
+class TestEmbeddingsLimit(unittest.TestCase):
+    """Search limit tests using local vectors."""
+
+    def createEmbeddings(self, **config):
+        """Build an index without loading a model."""
+
+        vectors = {"apple": [1.0, 0.9, 0.8], "apple pie": [0.9, 0.8, 0.7], "apple cake": [0.8, 0.7, 0.6]}
+        if not config.get("keyword"):
+            config.update(method="external", transform=lambda texts: [vectors[text] for text in texts])
+        embeddings = Embeddings(config)
+        self.addCleanup(embeddings.close)
+        embeddings.index([(uid, text, None) for uid, text in enumerate(vectors)])
+        return embeddings
+
+    def testNonPositiveLimit(self):
+        """Dense, keyword and hybrid batches return one empty result per query."""
+
+        for config in [{"backend": "numpy"}, {"keyword": True}, {"backend": "numpy", "hybrid": True}]:
+            with self.subTest(config=config):
+                embeddings = self.createEmbeddings(**config)
+                self.assertEqual(len(embeddings.search("apple")), 3)
+                self.assertEqual(len(embeddings.search("apple", 2)), 2)
+
+                index, method = (embeddings.ann, "search") if embeddings.isdense() else (embeddings.scoring, "batchsearch")
+                with patch.object(index, method, wraps=getattr(index, method)) as search:
+                    for limit in (0, -1):
+                        self.assertEqual(embeddings.search("apple", limit), [])
+                        self.assertEqual(embeddings.batchsearch(["apple", "apple pie"], limit), [[], []])
+                    search.assert_not_called()
+
+    def testExplicitSQLLimit(self):
+        """Each SQL query retains its own bound limit."""
+
+        embeddings = self.createEmbeddings(backend="numpy", content=True)
+        query = "select id from txtai where similar('apple')"
+        self.assertEqual(embeddings.batchsearch([query, query], -1), [[], []])
+
+        query += " order by score desc limit :n"
+        results = embeddings.batchsearch([query, query], -1, parameters=[{"n": 1}, {"n": 2}])
+        self.assertEqual([len(result) for result in results], [1, 2])
+
+
 class TestEmbeddings(unittest.TestCase):
     """
     Embeddings tests.
@@ -581,29 +623,6 @@ class TestEmbeddings(unittest.TestCase):
         # Each query in a batch resolves its own bound limit
         results = embeddings.batchsearch([query, query], parameters=[{"n": 2}, {"n": 5}])
         self.assertEqual([len(result) for result in results], [2, 5])
-
-    def testLimitNegative(self):
-        """
-        Test that a negative computed limit returns no results instead of slicing from the end or raising
-        """
-
-        vectors = {"a": [1.0, 0.9, 0.8], "b": [0.9, 0.8, 0.7], "c": [0.8, 0.7, 0.6]}
-
-        def transform(texts):
-            return [vectors[text] for text in texts]
-
-        data = [(0, "a", None), (1, "b", None), (2, "c", None)]
-
-        # Dense and keyword indexes must both return no results, matching a limit of 0 and the database path
-        for config in [
-            {"method": "external", "transform": transform, "backend": "numpy"},
-            {"method": "external", "transform": transform, "keyword": True},
-        ]:
-            embeddings = Embeddings(config)
-            embeddings.index(data)
-
-            self.assertEqual(embeddings.search("a", -1), [])
-            self.assertEqual(embeddings.batchsearch(["a", "b"], -1), [[], []])
 
     def testLimitZero(self):
         """

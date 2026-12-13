@@ -143,6 +143,3 @@ class TestNumPy(DenseTest):
                         ids = [uid for uid, _ in result]
                         self.assertEqual(len(set(ids)), len(ids))
                         np.testing.assert_allclose([scores[x][uid] for uid in ids], [score for _, score in result], rtol=1e-5)
-
-            # Negative limits return no ids and must not slice from the end
-            self.assertEqual(ann.search(queries, -1), [[], [], []])
