@@ -59,6 +59,10 @@ class Token:
     # Default list of sort order operators
     SORT_ORDER = ["asc", "desc"]
 
+    # Null ordering keywords, i.e. order by a desc nulls last
+    NULLS = "nulls"
+    NULLS_ORDER = ["first", "last"]
+
     # Default list of keyword literals
     LITERALS = ["true", "false", "null"]
 
@@ -317,6 +321,27 @@ class Token:
 
         # Token is a logic separator
         return token and token.lower() in Token.LOGIC_SEPARATORS
+
+    @staticmethod
+    def isnullsorder(tokens, x):
+        """
+        Checks if tokens[x] is part of a nulls first or nulls last sort clause.
+
+        Args:
+            tokens: input tokens
+            x: current position
+
+        Returns:
+            True if tokens[x] is a nulls ordering keyword, False otherwise
+        """
+
+        token, prior, following = tokens[x].lower(), Token.get(tokens, x - 1), Token.get(tokens, x + 1)
+
+        # Nulls keyword followed by first/last or first/last keyword preceded by nulls
+        return bool(
+            (token == Token.NULLS and following and following.lower() in Token.NULLS_ORDER)
+            or (token in Token.NULLS_ORDER and prior and prior.lower() == Token.NULLS)
+        )
 
     @staticmethod
     def isoperator(token):

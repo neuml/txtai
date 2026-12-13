@@ -564,6 +564,12 @@ class TestSQL(unittest.TestCase):
         self.assertSql("orderby", prefix + "order by id desc", "s.id desc")
         self.assertSql("orderby", prefix + "order by id asc, text desc", "s.id asc, text desc")
 
+        # Null ordering
+        self.assertSql("orderby", prefix + "order by a desc nulls last", "json_extract(data, '$.a') desc nulls last")
+        self.assertSql("orderby", prefix + "order by a NULLS FIRST, id", "json_extract(data, '$.a') NULLS FIRST, s.id")
+        self.assertSql("orderby", prefix + "order by first, last desc", "json_extract(data, '$.first'), json_extract(data, '$.last') desc")
+        self.assertSql("orderby", prefix + "order by nulls", "json_extract(data, '$.nulls')")
+
     def testSelectBasic(self):
         """
         Test basic select clauses
