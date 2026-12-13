@@ -582,6 +582,29 @@ class TestEmbeddings(unittest.TestCase):
         results = embeddings.batchsearch([query, query], parameters=[{"n": 2}, {"n": 5}])
         self.assertEqual([len(result) for result in results], [2, 5])
 
+    def testLimitNegative(self):
+        """
+        Test that a negative computed limit returns no results instead of slicing from the end or raising
+        """
+
+        vectors = {"a": [1.0, 0.9, 0.8], "b": [0.9, 0.8, 0.7], "c": [0.8, 0.7, 0.6]}
+
+        def transform(texts):
+            return [vectors[text] for text in texts]
+
+        data = [(0, "a", None), (1, "b", None), (2, "c", None)]
+
+        # Dense and keyword indexes must both return no results, matching a limit of 0 and the database path
+        for config in [
+            {"method": "external", "transform": transform, "backend": "numpy"},
+            {"method": "external", "transform": transform, "keyword": True},
+        ]:
+            embeddings = Embeddings(config)
+            embeddings.index(data)
+
+            self.assertEqual(embeddings.search("a", -1), [])
+            self.assertEqual(embeddings.batchsearch(["a", "b"], -1), [[], []])
+
     def testLimitZero(self):
         """
         Test that a computed limit of 0 (e.g. remaining page slots or a quota) returns no results instead of

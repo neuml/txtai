@@ -114,6 +114,10 @@ class NumPy(ANN):
             topn ids for each row
         """
 
+        # A nonpositive limit has no ids, negative limits must not slice from the end
+        if limit <= 0:
+            return np.empty((scores.shape[0], 0), dtype=np.int64)
+
         # Sort all scores when partitioning isn't possible
         if not 0 < limit < scores.shape[1]:
             return np.argsort(-scores)[:, :limit]

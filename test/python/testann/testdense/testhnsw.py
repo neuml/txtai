@@ -32,6 +32,17 @@ class TestHNSW(DenseTest):
         # Test with custom settings
         self.runTests("hnsw", {"hnsw": {"efconstruction": 250, "m": 20, "randomseed": 16, "efsearch": 15}})
 
+    def testHnswLimitNonPositive(self):
+        """
+        Test that nonpositive search limits return no results
+        """
+
+        ann = self.backend("hnsw", length=100)
+
+        query = np.random.rand(1, 240).astype(np.float32)
+        self.assertEqual(ann.search(query, 0), [[]])
+        self.assertEqual(ann.search(query, -1), [[]])
+
     def testHnswLoad(self):
         """
         Test Hnswlib backend with a configuration that doesn't have a delete counter
