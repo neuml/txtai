@@ -156,6 +156,13 @@ class SQL:
                 tokens[x : x + 3] = ["".join(tokens[x : x + 3])]
             x += 1
 
+        # Join the distinct from operator into a single token (a is [not] distinct from b), so from isn't read as a clause or column
+        x = 1
+        while x < len(tokens) - 1:
+            if tokens[x - 1].lower() in ("is", "not") and tokens[x].lower() == "distinct" and tokens[x + 1].lower() == "from":
+                tokens[x : x + 2] = [f"{tokens[x]} {tokens[x + 1]}"]
+            x += 1
+
         # Identify sql clause token positions
         positions = {}
 

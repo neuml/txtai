@@ -45,6 +45,7 @@ class Token:
         "regexp",
         "escape",
         "collate",
+        "distinct from",
     ]
 
     # Operator followed by a collation name, which is not a column, i.e. a collate nocase

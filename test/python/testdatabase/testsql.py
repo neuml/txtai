@@ -492,6 +492,14 @@ class TestSQL(unittest.TestCase):
         self.assertSql("select", "select distinct a/1 from txtai", "distinct json_extract(data, '$.a') / 1 as \"a / 1\"")
         self.assertSql("select", "select distinct(a/1) from txtai", "distinct(json_extract(data, '$.a') / 1) as \"distinct(a / 1)\"")
 
+        # Distinct from comparison operator
+        prefix = "select * from txtai "
+        self.assertSql("where", prefix + "where a is distinct from b", "json_extract(data, '$.a') is distinct from json_extract(data, '$.b')")
+        self.assertSql("where", prefix + "where a IS NOT DISTINCT FROM 1", "json_extract(data, '$.a') IS NOT DISTINCT FROM 1")
+        self.assertSql(
+            "select", "select a is distinct from b as x from txtai", "json_extract(data, '$.a') is distinct from json_extract(data, '$.b') as x"
+        )
+
     def testGroupby(self):
         """
         Test group by clauses
