@@ -19,11 +19,16 @@ Sets the scoring method. Add custom scoring via setting this parameter to the fu
 
 ### pgtext
 ```yaml
+url: database url connection string, alternatively can be set via
+     SCORING_URL environment variable
 schema: database schema to store keyword index - defaults to being
         determined by the database
+table: database table to store keyword index - defaults to `scoring`
+language: text search configuration used to parse text and queries
+          (i.e. english or simple) - defaults to `english`
 ```
 
-Additional settings for Postgres full-text keyword indexes.
+Additional settings for Postgres full-text keyword indexes. See the [Postgres documentation](https://www.postgresql.org/docs/current/textsearch-configuration.html) for more information on text search configurations.
 
 ### sparse
 ```yaml
@@ -70,7 +75,7 @@ Sparse ANN backed by [milvus-lite](https://github.com/milvus-io/milvus-lite). St
 
 #### pgsparse
 
-Sparse ANN backed by Postgres. Supports same options as the [pgvector](../ann/#pgvector) ANN.
+Sparse ANN backed by Postgres. Supports same options as the [pgvector](../ann/#pgvector) ANN. The database url connection string can also be set via the SCORING_URL environment variable, which takes precedence over ANN_URL.
 
 #### zvecsparse
 ```yaml
