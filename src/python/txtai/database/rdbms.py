@@ -220,8 +220,9 @@ class RDBMS(Database):
         if orderby is not None:
             query += f" ORDER BY {orderby}"
 
-        # Default ORDER BY if not provided and similarity scores are available
-        if similarity and orderby is None:
+        # Default ORDER BY if not provided and similarity scores are available. Grouped rows
+        # don't have a single score, so skip it when the query has a GROUP BY clause.
+        if similarity and orderby is None and groupby is None:
             query += " ORDER BY score DESC"
 
         # Apply query limit
