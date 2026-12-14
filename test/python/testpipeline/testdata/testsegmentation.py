@@ -38,6 +38,16 @@ class TestSegmentation(unittest.TestCase):
         # Whitespace inside a paragraph is kept.
         self.assertEqual(segment("Line A.\n  Line B.\n\nPara B."), ["Line A.\n Line B.", "Para B."])
 
+    def testMinLength(self):
+        """
+        Test that minlength applies whether or not text cleaning is enabled
+        """
+
+        text = "Short.\nA line that is long enough."
+
+        self.assertEqual(Segmentation(lines=True, minlength=10)(text), ["A line that is long enough."])
+        self.assertEqual(Segmentation(lines=True, minlength=10, cleantext=False)(text), ["A line that is long enough."])
+
     def testSections(self):
         """
         Test section segmentation with LF, CRLF and whitespace-only blank lines
