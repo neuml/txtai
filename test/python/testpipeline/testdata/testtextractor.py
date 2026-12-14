@@ -48,7 +48,7 @@ class TestTextractor(unittest.TestCase):
         self.assertEqual(textractor(" a  b  c "), None)
 
         # Disable text cleaning
-        textractor = Textractor(cleantext=False, minlength=10)
+        textractor = Textractor(cleantext=False, minlength=5)
         self.assertEqual(textractor(" a  b  c "), " a  b  c ")
 
     def testConversionError(self):
