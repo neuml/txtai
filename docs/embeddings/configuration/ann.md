@@ -170,9 +170,11 @@ pgvector:
     precision: vector float precision (half or full) - defaults to `full`
     efconstruction:  ef_construction param (int) - defaults to 200
     m: M param for init_index (int) - defaults to 16
+    efsearch: ef_search param (int) - defaults to 40, raised to the search
+              limit up to a maximum of 1000
 ```
 
-The pgvector backend stores embeddings in a Postgres database. See the [pgvector documentation](https://github.com/pgvector/pgvector-python?tab=readme-ov-file#sqlalchemy) for more information on these parameters. See the [SQLAlchemy](https://docs.sqlalchemy.org/en/20/core/engines.html#database-urls) documentation for more information on how to construct url connection strings.
+The pgvector backend stores embeddings in a Postgres database. HNSW index scans return at most `ef_search` rows, so the value used for each search is at least the search limit. See the [pgvector documentation](https://github.com/pgvector/pgvector-python?tab=readme-ov-file#sqlalchemy) for more information on these parameters. See the [SQLAlchemy](https://docs.sqlalchemy.org/en/20/core/engines.html#database-urls) documentation for more information on how to construct url connection strings.
 
 ### sqlite
 ```yaml
