@@ -33,7 +33,7 @@ def chat(
     Runs a chat completion request.
 
     Args:
-        messages: list of messages [{"role": role, "content": content}]
+        messages: list of messages [{"role": role, "content": content}], content is a string or a list of content parts
         model: agent name, workflow name, pipeline name or embeddings
         max_completion_tokens: sets the max length to generate
         max_tokens: deprecated alias for max_completion_tokens, only used when max_completion_tokens isn't set
@@ -48,7 +48,7 @@ def chat(
     kwargs = {key: value for key, value in [("stream", stream), ("maxlength", maxlength)] if value}
 
     # Get latest message
-    message = messages[-1]["content"]
+    message = extract(messages[-1].get("content"))
 
     # Agent
     if model in application.get().agents:
@@ -71,7 +71,32 @@ def chat(
         result = application.get().pipeline("llm", messages, **kwargs)
 
     # Write response
-    return StreamingResponse(StreamingChatResponse()(model, result)) if stream else ChatResponse()(model, result)
+    if stream:
+        return StreamingResponse(StreamingChatResponse()(model, result), media_type="text/event-stream")
+
+    return ChatResponse()(model, result)
+
+
+def extract(content):
+    """
+    Extracts text from OpenAI content parts while preserving strings and structured JSON values.
+
+    Args:
+        content: message content
+
+    Returns:
+        extracted text or original content
+    """
+
+    if (
+        isinstance(content, list)
+        and content
+        and all(isinstance(part, dict) and "type" in part for part in content)
+        and any(part.get("type") == "text" and isinstance(part.get("text"), str) for part in content)
+    ):
+        return "\n".join(part["text"] for part in content if part.get("type") == "text" and isinstance(part.get("text"), str))
+
+    return content
 
 
 @router.post("/v1/embeddings")
