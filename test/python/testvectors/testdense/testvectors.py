@@ -163,7 +163,7 @@ class TestVectors(unittest.TestCase):
 
     def testRecoveryTruncatedBatch(self):
         """
-        Test that recovery recomputes an incomplete final batch in a legacy checkpoint
+        Test that recovery recomputes an incomplete final batch in a checkpoint without a checksums file
         """
 
         with tempfile.TemporaryDirectory() as checkpoint:
