@@ -355,6 +355,29 @@ class TestKeyword(unittest.TestCase):
         # Close scoring
         scoring.close()
 
+    @patch("sqlalchemy.orm.Query.params")
+    def testPGTextWildcard(self, query):
+        """
+        Test PGText wildcard terms are run as prefix matches
+        """
+
+        query.return_value = []
+
+        path = os.path.join(tempfile.gettempdir(), "pgtext-wildcard.sqlite")
+        scoring = ScoringFactory.create({"method": "pgtext", "url": f"sqlite:///{path}", "schema": "txtai"})
+        scoring.index((uid, {"text": text}, tags) for uid, text, tags in self.data)
+
+        for text, expected in [
+            ("bear", "bear"),
+            ("lott* ticket", "'lott':* & 'ticket'"),
+            ("lott:* conf**", "'lott':* & 'conf':*"),
+            ("it's* a\\b* * :*", "'it''s':* & 'a\\\\b':*"),
+        ]:
+            scoring.search(text)
+            self.assertEqual(query.call_args[0][0]["query"], expected)
+
+        scoring.close()
+
     def testSIF(self):
         """
         Test sif
