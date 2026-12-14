@@ -355,17 +355,28 @@ class TestKeyword(unittest.TestCase):
         # Close scoring
         scoring.close()
 
-    def testPGTextWildcard(self):
+    @patch("sqlalchemy.orm.Query.params")
+    def testPGTextWildcard(self, query):
         """
-        Test PGText wildcard terms are split from the query as prefix matches
+        Test PGText wildcard terms are run as prefix matches
         """
 
-        scoring = ScoringFactory.create({"method": "pgtext", "url": "sqlite://"})
+        query.return_value = []
 
-        self.assertEqual(scoring.prefixes("bear"), ("bear", ""))
-        self.assertEqual(scoring.prefixes("lott* ticket"), ("ticket", "'lott':*"))
-        self.assertEqual(scoring.prefixes("lott:* conf**"), ("", "'lott':* & 'conf':*"))
-        self.assertEqual(scoring.prefixes("it's* a\\b* * :*"), ("", "'it''s':* & 'a\\\\b':*"))
+        path = os.path.join(tempfile.gettempdir(), "pgtext-wildcard.sqlite")
+        scoring = ScoringFactory.create({"method": "pgtext", "url": f"sqlite:///{path}", "schema": "txtai"})
+        scoring.index((uid, {"text": text}, tags) for uid, text, tags in self.data)
+
+        for text, expected in [
+            ("bear", "bear"),
+            ("lott* ticket", "'lott':* & 'ticket'"),
+            ("lott:* conf**", "'lott':* & 'conf':*"),
+            ("it's* a\\b* * :*", "'it''s':* & 'a\\\\b':*"),
+        ]:
+            scoring.search(text)
+            self.assertEqual(query.call_args[0][0]["query"], expected)
+
+        scoring.close()
 
     def testSIF(self):
         """
