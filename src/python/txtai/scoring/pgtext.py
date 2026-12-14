@@ -73,15 +73,20 @@ class PGText(Scoring):
         return None
 
     def search(self, query, limit=3):
-        # Replace wildcards with prefix wildcard term
-        query = re.sub(r"(?<!\:)\*", ":*", query)
+        # Split wildcard terms from the query
+        query, prefixes = self.prefixes(query)
+
+        # plainto_tsquery ignores operators, add wildcard terms as prefix matches
+        tsquery = "plainto_tsquery(:language, :query)"
+        if prefixes:
+            tsquery += " && to_tsquery(:language, :prefixes)"
 
         # Run query
         query = (
-            self.database.query(self.table.c["indexid"], text("ts_rank(vector, plainto_tsquery(:language, :query)) rank"))
+            self.database.query(self.table.c["indexid"], text(f"ts_rank(vector, {tsquery}) rank"))
             .order_by(desc(text("rank")))
             .limit(limit)
-            .params({"language": self.language, "query": query})
+            .params({"language": self.language, "query": query, "prefixes": prefixes})
         )
 
         return [(uid, score) for uid, score in query if score > 1e-5]
@@ -175,6 +180,30 @@ class PGText(Scoring):
             # Create table and index
             self.table.create(self.connection, checkfirst=True)
             index.create(self.connection, checkfirst=True)
+
+    def prefixes(self, query):
+        """
+        Splits terms ending with a wildcard (*) from a query. These terms are returned as a to_tsquery
+        expression with prefix matching.
+
+        Args:
+            query: input query
+
+        Returns:
+            (query without wildcard terms, to_tsquery expression with wildcard terms)
+        """
+
+        terms, prefixes = [], []
+        for term in query.split():
+            if term.endswith("*"):
+                # Quote term as a single to_tsquery operand, escape backslashes and quotes
+                term = re.sub(r":?\*+$", "", term).replace("\\", "\\\\").replace("'", "''")
+                if term:
+                    prefixes.append(f"'{term}':*")
+            else:
+                terms.append(term)
+
+        return " ".join(terms), " & ".join(prefixes)
 
     def sqldialect(self, sql, parameters=None):
         """

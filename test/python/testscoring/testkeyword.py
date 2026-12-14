@@ -355,6 +355,18 @@ class TestKeyword(unittest.TestCase):
         # Close scoring
         scoring.close()
 
+    def testPGTextWildcard(self):
+        """
+        Test PGText wildcard terms are split from the query as prefix matches
+        """
+
+        scoring = ScoringFactory.create({"method": "pgtext", "url": "sqlite://"})
+
+        self.assertEqual(scoring.prefixes("bear"), ("bear", ""))
+        self.assertEqual(scoring.prefixes("lott* ticket"), ("ticket", "'lott':*"))
+        self.assertEqual(scoring.prefixes("lott:* conf**"), ("", "'lott':* & 'conf':*"))
+        self.assertEqual(scoring.prefixes("it's* a\\b* * :*"), ("", "'it''s':* & 'a\\\\b':*"))
+
     def testSIF(self):
         """
         Test sif
