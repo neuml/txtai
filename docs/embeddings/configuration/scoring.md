@@ -126,6 +126,13 @@ Bayesian normalization references:
 - [https://github.com/instructkr/bb25](https://github.com/instructkr/bb25)
 - [https://github.com/cognica-io/bayesian-bm25](https://github.com/cognica-io/bayesian-bm25)
 
+## rrf
+```yaml
+rrf: int|float
+```
+
+Sets the constant `k` of the Reciprocal Rank Fusion used by [hybrid search](../../query/#similar-clause) when sparse scores are not normalized. Each index adds `weight / (k + rank)` to a result's score. Defaults to `0`. [Cormack, Clarke and Buettcher (2009)](https://dl.acm.org/doi/10.1145/1571941.1572114) use `60`, which gives more weight to results that both indexes return; a small `k` favors the top results of each index.
+
 ## tokenizer
 ```yaml
 tokenizer: dict
