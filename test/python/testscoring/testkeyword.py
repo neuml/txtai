@@ -236,6 +236,41 @@ class TestKeyword(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     ScoringFactory.create({**{"method": "bm25"}, **config})
 
+    def testDeleteStats(self):
+        """
+        Test that deleting string and token-list documents updates TFIDF/BM25 stats to match a fresh index
+        """
+
+        for method in ["bm25", "tfidf"]:
+            for docs in [
+                [(0, "red maple", None), (1, "red oak", None), (2, "blue spruce", None), (3, "red red pine", None)],
+                [(0, ["red", "maple"], None), (1, ["red", "oak"], None), (2, ["blue", "spruce"], None), (3, ["red", "red", "pine"], None)],
+            ]:
+                with self.subTest(method=method, is_str=isinstance(docs[0][1], str)):
+                    scoring = ScoringFactory.create({"method": method, "terms": True, "content": True})
+                    fresh = ScoringFactory.create({"method": method, "terms": True, "content": True})
+                    try:
+                        scoring.index(docs)
+                        scoring.delete([0])
+                        fresh.index(docs[1:])
+
+                        self.assertEqual(scoring.total, fresh.total)
+                        self.assertEqual(scoring.tokens, fresh.tokens)
+                        self.assertEqual(scoring.wordfreq, fresh.wordfreq)
+                        self.assertEqual(scoring.docfreq, fresh.docfreq)
+                        self.assertAlmostEqual(scoring.avgdl, fresh.avgdl)
+                        self.assertAlmostEqual(scoring.avgidf, fresh.avgidf)
+                        self.assertEqual(scoring.search("red", 3), fresh.search("red", 3))
+
+                        # Deleting all remaining docs resets aggregate stats cleanly
+                        scoring.delete([1, 2, 3])
+                        self.assertEqual(scoring.total, 0)
+                        self.assertEqual(scoring.tokens, 0)
+                        self.assertEqual(scoring.avgdl, 0)
+                    finally:
+                        scoring.close()
+                        fresh.close()
+
     def testMixedTermsOrder(self):
         """
         Test that mixed uncommon and common term queries don't depend on the order documents are indexed
@@ -451,7 +486,15 @@ class TestKeyword(unittest.TestCase):
                             scoring.load(copy)
                             self.assertEqual(scoring.count(), 2)
                             self.assertEqual(scoring.search(texts[0]), [])
-                            self.assertEqual(scoring.batchsearch(texts[1:]), expected[1:])
+                            if content:
+                                fresh = ScoringFactory.create(config)
+                                try:
+                                    fresh.index([(uid, text, None) for uid, text in zip(ids[1:], texts[1:])])
+                                    self.assertEqual(scoring.batchsearch(texts[1:]), fresh.batchsearch(texts[1:]))
+                                finally:
+                                    fresh.close()
+                            else:
+                                self.assertEqual(scoring.batchsearch(texts[1:]), expected[1:])
                         finally:
                             scoring.close()
 

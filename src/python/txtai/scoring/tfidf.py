@@ -92,21 +92,24 @@ class TFIDF(Scoring):
 
     def delete(self, ids):
         # Subtract deleted document stats when document tokens are stored
+        deleted = False
         if self.documents:
             for uid in ids:
                 document = self.documents.pop(uid, None)
                 if document is not None:
                     self.deletestats(self.tokenize(document) if isinstance(document, str) else document)
+                    deleted = True
 
         # Delete from terms index
         if self.terms:
             self.terms.delete(ids)
 
         # Recompute aggregate stats
-        if self.wordfreq and self.total > 0:
-            self.index()
-        else:
-            self.tokens, self.avgfreq, self.avgdl, self.avgidf, self.avgscore = 0, 0, 0, 0, 0
+        if deleted:
+            if self.wordfreq and self.total > 0:
+                self.index()
+            else:
+                self.tokens, self.avgfreq, self.avgdl, self.avgidf, self.avgscore = 0, 0, 0, 0, 0
 
     def index(self, documents=None):
         # Call base method
@@ -332,9 +335,10 @@ class TFIDF(Scoring):
         self.wordfreq += Counter()
         self.docfreq += Counter()
 
-        for token in set(tokens):
-            if token not in self.docfreq:
-                self.idf.pop(token, None)
+        if not self.terms:
+            for token in set(tokens):
+                if token not in self.docfreq:
+                    self.idf.pop(token, None)
 
         self.total = max(0, self.total - 1)
 
