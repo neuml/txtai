@@ -64,8 +64,8 @@ class Cluster:
             list of {id: value, score: value} for index search, list of dict for an index + database search
         """
 
-        # Shards run the query without its OFFSET, which is applied to the merged results
-        shardquery, offset = self.window(query, limit, parameters)
+        # Shards run the query without OFFSET, which is applied to the merged results
+        shardquery, window = self.window(query, limit, parameters)
 
         # Build URL
         params = {"query": shardquery}
@@ -90,8 +90,8 @@ class Cluster:
         # Combine aggregate functions and sort
         results = self.aggregate(query, results)
 
-        # Offset and limit results
-        return results[offset : offset + self.limit(query, limit, parameters)]
+        # Limit results
+        return results[window]
 
     def batchsearch(self, queries, limit=None, weights=None, index=None, parameters=None, graph=False):
         """
@@ -110,7 +110,7 @@ class Cluster:
             list of {id: value, score: value} per query for index search, list of dict per query for an index + database search
         """
 
-        # Shards run each query without its OFFSET, which is applied to the merged results
+        # Shards run each query without OFFSET, which is applied to the merged results
         windows = [self.window(query, limit, parameters[x] if parameters else None) for x, query in enumerate(queries)]
 
         # POST parameters
@@ -136,16 +136,16 @@ class Cluster:
             for section in batch:
                 result.extend(section[x])
 
-            # Aggregate, sort, offset and limit results
-            offset = windows[x][1]
-            results.append(self.aggregate(query, result)[offset : offset + self.limit(query, limit, parameters[x] if parameters else None)])
+            # Aggregate, sort and limit results
+            results.append(self.aggregate(query, result)[windows[x][1]])
 
         return results
 
-    def limit(self, query, limit, parameters=None):
+    def window(self, query, limit, parameters=None):
         """
-        Gets the maximum number of results for a query. A SQL LIMIT clause takes precedence over the
-        limit parameter, which matches how each shard runs the query. A ":name" LIMIT resolves to its bound value.
+        Gets the query to run on each shard and the slice of merged results to return. A SQL LIMIT clause takes precedence
+        over the limit parameter, same as a single shard. ":name" LIMIT and OFFSET values resolve to their bound values.
+        Shards only hold part of the data, so they skip no rows and the OFFSET is applied to the merged results.
 
         Args:
             query: input query
@@ -153,48 +153,29 @@ class Cluster:
             parameters: dict of named parameters to bind to placeholders
 
         Returns:
-            maximum number of results
+            (shard query, results slice)
         """
 
-        qlimit = SQL()(query).get("limit")
-        if qlimit and qlimit.startswith(":") and isinstance(parameters, dict):
-            qlimit = str(parameters.get(qlimit[1:], ""))
+        sql = SQL()
+        clauses = sql(query)
+        qlimit, offset = [
+            str(parameters.get(value[1:], "")) if value and value.startswith(":") and isinstance(parameters, dict) else value
+            for value in (clauses.get("limit"), clauses.get("offset"))
+        ]
 
         # A SQL LIMIT clause takes precedence over the request limit, same as a single shard
         limit = int(qlimit) if qlimit and qlimit.isdigit() else (limit if limit is not None else 10)
 
         # Return between 1 and 250 results, defaults to 10
-        return max(1, min(250, int(limit)))
+        limit = max(1, min(250, int(limit)))
 
-    def window(self, query, limit, parameters=None):
-        """
-        Gets the query to run on each shard and the number of merged results to skip. Each shard only has part of the
-        data, so skipping OFFSET rows on every shard skips rows that belong on the requested page. Instead, shards return
-        the first OFFSET + LIMIT rows and the OFFSET is applied after shard results are merged. A ":name" OFFSET resolves
-        to its bound value.
+        # Shards return the first OFFSET + LIMIT rows
+        offset = int(offset) if offset and offset.isdigit() else 0
+        if offset:
+            tokens, positions = sql.tokenize(query.strip().rstrip(";"))
+            query = f"{' '.join(tokens[:positions.get('limit', positions['offset'])])} limit {offset + limit}"
 
-        Args:
-            query: input query
-            limit: maximum results
-            parameters: dict of named parameters to bind to placeholders
-
-        Returns:
-            (shard query, offset)
-        """
-
-        offset = SQL()(query).get("offset")
-        if offset and offset.startswith(":") and isinstance(parameters, dict):
-            offset = str(parameters.get(offset[1:], ""))
-
-        # Run the query as is when there are no rows to skip
-        if not offset or not offset.isdigit() or not int(offset):
-            return (query, 0)
-
-        # Replace the LIMIT and OFFSET clauses with a LIMIT that covers the skipped rows
-        offset = int(offset)
-        tokens, positions = SQL().tokenize(query.strip().rstrip(";"))
-        end = min(positions[clause] for clause in ("limit", "offset") if clause in positions)
-        return (f"{' '.join(tokens[:end])} limit {offset + self.limit(query, limit, parameters)}", offset)
+        return query, slice(offset, offset + limit)
 
     def add(self, documents):
         """
