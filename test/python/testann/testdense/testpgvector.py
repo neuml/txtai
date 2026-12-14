@@ -22,6 +22,19 @@ class TestPGVector(DenseTest):
     PGVector ANN tests.
     """
 
+    def testEfSearch(self):
+        """
+        Test the HNSW ef_search value is raised to the search limit
+        """
+
+        # Default value, raised to the search limit and capped at the pgvector maximum
+        ann = ANNFactory.create({"backend": "pgvector", "pgvector": {"url": "sqlite://"}, "dimensions": 240})
+        self.assertEqual([ann.efsearch(limit) for limit in [1, 40, 100, 5000]], [40, 40, 100, 1000])
+
+        # Configured value
+        ann = ANNFactory.create({"backend": "pgvector", "pgvector": {"url": "sqlite://", "efsearch": 200}, "dimensions": 240})
+        self.assertEqual([ann.efsearch(limit) for limit in [1, 500]], [200, 500])
+
     @patch("sqlalchemy.orm.Query.limit")
     def testPGVector(self, query):
         """

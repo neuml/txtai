@@ -75,6 +75,9 @@ class PGVector(ANN):
         self.database.execute(delete(self.table).where(self.table.c["indexid"].in_([int(x) for x in ids])))
 
     def search(self, queries, limit):
+        # HNSW index scans return at most hnsw.ef_search rows, set it for this transaction
+        self.sqldialect(text("SELECT set_config('hnsw.ef_search', :efsearch, true)"), {"efsearch": str(self.efsearch(limit))})
+
         results = []
         for query in queries:
             # Run query
@@ -192,6 +195,20 @@ class PGVector(ANN):
         """
 
         return {"m": self.setting("m", 16), "ef_construction": self.setting("efconstruction", 200)}
+
+    def efsearch(self, limit):
+        """
+        Gets the HNSW ef_search value for a search. The value is raised to the search limit, since pgvector
+        returns at most ef_search rows. pgvector supports values up to 1000.
+
+        Args:
+            limit: maximum results
+
+        Returns:
+            ef_search value
+        """
+
+        return min(max(self.setting("efsearch", 40), limit), 1000)
 
     def sqldialect(self, sql, parameters=None):
         """
