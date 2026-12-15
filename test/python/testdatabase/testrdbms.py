@@ -1017,6 +1017,40 @@ class Common:
 
             self.assertEqual([len(result) for result in results], [5, 2, 2])
 
+        def testSQLBatchCandidates(self):
+            """
+            Test a query in a batch scans the index for its own limit, not the largest limit in the batch
+            """
+
+            embeddings = Embeddings({"keyword": True, "content": self.backend})
+            embeddings.index([{"id": str(x), "text": "pie " + "food " * x, "price": x} for x in range(1, 9)])
+
+            # ORDER BY runs over the index candidates, so the number of candidates changes which rows are returned
+            query = "select id from txtai where similar('pie') order by price desc limit 2"
+            other = "select id from txtai order by id limit 6"
+
+            alone = embeddings.search(query, 2)
+            batch = embeddings.batchsearch([query, other], 2)
+            embeddings.close()
+
+            self.assertEqual(batch[0], alone)
+
+        def testSQLBatchSimilarLimits(self):
+            """
+            Test a similar query in a batch is not affected by the limit of another similar query in the batch
+            """
+
+            embeddings = Embeddings({"keyword": True, "content": self.backend})
+            embeddings.index(["apple " + "food " * 30, "pie pie pie", "pie food", "pie cake"] + ["cake"] * 16)
+
+            query = "select id from txtai where similar('apple pie') limit 1"
+            for other in ["select id from txtai where similar('cake') limit 6", "select id from txtai where similar('cake') limit 1"]:
+                alone = embeddings.search(query, 1)
+                batch = embeddings.batchsearch([query, other], 1)
+                self.assertEqual(batch[0], alone)
+
+            embeddings.close()
+
         def testSQLBind(self):
             """
             Test SQL statements with bind parameters

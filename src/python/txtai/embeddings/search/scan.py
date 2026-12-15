@@ -34,13 +34,14 @@ class Scan:
         # Default index
         self.index = index
 
-    def __call__(self, queries, parameters):
+    def __call__(self, queries, parameters, limits=None):
         """
         Executes a scan for a list of queries.
 
         Args:
             queries: list of queries to run
             parameters: list of dicts of named parameters to bind to placeholders
+            limits: optional list of limits, one per query. Queries use the default limit when not provided.
 
         Returns:
             list of (id, score) per query
@@ -49,16 +50,13 @@ class Scan:
         # Query results group by unique query clause id
         results = {}
 
-        # Default number of candidates
-        default = None
-
         # Group by index and run
         for index, iqueries in self.parse(queries, parameters).items():
-            # Number of candidates per query. Queries without a candidates argument use the default.
-            if not default and any(not query.candidates for query in iqueries):
-                default = self.default(queries)
-
-            candidates = [query.candidates if query.candidates else default for query in iqueries]
+            # Number of candidates per query. Queries without a candidates argument derive the default from their own limit.
+            candidates = [
+                query.candidates if query.candidates else self.default(queries[query.qid], limits[query.qid] if limits else self.limit)
+                for query in iqueries
+            ]
 
             # Query weights to pass to batch search. Each query keeps its own weights, queries without weights use the default.
             weights = [query.weights if query.weights is not None else self.weights for query in iqueries]
@@ -67,10 +65,17 @@ class Scan:
             # Index to run query against
             index = index if index else self.index
 
-            # Run index searches with the largest number of candidates
-            for x, result in enumerate(self.search([query.text for query in iqueries], max(candidates), weights, index)):
-                # Save query id and results to later join to original query. Each query keeps its own number of candidates.
-                results[iqueries[x].uid] = (iqueries[x].qid, result[: candidates[x]])
+            # Run one batch search per distinct number of candidates. Index scoring depends on the number of candidates
+            # requested, so a query only matches a standalone search when it is searched with its own number.
+            groups = {}
+            for x, count in enumerate(candidates):
+                groups.setdefault(count, []).append(x)
+
+            for count, positions in groups.items():
+                batch = [iqueries[x] for x in positions]
+                for query, result in zip(batch, self.search([query.text for query in batch], count, [weights[x] for x in positions], index)):
+                    # Save query id and results to later join to original query
+                    results[query.uid] = (query.qid, result)
 
         # Sort by query uid and return results
         return [result for _, result in sorted(results.items())]
@@ -131,7 +136,7 @@ class Scan:
 
         return resolved
 
-    def default(self, queries):
+    def default(self, query, limit):
         """
         Derives the default number of candidates. The number of candidates are the number of results to bring back
         from index queries. This is an optional argument to similar() clauses.
@@ -140,14 +145,15 @@ class Scan:
         10x the query limit. This ensures that limit results are still returned with additional filtering after an index query.
 
         Args:
-            queries: list of queries
+            query: parsed query
+            limit: query limit
 
         Returns:
             default candidate list size
         """
 
-        multitoken = any(query.get("where") and len(query["where"].split()) > 1 for query in queries)
-        return self.limit * 10 if multitoken else self.limit
+        multitoken = query.get("where") and len(query["where"].split()) > 1
+        return limit * 10 if multitoken else limit
 
 
 class Clause:
