@@ -176,6 +176,110 @@ class TestDuckDB(Common.TestRDBMS):
 
         embeddings.close()
 
+    def testNumericDecimals(self):
+        """
+        Test comparing decimal JSON fields with numeric literals
+        """
+
+        embeddings = Embeddings(keyword=True, content=self.backend)
+        embeddings.index(
+            [
+                {"id": "a", "text": "apple pie", "num": 1.5, "label": "1.5"},
+                {"id": "b", "text": "banana bread", "num": 3, "label": "3"},
+                {"id": "c", "text": "cherry tart", "num": 4.5, "label": "4.5"},
+                {"id": "d", "text": "date cake", "num": 10, "label": "10"},
+                {"id": "e", "text": "elderberry pie", "num": -1.5, "label": "-1.5"},
+            ]
+        )
+
+        comparisons = {
+            "num >= 2 and num <= 6": ["b", "c"],
+            "num = 2": [],
+            "num == 2": [],
+            "num != 2": ["a", "b", "c", "d", "e"],
+            "num <> 2": ["a", "b", "c", "d", "e"],
+            "num < 2": ["a", "e"],
+            "num <= 2": ["a", "e"],
+            "num > 2": ["b", "c", "d"],
+            "num >= 2": ["b", "c", "d"],
+            "2 <= num": ["b", "c", "d"],
+            "2 = num": [],
+            "num between 2 and 6": ["b", "c"],
+            "num in (2, 3, 10)": ["b", "d"],
+            "num not in (2, 3, 10)": ["a", "c", "e"],
+            "num not between 2 and 6": ["a", "d", "e"],
+            "num = -2": [],
+            "num between -2 and -1": ["e"],
+            "num in (-2, -1)": [],
+        }
+        for predicate, expected in comparisons.items():
+            with self.subTest(predicate=predicate):
+                result = embeddings.search(f"select id from txtai where {predicate} order by id", 10)
+                self.assertEqual([row["id"] for row in result], expected)
+
+        # String equality, LIKE and IN continue to compare as strings
+        for predicate, expected in [("label = '3'", ["b"]), ("label like '%4.5%'", ["c"]), ("label in ('1.5', '10')", ["a", "d"])]:
+            with self.subTest(predicate=predicate):
+                result = embeddings.search(f"select id from txtai where {predicate} order by id", 10)
+                self.assertEqual([row["id"] for row in result], expected)
+
+        # Comparisons are also rewritten in SELECT and HAVING clauses
+        self.assertEqual(embeddings.search("select num = 2 as match from txtai where id = 'a'"), [{"match": False}])
+        self.assertEqual(
+            embeddings.search("select num from txtai group by num having num >= 2 and num <= 6 order by num"),
+            [{"num": "3"}, {"num": "4.5"}],
+        )
+
+        # CAST/TRY_CAST type parameters and function arguments must not be rewritten
+        for cast in ("cast", "try_cast"):
+            with self.subTest(cast=cast):
+                result = embeddings.search(f"select id from txtai where {cast}(num as decimal(10,2)) = 3 order by id")
+                self.assertEqual([row["id"] for row in result], ["b"])
+
+        self.assertEqual(
+            embeddings.database.literaltypes("round(json_extract_string(data, '$.num'), 2) = 3"),
+            "round(json_extract_string(data, '$.num'), 2) = 3e0",
+        )
+        self.assertEqual(
+            embeddings.database.literaltypes("json_extract_string(data, '$.num') = 9007199254740992"),
+            "json_extract_string(data, '$.num') = 9007199254740992e0",
+        )
+        self.assertEqual(
+            embeddings.database.literaltypes("json_extract_string(data, '$.num') = 9007199254740993"),
+            "json_extract_string(data, '$.num') = 9007199254740993",
+        )
+
+        # Exercise non-comparison and malformed expression paths without changing unrelated literals
+        jsonfield = "json_extract_string(data, '$.num')"
+        literals = {
+            "label = 'json_extract_string'": "label = 'json_extract_string'",
+            f"{jsonfield} = 2 and id = 1": f"{jsonfield} = 2e0 and id = 1",
+            f"{jsonfield} between 2": f"{jsonfield} between 2",
+            f"{jsonfield} = 2 and id between 1 and 3": f"{jsonfield} = 2e0 and id between 1 and 3",
+            f"{jsonfield} in": f"{jsonfield} in",
+            f"{jsonfield} in 2": f"{jsonfield} in 2",
+            f"{jsonfield} in (2, 3": f"{jsonfield} in (2, 3",
+            f"{jsonfield} = 2 and id in (1, 3)": f"{jsonfield} = 2e0 and id in (1, 3)",
+            f"{jsonfield} = 100000000000000000": f"{jsonfield} = 100000000000000000",
+        }
+        for clause, expected in literals.items():
+            with self.subTest(clause=clause):
+                self.assertEqual(embeddings.database.literaltypes(clause), expected)
+
+        # Bind parameters already preserve their DOUBLE type
+        result = embeddings.search("select id from txtai where num >= :value order by id", 10, parameters={"value": 2.0})
+        self.assertEqual([row["id"] for row in result], ["b", "c", "d"])
+
+        # Verify comparisons still work after save/copy and reload
+        index = os.path.join(tempfile.gettempdir(), f"embeddings.{self.backend}.numeric.decimals")
+        embeddings.save(index)
+        embeddings.close()
+
+        embeddings = Embeddings()
+        embeddings.load(index)
+        self.assertEqual(embeddings.search("select id from txtai where num >= 2 and num <= 6 order by id"), [{"id": "b"}, {"id": "c"}])
+        embeddings.close()
+
     def testSaveTransaction(self):
         """
         Test changes made after a save are only persisted by the next save

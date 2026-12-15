@@ -18,7 +18,7 @@ except ImportError:
 
 from .embedded import Embedded
 from .schema import Statement
-from .sql import SQLError
+from .sql import SQLError, Token
 
 
 class DuckDB(Embedded):
@@ -82,6 +82,185 @@ class DuckDB(Embedded):
         if not self.connection.execute("SELECT 1 FROM duckdb_tables() WHERE NOT temporary").fetchone():
             self.createtables()
             self.createindexes()
+
+    def query(self, query, limit, parameters, indexids):
+        # Copy the query since literal rewriting only applies to this execution
+        query = query.copy()
+
+        # Rewrite numeric literals in clauses that can contain comparisons. Grouping, ordering and limits are left unchanged.
+        for clause in ("select", "where", "having"):
+            if isinstance(query.get(clause), str):
+                query[clause] = self.literaltypes(query[clause])
+
+        return super().query(query, limit, parameters, indexids)
+
+    def literaltypes(self, clause):
+        """
+        Rewrites integer literals in json_extract_string comparisons as DOUBLE literals.
+
+        DuckDB's legacy implicit casting rounds VARCHAR values when comparing them to integer literals. DOUBLE literals
+        preserve decimal JSON values such as 1.5. Function arguments and integer literals outside the exact DOUBLE
+        range are left unchanged.
+
+        Args:
+            clause: SQL clause to rewrite
+
+        Returns:
+            rewritten SQL clause
+        """
+
+        function = self.jsonprefix().partition("(")[0].lower()
+        if function not in clause.lower():
+            return clause
+
+        tokens, _ = self.sql.tokenize(clause)
+        if not any(token.lower() == function and Token.get(tokens, x + 1) == "(" for x, token in enumerate(tokens)):
+            return clause
+
+        depths = self._depths(tokens)
+        functionargs = self._functionargs(tokens)
+
+        for x, token in enumerate(tokens):
+            operator = token.lower()
+            if operator == "between":
+                self._between(tokens, depths, functionargs, x, function)
+            elif operator == "in":
+                self._inlist(tokens, depths, functionargs, x, function)
+            elif token in ("=", "==", "!=", "<>", "<", "<=", ">", ">="):
+                self._comparison(tokens, depths, functionargs, x, function)
+
+        return self.sql.expression.buildtext(tokens)
+
+    @staticmethod
+    def _depths(tokens):
+        # Track parenthesis depth before each token
+        depths, depth = [], 0
+        for token in tokens:
+            depths.append(depth)
+            if token == "(":
+                depth += 1
+            elif token == ")":
+                depth -= 1
+
+        return depths
+
+    @staticmethod
+    def _functionargs(tokens):
+        # Mark tokens inside function calls, including nested type parameters such as decimal(10, 2)
+        masked, depth = [False] * len(tokens), 0
+        keywords = ("in", "as", "values", "over", "filter", "select", "where", "having", "on", "using")
+        for x, token in enumerate(tokens):
+            if token == "(":
+                if depth or (x and Token.iscolumn(tokens[x - 1]) and tokens[x - 1].lower() not in keywords):
+                    depth += 1
+                    masked[x] = True
+            else:
+                masked[x] = depth > 0
+                if token == ")" and depth:
+                    depth -= 1
+
+        return masked
+
+    @staticmethod
+    def _range(tokens, depths, index, direction):
+        # Find the operand range adjacent to an operator without crossing grouping or boolean boundaries
+        depth = depths[index]
+        boundaries = {
+            "and",
+            "or",
+            "then",
+            "else",
+            "when",
+            "end",
+            ",",
+            "=",
+            "==",
+            "!=",
+            "<>",
+            "<",
+            "<=",
+            ">",
+            ">=",
+            "between",
+            "in",
+            "not",
+            "as",
+            "is",
+            "like",
+            "glob",
+            "regexp",
+            "collate",
+        }
+        x = index + direction
+        while 0 <= x < len(tokens):
+            if depths[x] < depth or (depths[x] == depth and (tokens[x].lower() in boundaries or (direction > 0 and tokens[x] == ")"))):
+                break
+            x += direction
+
+        return (x + 1, index) if direction < 0 else (index + 1, x)
+
+    @staticmethod
+    def _hasjson(tokens, start, end, function):
+        return any(tokens[x].lower() == function and Token.get(tokens, x + 1) == "(" for x in range(start, end))
+
+    @staticmethod
+    def _rewrite(tokens, functionargs, ranges):
+        for start, end in ranges:
+            for x in range(start, end):
+                token = tokens[x]
+                if not functionargs[x] and re.fullmatch(r"[0-9]+", token):
+                    digits = token.lstrip("0") or "0"
+                    if len(digits) <= 16 and int(digits) <= 2**53:
+                        tokens[x] = f"{token}e0"
+
+    @classmethod
+    def _leftoperand(cls, tokens, depths, index):
+        # Include an adjacent NOT in NOT IN/NOT BETWEEN expressions
+        if index and tokens[index - 1].lower() == "not":
+            index -= 1
+        return cls._range(tokens, depths, index, -1)
+
+    @classmethod
+    def _comparison(cls, tokens, depths, functionargs, index, function):
+        left = cls._leftoperand(tokens, depths, index)
+        right = cls._range(tokens, depths, index, 1)
+        if cls._hasjson(tokens, *left, function) or cls._hasjson(tokens, *right, function):
+            cls._rewrite(tokens, functionargs, (left, right))
+
+    @classmethod
+    def _between(cls, tokens, depths, functionargs, index, function):
+        left = cls._leftoperand(tokens, depths, index)
+        depth = depths[index]
+        separator = next((x for x in range(index + 1, len(tokens)) if depths[x] == depth and tokens[x].lower() == "and"), None)
+        if separator is None:
+            return
+
+        lower = (index + 1, separator)
+        upper = cls._range(tokens, depths, separator, 1)
+        ranges = (left, lower, upper)
+        if any(cls._hasjson(tokens, start, end, function) for start, end in ranges):
+            cls._rewrite(tokens, functionargs, ranges)
+
+    @classmethod
+    def _inlist(cls, tokens, depths, functionargs, index, function):
+        left = cls._leftoperand(tokens, depths, index)
+        if index + 1 >= len(tokens) or tokens[index + 1] != "(":
+            return
+
+        start, depth = index + 1, depths[index + 1] + 1
+        end = next((x for x in range(start + 1, len(tokens)) if tokens[x] == ")" and depths[x] == depth), None)
+        if end is None:
+            return
+
+        ranges = [left]
+        element = start + 1
+        for x in range(start + 1, end + 1):
+            if x == end or (tokens[x] == "," and depths[x] == depth):
+                ranges.append((element, x))
+                element = x + 1
+
+        if any(cls._hasjson(tokens, start, end, function) for start, end in ranges):
+            cls._rewrite(tokens, functionargs, ranges)
 
     def insertdocument(self, uid, data, tags, entry):
         # Delete existing document
