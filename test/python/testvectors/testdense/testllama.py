@@ -38,3 +38,13 @@ class TestLlamaCpp(unittest.TestCase):
         # Test shape of serialized embeddings
         with open(stream, "rb") as queue:
             self.assertEqual(np.load(queue).shape, (1, 768))
+
+    def testLongText(self):
+        """
+        Test long texts are not truncated to a small number of tokens
+        """
+
+        prefix = " ".join(f"word{x}" for x in range(150))
+        embeddings = self.model.encode([f"{prefix} apples and oranges", f"{prefix} cars and trucks"])
+
+        self.assertFalse(np.allclose(embeddings[0], embeddings[1]))
