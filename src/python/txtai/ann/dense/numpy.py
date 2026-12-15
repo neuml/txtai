@@ -67,6 +67,10 @@ class NumPy(ANN):
         self.backend[ids] = self.tensor(self.zeros((len(ids), self.backend.shape[1]), dtype=self.backend.dtype))
 
     def search(self, queries, limit):
+        # Nonpositive limits have no matches and must not become negative slices.
+        if limit <= 0:
+            return [[] for _ in queries]
+
         if self.qbits:
             # Calculate hamming score for integer vectors
             scores = self.hammingscore(queries)
