@@ -81,11 +81,13 @@ class ObjectStorage(Cloud):
         else:
             root = Path(path).resolve()
             container = self.client.get_container(self.config["container"])
-            start = self.objectname("")
+            # Providers such as the local one report names with the OS path separator
+            start = self.objectname("").replace(os.sep, "/")
             for obj in container.list_objects(prefix=self.config.get("prefix")):
                 # Names are relative to the prefix. Skip objects outside it (e.g. "index-old/..." when prefix is "index")
                 # and the prefix folder object itself.
-                name = obj.name[len(start) :] if obj.name.startswith(start) else None
+                objname = obj.name.replace(os.sep, "/")
+                name = objname[len(start) :] if objname.startswith(start) else None
                 if name:
                     # Validate the resolved file destination
                     localpath = (root / name).resolve()

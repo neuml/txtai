@@ -252,15 +252,13 @@ class TestCloud(unittest.TestCase):
 
             self.assertEqual([row["text"] for row in result], ["second text"])
 
-    # The local provider reports names with "\\" on Windows, which a "/" prefix never matches. Cloud providers use "/".
-    @unittest.skipIf(os.name == "nt", "Local provider object names use backslashes on Windows")
     def testObjectStoragePrefix(self):
         """
         Test object storage save and load with a prefix
         """
 
         with tempfile.TemporaryDirectory() as directory:
-            cloud = {"provider": "local", "container": "prefix", "key": directory, "prefix": "base/dir"}
+            cloud = {"provider": "local", "container": "prefix", "key": directory, "prefix": os.sep.join(["base", "dir"])}
 
             embeddings = Embeddings(keyword=True, content=True)
             embeddings.index(["first text", "second text"])
