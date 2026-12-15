@@ -336,6 +336,10 @@ class TestSQL(unittest.TestCase):
         self.assertSql("select", "select a + null x from txtai", "json_extract(data, '$.a') + null x")
         self.assertSql("select", "select null x from txtai", "null x")
 
+        # Double quotes in generated aliases are escaped
+        self.assertSql("select", 'select coalesce(a, "none") from txtai', 'coalesce(json_extract(data, \'$.a\'), "none") as "coalesce(a, ""none"")"')
+        self.assertSql("select", 'select [say "hi"] from txtai', 'json_extract(data, \'$.say "hi"\') as "say ""hi"""')
+
         self.assertSql("where", "select id as myid from txtai where myid != 3 and a != 1", "myid != 3 and json_extract(data, '$.a') != 1")
         self.assertSql("where", "select txt T from txtai where t LIKE '%abc%'", "t LIKE '%abc%'")
         self.assertSql("where", "select txt 'T' from txtai where t LIKE '%abc%'", "t LIKE '%abc%'")
