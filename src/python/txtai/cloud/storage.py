@@ -81,9 +81,16 @@ class ObjectStorage(Cloud):
         else:
             root = Path(path).resolve()
             container = self.client.get_container(self.config["container"])
+            start = self.objectname("")
             for obj in container.list_objects(prefix=self.config.get("prefix")):
+                # Names are relative to the prefix. Skip objects outside it (e.g. "index-old/..." when prefix is "index")
+                # and the prefix folder object itself.
+                name = obj.name[len(start) :] if obj.name.startswith(start) else None
+                if not name:
+                    continue
+
                 # Validate the resolved file destination
-                localpath = (root / obj.name).resolve()
+                localpath = (root / name).resolve()
                 if root not in localpath.parents or localpath.is_dir():
                     raise IOError(f"Invalid object path: {obj.name}")
 
