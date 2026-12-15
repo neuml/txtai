@@ -8,7 +8,6 @@ import re
 from .base import Tool
 
 from ...pipeline import Textractor
-from ...pipeline.data.filetohtml import Backend
 
 
 class ReadTool(Tool):
@@ -85,5 +84,12 @@ class ReadTool(Tool):
         except UnicodeDecodeError:
             return None
 
-        # Binary files and HTML documents
-        return None if "\x00" in content or Backend().ishtml(path) else content
+        # Binary files
+        if "\x00" in content:
+            return None
+
+        # HTML documents. Text extraction is used when there is no file to HTML backend to check with.
+        html = self.textractor.html
+        backend = html.backend if html else None
+
+        return None if backend is None or backend.ishtml(path) else content

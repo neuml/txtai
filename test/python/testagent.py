@@ -48,6 +48,23 @@ from txtai.agent.pydanticai.tool import PydanticTool
 from txtai.agent.smolagents import SmolagentsTool
 from txtai.agent.tool import BashTool, DocstringError, MCPTool, QuestionTool, Tool, ToolFactory, ToolSchema, TypeHintError, WebSearchTool
 from txtai.embeddings import Embeddings
+from txtai.pipeline.data.filetohtml import Backend
+
+
+class ReadBackend(Backend):
+    """
+    File to HTML backend with a fixed HTML detection result.
+    """
+
+    def __init__(self, html=False):
+        self.html = html
+
+    def ishtml(self, path):
+        return self.html or super().ishtml(path)
+
+    def __call__(self, path):
+        return None
+
 
 # agents.md content
 AGENTS = """
@@ -1155,14 +1172,40 @@ class TestAgent(unittest.TestCase):
         with open(path, "w", encoding="utf-8") as f:
             f.write(content)
 
-        self.assertEqual(ToolFactory.default("read")(path), content)
+        # Use a fixed file to HTML backend, the available backend depends on the environment
+        tool = ToolFactory.default("read")
+        tool.textractor.html.backend = ReadBackend()
+        self.assertEqual(tool(path), content)
 
         # HTML files still use text extraction
         path = os.path.join(tempfile.gettempdir(), "agent_tools_read.html")
         with open(path, "w", encoding="utf-8") as f:
             f.write("<html><body><h1>Title</h1><p>Text</p></body></html>")
 
-        self.assertEqual(ToolFactory.default("read")(path), "# Title\nText")
+        self.assertEqual(tool(path), "# Title\nText")
+
+    def testToolsReadTextBackend(self):
+        """
+        Test the read tool detects HTML using the textractor file to HTML backend
+        """
+
+        content = "Line 1\n\n\n\nLine 2\n"
+
+        path = os.path.join(tempfile.gettempdir(), "agent_tools_read_backend.txt")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(content)
+
+        tool = ToolFactory.default("read")
+        tool.textractor.html.backend = ReadBackend()
+        self.assertEqual(tool(path), content)
+
+        # Content is parsed with text extraction when the backend detects HTML
+        tool.textractor.html.backend = ReadBackend(True)
+        self.assertEqual(tool(path), "Line 1\n\nLine 2")
+
+        # Without a backend, the textractor pipeline reads the file
+        tool.textractor.html = None
+        self.assertEqual(tool(path), "Line 1\n\nLine 2")
 
     def testToolsSchema(self):
         """
