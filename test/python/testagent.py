@@ -1346,6 +1346,13 @@ class TestAgent(unittest.TestCase):
         tool = ToolFactory.create({"tools": [skill]})[0]
         self.assertEqual(SmolagentsTool.create(tool).name, "_2_hello")
 
+        # Reserved keywords are valid identifiers, but smolagents rejects them as tool names
+        with open(skill, "w", encoding="utf-8") as output:
+            output.write(SKILL.replace("name: hello", "name: class"))
+
+        tool = ToolFactory.create({"tools": [skill]})[0]
+        self.assertEqual(SmolagentsTool.create(tool).name, "_class")
+
     def testToolsWebSearch(self):
         """
         Test the web search tool parses search results

@@ -2,6 +2,7 @@
 Tool module
 """
 
+import keyword
 import re
 
 from smolagents import PythonInterpreterTool, Tool
@@ -32,6 +33,11 @@ class SmolagentsTool(Tool):
         # Tool parameters. smolagents requires names to be Python identifiers, replace other characters
         # such as the hyphens in skill.md and MCP tool names and prefix names that start with a digit.
         self.name = re.sub(r"\W|^(?=\d|$)", "_", tool.name)
+
+        # Reserved Python keywords are valid identifiers, but smolagents rejects them as tool names
+        if keyword.iskeyword(self.name):
+            self.name = f"_{self.name}"
+
         self.description = tool.description
         self.inputs = tool.inputs
         self.output_type = tool.output
