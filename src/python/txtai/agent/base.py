@@ -92,9 +92,34 @@ If the history is irrelevant, forget it and use other tools to answer the questi
 
         # Add output to memory, if necessary
         if session in self.memory:
-            self.memory[session].append((text, output))
+            if stream:
+                output = self.memorystream(session, text, output)
+            else:
+                self.memory[session].append((text, output))
 
         return output
+
+    def memorystream(self, session, text, output):
+        """
+        Adds the final output of a streamed run to memory.
+
+        Args:
+            session: session id for stored memory
+            text: input text
+            output: output stream
+
+        Returns:
+            output stream
+        """
+
+        # Streams yield steps. The final answer is the last item's output, when available.
+        result = None
+        for item in output:
+            result = item
+            yield item
+
+        # Add final answer to memory
+        self.memory[session].append((text, getattr(result, "output", result)))
 
     def prompt(self, text, session):
         """
