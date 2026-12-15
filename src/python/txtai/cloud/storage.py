@@ -86,19 +86,17 @@ class ObjectStorage(Cloud):
                 # Names are relative to the prefix. Skip objects outside it (e.g. "index-old/..." when prefix is "index")
                 # and the prefix folder object itself.
                 name = obj.name[len(start) :] if obj.name.startswith(start) else None
-                if not name:
-                    continue
+                if name:
+                    # Validate the resolved file destination
+                    localpath = (root / name).resolve()
+                    if root not in localpath.parents or localpath.is_dir():
+                        raise IOError(f"Invalid object path: {obj.name}")
 
-                # Validate the resolved file destination
-                localpath = (root / name).resolve()
-                if root not in localpath.parents or localpath.is_dir():
-                    raise IOError(f"Invalid object path: {obj.name}")
+                    # Create local directory, if necessary
+                    os.makedirs(localpath.parent, exist_ok=True)
 
-                # Create local directory, if necessary
-                os.makedirs(localpath.parent, exist_ok=True)
-
-                # Download file locally
-                obj.download(str(localpath), overwrite_existing=True)
+                    # Download file locally
+                    obj.download(str(localpath), overwrite_existing=True)
 
         return path
 
