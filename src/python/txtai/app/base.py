@@ -2,6 +2,7 @@
 Application module
 """
 
+import logging
 import os
 
 from multiprocessing.pool import ThreadPool
@@ -14,6 +15,9 @@ from ..workflow import WorkflowFactory
 
 # Core library imports
 from ..util import Library
+
+# Logging configuration
+logger = logging.getLogger(__name__)
 
 yaml = Library().yaml()
 
@@ -176,11 +180,15 @@ class Application:
 
                 # Schedule job if necessary
                 if schedule:
-                    # Create pool if necessary
+                    # Create pool if necessary. Each schedule holds a thread while it runs, so size the pool to the number of schedules.
                     if not self.pool:
-                        self.pool = ThreadPool()
+                        self.pool = ThreadPool(sum(1 for x in self.config["workflow"].values() if x.get("schedule")))
 
-                    self.pool.apply_async(self.workflows[workflow].schedule, kwds=schedule)
+                    self.pool.apply_async(
+                        self.workflows[workflow].schedule,
+                        kwds=schedule,
+                        error_callback=lambda error, name=workflow: logger.error("'%s' scheduler failed: %s", name, repr(error)),
+                    )
 
     def createagents(self):
         """
