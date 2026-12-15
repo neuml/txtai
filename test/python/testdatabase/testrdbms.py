@@ -998,6 +998,25 @@ class Common:
             with self.assertRaises(SQLError):
                 self.embeddings.search("select * from txtai where bad,query")
 
+        def testSQLBatchLimit(self):
+            """
+            Test each query in a batch keeps its own limit
+            """
+
+            embeddings = Embeddings({"keyword": True, "content": self.backend})
+            embeddings.index([f"{word} pie" for word in ["apple", "banana", "cherry", "date", "elder", "fig"]])
+
+            # The largest query limit must not be applied to the other queries in the batch
+            queries = [
+                "select id from txtai where similar('pie') limit 5",
+                "select id from txtai where similar('pie')",
+                "select id from txtai",
+            ]
+            results = embeddings.batchsearch(queries, 2)
+            embeddings.close()
+
+            self.assertEqual([len(result) for result in results], [5, 2, 2])
+
         def testSQLBind(self):
             """
             Test SQL statements with bind parameters
