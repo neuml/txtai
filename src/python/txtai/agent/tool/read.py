@@ -2,11 +2,13 @@
 Read imports
 """
 
+import os
 import re
 
 from .base import Tool
 
 from ...pipeline import Textractor
+from ...pipeline.data.filetohtml import Backend
 
 
 class ReadTool(Tool):
@@ -57,8 +59,31 @@ class ReadTool(Tool):
         if not valid:
             raise FileNotFoundError(f"File not found: {path}")
 
-        content = self.textractor(path)
-        content = re.sub(r"\n{3,}", "\n\n", content)
+        # Return local text files as is. Text extraction parses content as HTML and collapses whitespace.
+        content = self.text(valid) if os.path.isfile(valid) else None
+        if content is None:
+            content = self.textractor(path)
+            content = re.sub(r"\n{3,}", "\n\n", content)
 
         # Truncate content to max length
         return content[: self.maxlength]
+
+    def text(self, path):
+        """
+        Reads a local text file.
+
+        Args:
+            path: file path
+
+        Returns:
+            file content or None for binary and HTML files, which use text extraction
+        """
+
+        try:
+            with open(path, "r", encoding="utf-8") as f:
+                content = f.read()
+        except UnicodeDecodeError:
+            return None
+
+        # Binary files and HTML documents
+        return None if "\x00" in content or Backend().ishtml(path) else content

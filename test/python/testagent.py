@@ -1143,6 +1143,27 @@ class TestAgent(unittest.TestCase):
         with self.assertRaises(FileNotFoundError):
             ToolFactory.default("read")(os.path.join(tempfile.gettempdir(), "does_not_exist_file.txt"))
 
+    def testToolsReadText(self):
+        """
+        Test the read tool returns text file content unchanged
+        """
+
+        # Source file with indentation and characters that look like HTML markup
+        content = 'def compare(a, b):\n    if a<b:\n        return "<b>less</b> &amp; done"\n\n\n\n    return None\n'
+
+        path = os.path.join(tempfile.gettempdir(), "agent_tools_read.py")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(content)
+
+        self.assertEqual(ToolFactory.default("read")(path), content)
+
+        # HTML files still use text extraction
+        path = os.path.join(tempfile.gettempdir(), "agent_tools_read.html")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write("<html><body><h1>Title</h1><p>Text</p></body></html>")
+
+        self.assertEqual(ToolFactory.default("read")(path), "# Title\nText")
+
     def testToolsSchema(self):
         """
         Test JSON schemas built from type hints and docstrings
