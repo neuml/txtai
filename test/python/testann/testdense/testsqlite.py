@@ -75,6 +75,20 @@ class TestSQLite(DenseTest):
         self.assertEqual(model.count(), expected)
 
     @unittest.skipIf(platform.system() == "Darwin", "SQLite extensions not supported on macOS")
+    def testSQLiteLargeLimit(self):
+        """
+        Test that search limits above the sqlite-vec maximum k are capped instead of raising an error
+        """
+
+        for rows, expected in [(10, 10), (5000, 4096)]:
+            with self.subTest(rows=rows):
+                ann = ANNFactory.create({"backend": "sqlite", "dimensions": 8})
+                self.addCleanup(ann.close)
+                data = np.random.rand(rows, 8).astype(np.float32)
+                ann.index(data)
+                self.assertEqual(len(ann.search(data[:1], 5000)[0]), expected)
+
+    @unittest.skipIf(platform.system() == "Darwin", "SQLite extensions not supported on macOS")
     def testSQLiteQuantizeDisabled(self):
         """
         Test that quantize: false disables SQLite storage quantization
