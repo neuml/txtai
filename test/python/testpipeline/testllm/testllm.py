@@ -94,6 +94,16 @@ class TestLLM(unittest.TestCase):
             # Test always keeping as prompt text
             self.assertEqual(type(generator.format([message], "prompt")[0]), str)
 
+    def testEmptyBatch(self):
+        """
+        Test an empty input batch
+        """
+
+        generation = Generation()
+
+        self.assertEqual(generation([], 8, False, None, "auto", True), [])
+        self.assertEqual(list(generation([], 8, True, None, "auto", True)), [])
+
     def testEmptyStream(self):
         """Return no output when the upstream stream is empty."""
         model, _ = self.streammodel([])
