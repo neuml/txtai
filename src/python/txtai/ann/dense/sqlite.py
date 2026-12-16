@@ -21,6 +21,9 @@ class SQLite(ANN):
     Builds an ANN index backed by a SQLite database.
     """
 
+    # Maximum number of nearest neighbors (k) sqlite-vec returns for a single query
+    MAXK = 4096
+
     def __init__(self, config):
         super().__init__(config)
 
@@ -61,6 +64,9 @@ class SQLite(ANN):
         self.database().executemany(self.deletesql(), [(int(x),) for x in ids])
 
     def search(self, queries, limit):
+        # sqlite-vec raises an error when k is above its maximum
+        limit = min(limit, SQLite.MAXK)
+
         results = []
         for query in queries:
             # Execute query
