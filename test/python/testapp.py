@@ -164,6 +164,31 @@ class TestApp(unittest.TestCase):
         # Check that application instance is not None
         self.assertIsNotNone(app.pipelines["testapp.TestPipeline"].application)
 
+    def testRagReranker(self):
+        """
+        Test a rag pipeline that uses the reranker pipeline as its similarity instance
+        """
+
+        app = Application(
+            """
+            embeddings:
+                keyword: true
+                content: true
+            similarity:
+                path: neuml/colbert-bert-tiny
+                lateencode: true
+            reranker:
+            llm:
+                path: hf-internal-testing/tiny-random-gpt2
+                task: language-generation
+            rag:
+                path: llm
+                similarity: reranker
+        """
+        )
+
+        self.assertIs(app.pipelines["rag"].similarity, app.pipelines["reranker"])
+
     def testReindexAutoId(self):
         """
         Rebuilding a content index must not reuse a surviving document's ID
