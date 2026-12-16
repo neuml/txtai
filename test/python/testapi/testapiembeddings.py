@@ -9,6 +9,8 @@ import urllib.parse
 
 from unittest.mock import patch
 
+import numpy as np
+
 from fastapi.testclient import TestClient
 
 from txtai.api import API, application
@@ -453,6 +455,21 @@ class TestEmbeddings(unittest.TestCase):
         self.assertEqual(text, [self.data[4], self.data[1]])
         self.assertIsNotNone(results[0][0].get("tokens"))
 
+    def testXPlainLimit(self):
+        """
+        Test explain applies the same default and bounds to limit as search
+        """
+
+        api = API({"writable": True, "embeddings": {"method": "external", "transform": "testapi.testapiembeddings.vectors", "content": True}})
+        api.add([{"id": x, "text": f"apple {x}"} for x in range(300)])
+        api.index()
+
+        # The explain routes pass limit=None when the request doesn't set a limit
+        self.assertEqual(len(api.explain("apple", limit=None)), 10)
+        self.assertEqual(len(api.explain("apple", limit=1000)), 250)
+        self.assertEqual([len(x) for x in api.batchexplain(["apple", "apple"], limit=None)], [10, 10])
+        self.assertEqual([len(x) for x in api.batchexplain(["apple"], limit=1000)], [250])
+
     def testXRAG(self):
         """
         Test RAG via API
@@ -560,3 +577,11 @@ def length(text):
     """
 
     return len(text)
+
+
+def vectors(texts):
+    """
+    Custom vectors transform function.
+    """
+
+    return np.array([[1.0, len(text) / 10] for text in texts], dtype=np.float32)
