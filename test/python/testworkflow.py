@@ -526,6 +526,15 @@ class TestWorkflow(unittest.TestCase):
         results = list(task([1, 2]))
         self.assertEqual(results, ["Widget", "Gadget"])
 
+    def testMergeWorkflowNumpy(self):
+        """
+        Test concat merge with NumPy array outputs
+        """
+
+        task = Task([lambda x: [np.array([1, 2]), np.array([3, 4])], lambda x: ["Widget", "Gadget"]], merge="concat")
+        results = list(task([1, 2]))
+        self.assertEqual(results, ["[1 2]. Widget", "[3 4]. Gadget"])
+
     def testNumpyListWorkflow(self):
         """
         Test a vstack merge of numpy and torch action outputs with list inputs

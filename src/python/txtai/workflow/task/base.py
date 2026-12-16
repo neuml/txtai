@@ -495,8 +495,8 @@ class Task:
             list of concat outputs
         """
 
-        # Only skip empty values: 0 and False are data, as the tabular pipeline's concat already treats them
-        return [". ".join([str(y) for y in x if y is not None and y != ""]) for x in self.hstack(outputs)]
+        # Only skip empty strings: 0, False and arrays are data, as the tabular pipeline's concat already treats them
+        return [". ".join([str(y) for y in x if y is not None and not (isinstance(y, str) and y == "")]) for x in self.hstack(outputs)]
 
 
 class OneToMany:
