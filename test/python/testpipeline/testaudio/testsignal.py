@@ -14,19 +14,6 @@ class TestSignal(unittest.TestCase):
     Signal tests.
     """
 
-    def testTrimSilence(self):
-        """
-        Test that entirely silent audio is removed when trimming is enabled
-        """
-
-        audio = np.zeros(80, dtype=np.float32)
-
-        for leading, trailing in ((True, True), (True, False), (False, True)):
-            with self.subTest(leading=leading, trailing=trailing):
-                self.assertEqual(len(Signal.trim(audio, 1000, leading=leading, trailing=trailing)), 0)
-
-        np.testing.assert_array_equal(Signal.trim(audio, 1000, leading=False, trailing=False), audio)
-
     def testTrimPartialWindow(self):
         """
         Test that short inputs and partial windows are not lost when trimming
@@ -44,3 +31,16 @@ class TestSignal(unittest.TestCase):
         audio = np.resize(pattern, 83)
         padded = np.concatenate((np.zeros(40, dtype=np.float32), audio))
         np.testing.assert_array_equal(Signal.trim(padded, 1000, trailing=False), audio)
+
+    def testTrimSilence(self):
+        """
+        Test that entirely silent audio is removed when trimming is enabled
+        """
+
+        audio = np.zeros(80, dtype=np.float32)
+
+        for leading, trailing in ((True, True), (True, False), (False, True)):
+            with self.subTest(leading=leading, trailing=trailing):
+                self.assertEqual(len(Signal.trim(audio, 1000, leading=leading, trailing=trailing)), 0)
+
+        np.testing.assert_array_equal(Signal.trim(audio, 1000, leading=False, trailing=False), audio)
