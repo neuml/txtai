@@ -121,9 +121,9 @@ If the history is irrelevant, forget it and use other tools to answer the questi
         # Add final answer to memory
         self.memory[session].append((text, getattr(result, "output", result)))
 
-    def streamtext(self, result):
+    def stream(self, result):
         """
-        Converts a streamed result to text. Text chunks are passed through. Results that stream step
+        Streams text from a streamed result. Text chunks are passed through. Results that stream step
         objects, such as smolagents, use the final answer from the last step.
 
         Args:

@@ -51,7 +51,7 @@ def create(
     if model in application.get().agents:
         result = application.get().agent(model, message, **kwargs)
         if stream:
-            result = application.get().agents[model].streamtext(result)
+            result = application.get().agents[model].stream(result)
 
     # Embeddings search, generation parameters don't apply
     elif model == "embeddings":
