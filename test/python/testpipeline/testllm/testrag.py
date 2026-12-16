@@ -113,6 +113,25 @@ class TestRAG(unittest.TestCase):
         answers = rag([(question, question, question, True)], data)
         self.assertTrue(data[answers[0][2]].startswith("Giants hit 3 HRs"))
 
+    def testOutputsReferenceSearch(self):
+        """
+        Test reference field with context sources that can't score text
+        """
+
+        embeddings = Embeddings(keyword=True, content=True)
+        embeddings.index(self.data)
+
+        def search(queries, limit):
+            return embeddings.batchsearch(queries, limit)
+
+        # Keyword-only index and search function, references use the best search match
+        for similarity in [embeddings, search]:
+            rag = RAG(similarity, lambda prompts: ["3"] * len(prompts), output="reference")
+            answer = rag("How many home runs did the Giants hit?")
+            self.assertEqual(answer, {"answer": "3", "reference": "0"})
+
+        embeddings.close()
+
     def testPrompt(self):
         """
         Test a user prompt with templating
