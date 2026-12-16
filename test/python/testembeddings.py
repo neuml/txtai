@@ -311,6 +311,24 @@ class TestEmbeddings(unittest.TestCase):
         self.assertEqual([token for token, _ in tokens], ["bright", "sky"])
         self.assertTrue(np.allclose([score for _, score in tokens], [1.4, 0.6]))
 
+    def testExplainTokenize(self):
+        """
+        Test explain prepares masked text the same way as the full text
+        """
+
+        vectors = {"query": [1.0, 0.0], "bright sky": [0.6, 0.8], "sky": [0.0, 1.0], "bright": [0.8, 0.6]}
+
+        def transform(data):
+            return [np.array(vectors[text], dtype=np.float32) for text in data]
+
+        # String tokenization lowercases text and removes stop words
+        embeddings = Embeddings({"method": "external", "transform": transform, "tokenize": True})
+
+        # "The" is removed by tokenization, masking it doesn't change the text the model sees
+        tokens = embeddings.explain("query", ["The Bright sky"])[0]["tokens"]
+        self.assertEqual([token for token, _ in tokens], ["The", "Bright", "sky"])
+        self.assertTrue(np.allclose([score for _, score in tokens], [0.0, 0.6, -0.2]))
+
     def testExternal(self):
         """
         Test embeddings backed by external vectors
