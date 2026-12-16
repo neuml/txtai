@@ -46,6 +46,10 @@ class Generation:
             generated content
         """
 
+        # Return an empty result without indexing or executing an empty batch
+        if isinstance(text, list) and not text:
+            return iter(()) if stream else []
+
         # Format inputs
         texts = [text] if isinstance(text, str) or isinstance(text[0], dict) else text
 
