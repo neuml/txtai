@@ -96,7 +96,10 @@ class Tokenizer(Pipeline):
             self.segment = regex.compile(rf"[{pattern}](?:\B\S)*", flags=regex.WORD)
 
         # Stop words
-        self.stopwords = list(stopwords) if isinstance(stopwords, (list, tuple, set, frozenset)) else Tokenizer.STOP_WORDS if stopwords else False
+        if isinstance(stopwords, (list, tuple, set, frozenset)):
+            self.stopwords = [word.lower() if lowercase and isinstance(word, str) else word for word in stopwords]
+        else:
+            self.stopwords = Tokenizer.STOP_WORDS if stopwords else False
 
     def __call__(self, text):
         """

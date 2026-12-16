@@ -92,3 +92,11 @@ class TestTokenizer(unittest.TestCase):
             tokenizer = Tokenizer(stopwords=stopwords)
             self.assertIsInstance(tokenizer.stopwords, list)
             self.assertEqual(tokenizer("This test and that word"), ["test", "and", "word"])
+
+    def testStopwordCase(self):
+        """
+        Test custom stop words follow the tokenizer's lowercasing setting
+        """
+
+        self.assertEqual(Tokenizer(stopwords=["This"])("This is a test"), ["is", "a", "test"])
+        self.assertEqual(Tokenizer(lowercase=False, stopwords=["This"])("This is a test"), ["is", "a", "test"])
