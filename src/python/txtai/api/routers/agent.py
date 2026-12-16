@@ -8,7 +8,7 @@ from fastapi import APIRouter, Body
 from fastapi.responses import StreamingResponse
 
 from .. import application
-from ..route import EncodingAPIRoute, streamtext
+from ..route import EncodingAPIRoute
 
 router = APIRouter(route_class=EncodingAPIRoute)
 
@@ -33,8 +33,8 @@ def agent(name: str = Body(...), text: str = Body(...), maxlength: Optional[int]
 
     # Run agent
     result = application.get().agent(name, text, **kwargs)
-    if stream:
-        result = streamtext(result)
+    if stream and name in application.get().agents:
+        result = application.get().agents[name].streamtext(result)
 
     # Handle both standard and streaming responses
     return StreamingResponse(result) if stream else result

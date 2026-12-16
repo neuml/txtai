@@ -10,36 +10,6 @@ from fastapi.routing import APIRoute
 from .responses import ResponseFactory, MessagePackResponse
 
 
-def streamtext(result):
-    """
-    Converts a streamed result to text. Text chunks are passed through. Results that stream step
-    objects, such as smolagents, return the final answer from the last step.
-
-    Args:
-        result: streamed result
-
-    Returns:
-        streamed text
-    """
-
-    if isinstance(result, str):
-        yield result
-        return
-
-    final, streamed = None, False
-    for chunk in result:
-        if isinstance(chunk, str):
-            streamed = True
-            yield chunk
-        else:
-            final = chunk
-
-    if final is not None and not streamed:
-        output = getattr(final, "output", None)
-        if output is not None:
-            yield output if isinstance(output, str) else str(output)
-
-
 class EncodingAPIRoute(APIRoute):
     """
     Extended APIRoute that encodes responses based on HTTP Accept header.
