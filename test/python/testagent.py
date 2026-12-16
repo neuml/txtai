@@ -569,6 +569,15 @@ class TestAgent(unittest.TestCase):
 
         self.assertIsInstance(agent.tools["hello"]("say hello"), str)
 
+    def testStream(self):
+        """
+        Test converting streamed results to text
+        """
+
+        agent = Agent(llm="hf-internal-testing/tiny-random-LlamaForCausalLM", max_steps=1)
+        self.assertEqual(list(agent.stream("Hi")), ["Hi"])
+        self.assertEqual(list(agent.stream(["Hi", "Bye"])), ["Hi", "Bye"])
+
     def testToolsBase(self):
         """
         Test the txtai tool base class

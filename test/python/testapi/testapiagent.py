@@ -100,6 +100,15 @@ class TestAgent(unittest.TestCase):
             events = [json.loads(event[len("data: ") :]) for event in response.text.split("\n\n") if event and event != "data: [DONE]"]
             self.assertEqual([event["choices"][0]["delta"] for event in events], [{"content": "Hi"}, {}])
 
+    def testEmpty(self):
+        """
+        Test empty API configuration
+        """
+
+        api = API({})
+
+        self.assertIsNone(api.agent("junk", "test"))
+
     def testMessagesStream(self):
         """
         Test streaming an agent via the Anthropic-compatible API
@@ -117,15 +126,6 @@ class TestAgent(unittest.TestCase):
                         deltas.append(json.loads(data[len("data: ") :])["delta"])
 
             self.assertEqual(deltas, [{"type": "text_delta", "text": "Hi"}])
-
-    def testEmpty(self):
-        """
-        Test empty API configuration
-        """
-
-        api = API({})
-
-        self.assertIsNone(api.agent("junk", "test"))
 
 
 class TestTool:
