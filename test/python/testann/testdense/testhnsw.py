@@ -32,6 +32,19 @@ class TestHNSW(DenseTest):
         # Test with custom settings
         self.runTests("hnsw", {"hnsw": {"efconstruction": 250, "m": 20, "randomseed": 16, "efsearch": 15}})
 
+    def testHnswNonPositiveLimit(self):
+        """Nonpositive limits produce one empty result for each HNSW query."""
+
+        ann = ANNFactory.create({"backend": "hnsw", "dimensions": 2})
+        vectors = np.eye(2, dtype=np.float32)
+        ann.index(vectors)
+
+        self.assertEqual(ann.search(vectors, 1), [[(0, 1.0)], [(1, 1.0)]])
+        for limit in (0, -1):
+            with self.subTest(limit=limit):
+                self.assertEqual(ann.search(vectors[:1], limit), [[]])
+                self.assertEqual(ann.search(vectors, limit), [[], []])
+
     def testHnswLoad(self):
         """
         Test Hnswlib backend with a configuration that doesn't have a delete counter
