@@ -226,16 +226,6 @@ class TestKeyword(unittest.TestCase):
 
             scoring.close()
 
-    def testInvalidBM25Parameters(self):
-        """
-        Test invalid BM25 k1/b parameters raise an error
-        """
-
-        for config in [{"k1": -1}, {"k1": float("nan")}, {"b": -1}, {"b": 2}]:
-            with self.subTest(config=config):
-                with self.assertRaises(ValueError):
-                    ScoringFactory.create({**{"method": "bm25"}, **config})
-
     def testDeleteStats(self):
         """
         Test that deleting string and token-list documents updates TFIDF/BM25 stats to match a fresh index
@@ -270,6 +260,16 @@ class TestKeyword(unittest.TestCase):
                     finally:
                         scoring.close()
                         fresh.close()
+
+    def testInvalidBM25Parameters(self):
+        """
+        Test invalid BM25 k1/b parameters raise an error
+        """
+
+        for config in [{"k1": -1}, {"k1": float("nan")}, {"b": -1}, {"b": 2}]:
+            with self.subTest(config=config):
+                with self.assertRaises(ValueError):
+                    ScoringFactory.create({**{"method": "bm25"}, **config})
 
     def testMixedTermsOrder(self):
         """
