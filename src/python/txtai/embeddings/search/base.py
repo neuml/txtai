@@ -4,8 +4,6 @@ Search module
 
 import logging
 
-import numpy as np
-
 from .errors import IndexNotFoundError
 from .hybrid import Hybrid
 from .scan import Scan
@@ -186,7 +184,7 @@ class Search:
 
         # Negate dissimilar query vectors
         if negate:
-            if embeddings.dtype == np.uint8:
+            if embeddings.dtype.kind == "u":
                 raise ValueError("Dissimilar queries are not supported with quantized vectors")
 
             embeddings[negate] = -embeddings[negate]

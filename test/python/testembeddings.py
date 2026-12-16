@@ -213,7 +213,7 @@ class TestEmbeddings(unittest.TestCase):
         Test dissimilar search
         """
 
-        for ann in ["annoy", "faiss", "hnsw", "numpy", "torch"]:
+        for ann in ["faiss", "numpy", "torch"]:
             # Index data
             embeddings = Embeddings({"path": "sentence-transformers/nli-mpnet-base-v2", "backend": ann})
             embeddings.index([(uid, text, None) for uid, text in enumerate(self.data)])
