@@ -15,7 +15,7 @@ from fastapi import APIRouter, Body, Form, UploadFile
 from fastapi.responses import PlainTextResponse, Response, StreamingResponse
 
 from .. import application
-from ..route import EncodingAPIRoute
+from ..route import EncodingAPIRoute, streamtext
 
 router = APIRouter(route_class=EncodingAPIRoute)
 
@@ -53,6 +53,8 @@ def chat(
     # Agent
     if model in application.get().agents:
         result = application.get().agent(model, message, **kwargs)
+        if stream:
+            result = streamtext(result)
 
     # Embeddings search, generation parameters don't apply
     elif model == "embeddings":

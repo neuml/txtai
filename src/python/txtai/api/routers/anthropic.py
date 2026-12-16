@@ -14,7 +14,7 @@ from fastapi import APIRouter, Body
 from fastapi.responses import StreamingResponse
 
 from .. import application
-from ..route import EncodingAPIRoute
+from ..route import EncodingAPIRoute, streamtext
 
 router = APIRouter(route_class=EncodingAPIRoute)
 
@@ -50,6 +50,8 @@ def create(
     # Agent
     if model in application.get().agents:
         result = application.get().agent(model, message, **kwargs)
+        if stream:
+            result = streamtext(result)
 
     # Embeddings search, generation parameters don't apply
     elif model == "embeddings":
