@@ -60,6 +60,8 @@ The index name is only applicable when [subindexes](../configuration/general/#in
 
 Weights sets the hybrid score weights when an index has both a sparse and dense index.
 
+When sparse scores are normalized, hybrid scores are a weighted sum of the dense and sparse scores (log-odds fusion with `bb25` normalization). Without normalization, results are combined with weighted [Reciprocal Rank Fusion](https://dl.acm.org/doi/10.1145/1571941.1572114), where each index adds `weight / (k + rank)`. `k` is set with the scoring [rrf](../configuration/scoring/#rrf) parameter and defaults to `0`.
+
 ### Dynamic columns
 
 Content can be indexed in multiple ways when content storage is enabled. [Remember that input documents](../#index) take the form of `(id, data, tags)` tuples. If data is a string or binary content, it's indexed and searchable with `similar()` clauses.

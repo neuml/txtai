@@ -236,11 +236,11 @@ class Search:
         # Parse queries
         queries = self.parse(queries)
 
-        # Override limit with query limit, if applicable
-        limit = max(limit, self.limit(queries, parameters))
+        # The largest query limit only sets the number of index candidates; each query keeps its own LIMIT or the limit parameter
+        candidates = max(limit, self.limit(queries, parameters))
 
         # Bulk index scan. The database query skips OFFSET rows, so add them to the number of candidates.
-        scan = Scan(self.search, limit + self.offset(queries, parameters), weights, index)(queries, parameters)
+        scan = Scan(self.search, candidates + self.offset(queries, parameters), weights, index)(queries, parameters)
 
         # Combine index search results with database search results
         results = []

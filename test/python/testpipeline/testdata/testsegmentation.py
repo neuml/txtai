@@ -20,6 +20,16 @@ class TestSegmentation(unittest.TestCase):
         segment = Segmentation(lines=True)
         self.assertEqual(segment("Line A.\r\nLine B."), ["Line A.", "Line B."])
 
+    def testMinLength(self):
+        """
+        Test that minlength applies whether or not text cleaning is enabled
+        """
+
+        text = "Short.\nA line that is long enough."
+
+        self.assertEqual(Segmentation(lines=True, minlength=10)(text), ["A line that is long enough."])
+        self.assertEqual(Segmentation(lines=True, minlength=10, cleantext=False)(text), ["A line that is long enough."])
+
     def testParagraphs(self):
         """
         Test paragraph segmentation with LF, CRLF and whitespace-only blank lines

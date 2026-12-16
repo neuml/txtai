@@ -31,6 +31,13 @@ class Hybrid:
         else:
             self.method = self.rrf
 
+        # Reciprocal Rank Fusion constant k, each result scores weight / (k + rank). Defaults to 0.
+        # Cormack, Clarke and Buettcher (SIGIR 2009) use k = 60.
+        config = scoring.config if isinstance(getattr(scoring, "config", None), dict) else {}
+        self.rrfk = config.get("rrf", 0)
+        if isinstance(self.rrfk, bool) or not isinstance(self.rrfk, (int, float)) or self.rrfk < 0:
+            raise ValueError(f"rrf must be a non-negative number, got {self.rrfk!r}")
+
     def __call__(self, vectors, weights, limit):
         """
         Fuses dense and sparse result vectors into a single ranked list.
@@ -85,7 +92,8 @@ class Hybrid:
 
     def rrf(self, vectors, weights, limit):
         """
-        Reciprocal Rank Fusion for unnormalized scores.
+        Reciprocal Rank Fusion for unnormalized scores. Each result scores weight / (k + rank) per vector, where k is
+        the scoring `rrf` setting (default 0).
 
         Args:
             vectors: tuple of (dense_results, sparse_results)
@@ -101,7 +109,7 @@ class Hybrid:
             for r, (uid, _) in enumerate(scores if weights[v] > 0 else []):
                 if uid not in uids:
                     uids[uid] = 0.0
-                uids[uid] += (1.0 / (r + 1)) * weights[v]
+                uids[uid] += (1.0 / (self.rrfk + r + 1)) * weights[v]
 
         return sorted(uids.items(), key=lambda x: x[1], reverse=True)[:limit]
 

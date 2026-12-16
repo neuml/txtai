@@ -38,6 +38,14 @@ class TestTabular(unittest.TestCase):
 
         self.assertEqual(data["vector"].tolist(), [0.1, 0.2])
 
+    def testArrayText(self):
+        """
+        Test array values when all columns are used for text
+        """
+
+        row = {"id": 0, "text": "Counts", "values": np.array([1, 2])}
+        self.assertEqual(Tabular("id")(row), [(0, "Counts. [1 2]", None)])
+
     def testContent(self):
         """
         Test parsing additional content

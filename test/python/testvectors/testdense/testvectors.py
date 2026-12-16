@@ -161,6 +161,27 @@ class TestVectors(unittest.TestCase):
         recovery = Recovery(checkpoint, "id", np.load)
         self.assertIsNone(recovery("checksum-b"))
 
+    def testRecoveryTruncatedBatch(self):
+        """
+        Test that recovery recomputes an incomplete final batch in a checkpoint without a checksums file
+        """
+
+        with tempfile.TemporaryDirectory() as checkpoint:
+            path = os.path.join(checkpoint, "id")
+            first = np.random.rand(2, 4).astype(np.float32)
+            second = np.random.rand(2, 4).astype(np.float32)
+
+            # Simulate interruption while writing the final array
+            with open(path, "wb") as f:
+                np.save(f, first, allow_pickle=False)
+                np.save(f, second, allow_pickle=False)
+                f.truncate(f.tell() - 1)
+
+            recovery = Recovery(checkpoint, "id", np.load)
+            self.assertTrue(np.allclose(recovery("checksum-a"), first))
+            self.assertIsNone(recovery("checksum-b"))
+            self.assertFalse(os.path.exists(os.path.join(checkpoint, "recovery")))
+
     def write(self, path, checksums=None, embeddings=None):
         """
         Writes a checkpoint and an optional companion checksums file.

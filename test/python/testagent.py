@@ -205,6 +205,31 @@ class TestAgent(unittest.TestCase):
         self.assertEqual(len(agent.memory.get("session-0")), 1)
         self.assertEqual(len(agent.memory.get(None)), 1)
 
+    def testMemoryStream(self):
+        """
+        Test agent memory stores final answers from streamed runs
+        """
+
+        # smolagents backend
+        agent = Agent(llm="hf-internal-testing/tiny-random-LlamaForCausalLM", max_steps=2, memory=5)
+        agent.process.model.llm = lambda *args, **kwargs: 'Action:\n{"name": "final_answer", "arguments": "Hi"}'
+
+        steps = list(agent("Hello", stream=True))
+        self.assertEqual(steps[-1].output, "Hi")
+        self.assertEqual(list(agent.memory.get(None)), [("Hello", "Hi")])
+
+        # pydantic backend
+        agent = Agent(backend="pydantic", llm="hf-internal-testing/tiny-random-LlamaForCausalLM", max_steps=1, memory=5)
+        messages = []
+        agent.process.model.llm = lambda inputs, **kwargs: messages.append(inputs) or "Hi"
+
+        self.assertEqual(list(agent("Hello", stream=True)), ["Hi"])
+        self.assertEqual(list(agent.memory.get(None)), [("Hello", "Hi")])
+
+        # Streamed answers are added to future prompts
+        agent("Goodbye")
+        self.assertIn("User: Hello\nAssistant: Hi", messages[-1][-1]["content"])
+
     def testMethod(self):
         """
         Test agent process methods
@@ -1345,6 +1370,13 @@ class TestAgent(unittest.TestCase):
 
         tool = ToolFactory.create({"tools": [skill]})[0]
         self.assertEqual(SmolagentsTool.create(tool).name, "_2_hello")
+
+        # Reserved keywords are valid identifiers, but smolagents rejects them as tool names
+        with open(skill, "w", encoding="utf-8") as output:
+            output.write(SKILL.replace("name: hello", "name: class"))
+
+        tool = ToolFactory.create({"tools": [skill]})[0]
+        self.assertEqual(SmolagentsTool.create(tool).name, "_class")
 
     def testToolsWebSearch(self):
         """
