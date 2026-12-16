@@ -216,12 +216,18 @@ class TestRAG(unittest.TestCase):
         """
 
         # Create rag instance
-        rag = RAG(Similarity("prajjwal1/bert-medium-mnli"), Questions("distilbert-base-cased-distilled-squad"))
+        similarity, questions = Similarity("prajjwal1/bert-medium-mnli"), Questions("distilbert-base-cased-distilled-squad")
+        rag = RAG(similarity, questions)
 
         question = "How many home runs?"
 
         answers = rag([(question, "HRs", question, True)], self.data)
         self.assertTrue(answers[0][1].startswith("Giants hit 3 HRs"))
+
+        # Test reference field with a Similarity pipeline
+        rag = RAG(similarity, questions, output="reference")
+        answers = rag([(question, "HRs", question, True)], self.data)
+        self.assertTrue(self.data[answers[0][2]].startswith("Giants hit 3 HRs"))
 
     def testSnippet(self):
         """
