@@ -109,7 +109,7 @@ class Application:
                 pipelines.append(key)
 
         # Move dependent pipelines to end of list
-        dependent = ["similarity", "extractor", "rag", "reranker"]
+        dependent = ["similarity", "reranker", "extractor", "rag"]
         pipelines = sorted(pipelines, key=lambda x: dependent.index(x) + 1 if x in dependent else 0)
 
         # Create pipelines
