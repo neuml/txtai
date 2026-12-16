@@ -154,7 +154,8 @@ class RDBMS(Database):
             if name == alias or alias in sections:
                 return name
 
-            # Build alias clause
+            # Build alias clause, escaping double quotes in the alias
+            alias = alias.replace('"', '""')
             return f'{name} as "{alias}"'
 
         # Resolve expression
