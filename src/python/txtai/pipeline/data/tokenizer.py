@@ -132,8 +132,8 @@ class Tokenizer(Pipeline):
             # Text segmentation using a custom regular expression
             tokens = regex.findall(self.regexp, text)
         elif self.ngrams:
-            # Ngram tokenizer
-            tokens = self.ngramtokenize(text)
+            # Ngram tokenizer, stop words are removed before words are split into ngrams
+            return self.ngramtokenize(text)
         else:
             # Text segmentation per Unicode Standard Annex #29
             tokens = regex.findall(self.segment, text)
@@ -168,6 +168,10 @@ class Tokenizer(Pipeline):
         # Generate ngrams
         ngrams = []
         for word in self.ngramwords(text):
+            # Skip stop words
+            if self.stopwords and word in self.stopwords:
+                continue
+
             word = f"{lpad}{word}{rpad}"
             for n in range(nmin, min(nmax, len(word)) + 1):
                 for x in range(0, len(word) - n + 1):
