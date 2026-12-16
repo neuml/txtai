@@ -197,14 +197,20 @@ class TestCloud(unittest.TestCase):
             cloud.client = Mock()
             obj = Mock()
             obj.name = "index/nested/config.json"
+
+            # Shares the "index" string prefix but is not inside the index folder
+            other = Mock()
+            other.name = "index-old/config.json"
+
             container = cloud.client.get_container.return_value
-            container.list_objects.return_value = [obj]
+            container.list_objects.return_value = [obj, other]
 
             path = os.path.join(directory, "output")
             self.assertEqual(cloud.load(path), path)
             container.list_objects.assert_called_once_with(prefix="index")
-            obj.download.assert_called_once_with(os.path.realpath(os.path.join(path, obj.name)), overwrite_existing=True)
-            self.assertTrue(os.path.isdir(os.path.join(path, "index", "nested")))
+            obj.download.assert_called_once_with(os.path.realpath(os.path.join(path, "nested", "config.json")), overwrite_existing=True)
+            other.download.assert_not_called()
+            self.assertTrue(os.path.isdir(os.path.join(path, "nested")))
 
     def testNotImplemented(self):
         """
@@ -242,6 +248,27 @@ class TestCloud(unittest.TestCase):
             # Load index from object storage into a new directory
             embeddings.load(os.path.join(directory, "remote"), cloud)
             result = embeddings.search("second", 1, index="keyword")
+            embeddings.close()
+
+            self.assertEqual([row["text"] for row in result], ["second text"])
+
+    def testObjectStoragePrefix(self):
+        """
+        Test object storage save and load with a prefix
+        """
+
+        with tempfile.TemporaryDirectory() as directory:
+            cloud = {"provider": "local", "container": "prefix", "key": directory, "prefix": os.sep.join(["base", "dir"])}
+
+            embeddings = Embeddings(keyword=True, content=True)
+            embeddings.index(["first text", "second text"])
+            embeddings.save(os.path.join(directory, "local"), cloud)
+            embeddings.close()
+
+            # Index files must be at the root of the load path, not under the prefix
+            embeddings = Embeddings()
+            embeddings.load(os.path.join(directory, "remote"), cloud)
+            result = embeddings.search("second", 1)
             embeddings.close()
 
             self.assertEqual([row["text"] for row in result], ["second text"])

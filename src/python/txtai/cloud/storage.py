@@ -81,17 +81,24 @@ class ObjectStorage(Cloud):
         else:
             root = Path(path).resolve()
             container = self.client.get_container(self.config["container"])
+            # Providers such as the local one report names with the OS path separator
+            start = self.objectname("").replace(os.sep, "/")
             for obj in container.list_objects(prefix=self.config.get("prefix")):
-                # Validate the resolved file destination
-                localpath = (root / obj.name).resolve()
-                if root not in localpath.parents or localpath.is_dir():
-                    raise IOError(f"Invalid object path: {obj.name}")
+                # Names are relative to the prefix. Skip objects outside it (e.g. "index-old/..." when prefix is "index")
+                # and the prefix folder object itself.
+                objname = obj.name.replace(os.sep, "/")
+                name = objname[len(start) :] if objname.startswith(start) else None
+                if name:
+                    # Validate the resolved file destination
+                    localpath = (root / name).resolve()
+                    if root not in localpath.parents or localpath.is_dir():
+                        raise IOError(f"Invalid object path: {obj.name}")
 
-                # Create local directory, if necessary
-                os.makedirs(localpath.parent, exist_ok=True)
+                    # Create local directory, if necessary
+                    os.makedirs(localpath.parent, exist_ok=True)
 
-                # Download file locally
-                obj.download(str(localpath), overwrite_existing=True)
+                    # Download file locally
+                    obj.download(str(localpath), overwrite_existing=True)
 
         return path
 
