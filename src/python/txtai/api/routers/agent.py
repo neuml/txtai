@@ -33,6 +33,8 @@ def agent(name: str = Body(...), text: str = Body(...), maxlength: Optional[int]
 
     # Run agent
     result = application.get().agent(name, text, **kwargs)
+    if stream and name in application.get().agents:
+        result = application.get().agents[name].stream(result)
 
     # Handle both standard and streaming responses
     return StreamingResponse(result) if stream else result

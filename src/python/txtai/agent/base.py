@@ -121,6 +121,35 @@ If the history is irrelevant, forget it and use other tools to answer the questi
         # Add final answer to memory
         self.memory[session].append((text, getattr(result, "output", result)))
 
+    def stream(self, result):
+        """
+        Streams text from a streamed result. Text chunks are passed through. Results that stream step
+        objects, such as smolagents, use the final answer from the last step.
+
+        Args:
+            result: streamed result
+
+        Returns:
+            streamed text
+        """
+
+        if isinstance(result, str):
+            yield result
+            return
+
+        final, streamed = None, False
+        for chunk in result:
+            if isinstance(chunk, str):
+                streamed = True
+                yield chunk
+            else:
+                final = chunk
+
+        if final is not None and not streamed:
+            output = getattr(final, "output", None)
+            if output is not None:
+                yield output if isinstance(output, str) else str(output)
+
     def prompt(self, text, session):
         """
         Generates the full agent prompt using the input instructions. Adds in agent memory
