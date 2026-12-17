@@ -91,26 +91,27 @@ class TFIDF(Scoring):
                 index = index + 1 if index is not None else None
 
     def delete(self, ids):
-        # Subtract deleted document stats. Document content is used when it's stored, otherwise the
-        # tokens are read back from the terms index.
-        deleted = False
+        # Collect the tokens for each deleted document. Document content is used when it's stored,
+        # otherwise the tokens are read back from the terms index.
+        documents = []
         if self.documents:
             for uid in ids:
                 document = self.documents.pop(uid, None)
                 if document is not None:
-                    self.deletestats(self.tokenize(document) if isinstance(document, str) else document)
-                    deleted = True
+                    documents.append(self.tokenize(document) if isinstance(document, str) else document)
         elif self.terms:
-            for tokens in self.terms.tokens(ids):
-                self.deletestats(tokens)
-                deleted = True
+            documents = self.terms.tokens(ids)
+
+        # Subtract deleted document stats
+        if documents:
+            self.deletestats(documents)
 
         # Delete from terms index
         if self.terms:
             self.terms.delete(ids)
 
         # Recompute aggregate stats
-        if deleted:
+        if documents:
             if self.wordfreq and self.total > 0:
                 self.index()
             else:
@@ -327,25 +328,29 @@ class TFIDF(Scoring):
         # Total document count
         self.total += 1
 
-    def deletestats(self, tokens):
+    def deletestats(self, documents):
         """
-        Delete tokens from stats.
+        Delete document tokens from stats.
 
         Args:
-            tokens: list of tokens
+            documents: list of document token lists
         """
 
-        self.wordfreq.subtract(tokens)
-        self.docfreq.subtract(set(tokens))
+        for tokens in documents:
+            self.wordfreq.subtract(tokens)
+            self.docfreq.subtract(set(tokens))
+
+        # Clean up empty entries once for the whole batch
         self.wordfreq += Counter()
         self.docfreq += Counter()
 
         if not self.terms:
-            for token in set(tokens):
-                if token not in self.docfreq:
-                    self.idf.pop(token, None)
+            for tokens in documents:
+                for token in set(tokens):
+                    if token not in self.docfreq:
+                        self.idf.pop(token, None)
 
-        self.total = max(0, self.total - 1)
+        self.total = max(0, self.total - len(documents))
 
     def tokenize(self, text):
         """
