@@ -64,7 +64,7 @@ description: says hello world
 Says hello world
 """
 
-
+# pylint: disable=C0302
 class TestAgent(unittest.TestCase):
     """
     Agent tests.
