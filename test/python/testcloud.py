@@ -232,6 +232,47 @@ class TestCloud(unittest.TestCase):
         for path in ["cloud.object", "cloud.object.tar.gz"]:
             self.runTests(path, {"provider": "local", "container": f"cloud.{time.time()}", "key": tempfile.gettempdir()})
 
+    def testObjectStorageExists(self):
+        """
+        Test object storage exists checks for objects under the configured prefix
+        """
+
+        with tempfile.TemporaryDirectory() as directory:
+            # Existing empty container with no prefix
+            os.makedirs(os.path.join(directory, "bucket"))
+            cloud = {"provider": "local", "container": "bucket", "key": directory}
+            remote = os.path.join(directory, "remote")
+            self.assertFalse(Embeddings().exists(remote, cloud))
+
+            # Save an index under prefix "first"
+            first = {**cloud, "prefix": "first"}
+            embeddings = Embeddings(keyword=True, content=True)
+            embeddings.index(["first text", "second text"])
+            embeddings.save(os.path.join(directory, "local"), first)
+            embeddings.close()
+
+            # Exists only for the saved prefix, not an unused or sibling prefix
+            self.assertTrue(Embeddings().exists(remote, first))
+            self.assertFalse(Embeddings().exists(remote, {**cloud, "prefix": "second"}))
+            self.assertFalse(Embeddings().exists(remote, {**cloud, "prefix": "firs"}))
+
+            # Ignore prefix folder marker objects and sibling prefixes
+            storage = ObjectStorage({"provider": "local", "container": "test", "key": directory, "prefix": "index"})
+            storage.client = Mock()
+            folder = Mock()
+            folder.name = "index/"
+            sibling = Mock()
+            sibling.name = "index-old/config.json"
+            obj = Mock()
+            obj.name = "index/config.json"
+
+            container = storage.client.get_container.return_value
+            container.list_objects.return_value = [folder, sibling]
+            self.assertFalse(storage.exists())
+
+            container.list_objects.return_value = [folder, sibling, obj]
+            self.assertTrue(storage.exists())
+
     def testObjectStorageNested(self):
         """
         Test object storage save and load with files in subdirectories
