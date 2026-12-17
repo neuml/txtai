@@ -677,6 +677,34 @@ class TestSQL(unittest.TestCase):
         self.assertSql("select", "select id from txtai;\n", "s.id")
         self.assertSql("select", " ; select id from txtai", "s.id")
 
+    def testTokenize(self):
+        """
+        Test SQL clause keywords inside brackets and parentheses are not treated as top-level clauses
+        """
+
+        # Clause keywords inside bracket-quoted field names
+        self.assertSql("select", "select [from] from txtai", "json_extract(data, '$.from') as \"from\"")
+        self.assertSql("select", "select avg([from]) from txtai", "avg(json_extract(data, '$.from')) as \"avg([from])\"")
+
+        query = "select [offset] from txtai where [where] = 1 limit 5 offset 2"
+        self.assertSql("select", query, "json_extract(data, '$.offset') as \"offset\"")
+        self.assertSql("where", query, "json_extract(data, '$.where') = 1")
+        self.assertSql("limit", query, "5")
+        self.assertSql("offset", query, "2")
+
+        query = "select [group by] from txtai group by [order by] order by [limit]"
+        self.assertSql("select", query, "json_extract(data, '$.group by') as \"group by\"")
+        self.assertSql("groupby", query, "json_extract(data, '$.order by')")
+        self.assertSql("orderby", query, "json_extract(data, '$.limit')")
+
+        # Clause keywords inside parenthesized expressions
+        _, positions = self.sql.tokenize("select extract(year from entry) from txtai")
+        self.assertEqual(positions, {"select": 0, "from": 7})
+
+        _, positions = self.sql.tokenize("select id from txtai where id in (select id from txtai where a = 1 order by id limit 5) limit 10")
+        self.assertEqual(positions, {"select": 0, "from": 2, "where": 4, "limit": 22})
+        self.assertSql("limit", "select id from txtai where id in (select id from txtai limit 5) limit 10", "10")
+
     def testUnterminated(self):
         """
         Test unterminated clauses
