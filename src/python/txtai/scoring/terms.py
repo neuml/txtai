@@ -38,6 +38,7 @@ class Terms:
 
     INSERT_TERM = "INSERT OR REPLACE INTO terms VALUES (?, ?, ?)"
     SELECT_TERMS = "SELECT ids, freqs FROM terms WHERE term = ?"
+    SELECT_ALL_TERMS = "SELECT term, ids, freqs FROM terms"
     WILDCARD_TERMS = "SELECT term FROM terms WHERE term LIKE ? ESCAPE '\\'"
 
     # Documents table
@@ -141,6 +142,52 @@ class Terms:
                 self.deletes.append(indexid)
                 deletes.add(indexid)
 
+    def tokens(self, ids):
+        """
+        Retrieves the tokens for each document id from the term index. Term frequencies are stored by term,
+        so this scans the index once to build the reverse lookup.
+
+        Args:
+            ids: document ids to retrieve tokens for
+
+        Returns:
+            list of token lists, one per matching index id
+        """
+
+        # Resolve document ids to the index ids that aren't already deleted
+        requested, deletes = set(ids), set(self.deletes)
+        indexids = {x for x, uid in enumerate(self.ids) if uid in requested and x not in deletes}
+        if not indexids:
+            return []
+
+        tokens = {}
+
+        # Add terms that haven't been written to the database yet
+        for term, (uids, freqs) in self.terms.items():
+            for x, uid in enumerate(uids):
+                if uid in indexids:
+                    tokens.setdefault(uid, []).extend([term] * freqs[x])
+
+        # Add terms stored in the database
+        if self.cursor:
+            for term, uids, freqs in self.cursor.execute(Terms.SELECT_ALL_TERMS):
+                uids, freqs = array("q", uids), array("q", freqs)
+
+                # Storage format is always little endian
+                if sys.byteorder == "big":
+                    uids.byteswap()
+                    freqs.byteswap()
+
+                for x, uid in enumerate(uids):
+                    if uid in indexids:
+                        tokens.setdefault(uid, []).extend([term] * freqs[x])
+
+        # Index ids with no terms are still counted as documents
+        for indexid in indexids:
+            tokens.setdefault(indexid, [])
+
+        return list(tokens.values())
+
     def index(self):
         """
         Saves any remaining cached terms to the database.
@@ -190,8 +237,8 @@ class Terms:
             list of (id, score)
         """
 
-        # Nothing indexed - term database was never initialized (self.cursor is None)
-        if not self.ids:
+        # Nothing indexed - the term database was never initialized or every document is deleted
+        if not self.count():
             return []
 
         # Initialize scores array
