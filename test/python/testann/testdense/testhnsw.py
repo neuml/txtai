@@ -51,3 +51,18 @@ class TestHNSW(DenseTest):
 
         ann.delete([0])
         self.assertEqual(ann.count(), 99)
+
+    def testHnswNonPositiveLimit(self):
+        """
+        Test HNSW with zero and negative limits
+        """
+
+        ann = ANNFactory.create({"backend": "hnsw", "dimensions": 2})
+        vectors = np.eye(2, dtype=np.float32)
+        ann.index(vectors)
+
+        self.assertEqual(ann.search(vectors, 1), [[(0, 1.0)], [(1, 1.0)]])
+        for limit in (0, -1):
+            with self.subTest(limit=limit):
+                self.assertEqual(ann.search(vectors[:1], limit), [[]])
+                self.assertEqual(ann.search(vectors, limit), [[], []])

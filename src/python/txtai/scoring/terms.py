@@ -512,6 +512,10 @@ class Terms:
             topn scores
         """
 
+        # A nonpositive limit has no candidates
+        if limit <= 0:
+            return []
+
         # Calculate topn candidates to consider
         # Require at least one positive score, set topn to smaller of limit * 5 or number of scores
         topn = min(len(scores), limit * 5)

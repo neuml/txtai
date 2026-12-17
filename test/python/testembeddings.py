@@ -668,6 +668,18 @@ class TestEmbeddings(unittest.TestCase):
             else:
                 self.assertEqual(embeddings.scoring.search("gamma", 1)[0][0], 2)
 
+    def testNonPositiveLimit(self):
+        """Nonpositive search limits return no matches in single and batched queries."""
+
+        embeddings = Embeddings({"keyword": True})
+        self.addCleanup(embeddings.close)
+        embeddings.index([(0, "apple pie", None), (1, "apple cake", None), (2, "berry pie", None)])
+
+        self.assertEqual(len(embeddings.search("apple", 2)), 2)
+        for limit in (0, -1):
+            self.assertEqual(embeddings.search("apple", limit), [])
+            self.assertEqual(embeddings.batchsearch(["apple", "pie"], limit), [[], []])
+
     def testOffset(self):
         """
         Test an OFFSET clause with a similar clause
