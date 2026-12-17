@@ -120,7 +120,7 @@ class Tabular(Pipeline):
         columns = self.textcolumns
         if not columns:
             columns = list(df.columns)
-            if self.idcolumn is not None:
+            if self.idcolumn is not None and self.idcolumn in columns:
                 columns.remove(self.idcolumn)
 
         # Transform into (id, text, tag) tuples
@@ -128,7 +128,7 @@ class Tabular(Pipeline):
         for index, values in zip(df.index, df.itertuples(index=False, name=None)):
             row = dict(zip(df.columns, values))
             # Coerce NaN ids to None so the row-index fallback applies.
-            uid = self.column(row[self.idcolumn]) if self.idcolumn is not None else index
+            uid = self.column(row[self.idcolumn]) if self.idcolumn is not None and self.idcolumn in row else index
             uid = uid if uid is not None else index
             text = self.concat(row, columns)
 
