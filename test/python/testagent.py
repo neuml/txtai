@@ -1187,12 +1187,13 @@ class TestAgent(unittest.TestCase):
         tool = ToolFactory.default("read")
         self.assertEqual(tool(path), "Line 1\nLine 2")
 
-        # Without a backend, the textractor pipeline reads the file
-        with open(path, "w", encoding="utf-8") as f:
-            f.write("Line 1\n\n\n\nLine 2\n")
-
+        # Without a backend, the textractor pipeline reads the file. Test both Unix and Windows line endings.
         tool.textractor = Textractor(backend=None)
-        self.assertEqual(tool(path), "Line 1\n\nLine 2")
+        for data in [b"Line 1\n\n\n\nLine 2\n", b"Line 1\r\n\r\n\r\n\r\nLine 2\r\n"]:
+            with open(path, "wb") as f:
+                f.write(data)
+
+            self.assertEqual(tool(path), "Line 1\n\nLine 2")
 
     def testToolsSchema(self):
         """

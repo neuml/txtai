@@ -62,6 +62,9 @@ class ReadTool(Tool):
         content = self.text(valid) if os.path.isfile(valid) else None
         if content is None:
             content = self.textractor(path)
+
+            # Normalize Windows line endings before collapsing blank lines
+            content = re.sub(r"\r\n?", "\n", content)
             content = re.sub(r"\n{3,}", "\n\n", content)
 
         # Truncate content to max length
