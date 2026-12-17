@@ -2,6 +2,7 @@
 Application module
 """
 
+import logging
 import os
 
 from multiprocessing.pool import ThreadPool
@@ -16,6 +17,8 @@ from ..workflow import WorkflowFactory
 from ..util import Library
 
 yaml = Library().yaml()
+
+logger = logging.getLogger(__name__)
 
 
 class Application:
@@ -155,6 +158,9 @@ class Application:
         # Workflow definitions
         self.workflows = {}
 
+        # Scheduled workflow configs: (name, schedule kwargs)
+        schedules = []
+
         # Create workflows
         if "workflow" in self.config:
             for workflow, config in self.config["workflow"].items():
@@ -174,13 +180,30 @@ class Application:
                 # Create workflow
                 self.workflows[workflow] = WorkflowFactory.create(config, workflow)
 
-                # Schedule job if necessary
+                # Collect schedule for deferred pool start
                 if schedule:
-                    # Create pool if necessary
-                    if not self.pool:
-                        self.pool = ThreadPool()
+                    schedules.append((workflow, schedule))
 
-                    self.pool.apply_async(self.workflows[workflow].schedule, kwds=schedule)
+            # Each scheduled workflow runs an endless loop and holds a pool worker
+            # forever. Size the pool to the number of schedules so none are starved.
+            if schedules:
+                self.pool = ThreadPool(processes=len(schedules))
+                for workflow, schedule in schedules:
+                    self.pool.apply_async(
+                        self.workflows[workflow].schedule,
+                        kwds=schedule,
+                        error_callback=self.scheduleerror,
+                    )
+
+    def scheduleerror(self, error):
+        """
+        Logs an exception raised by a scheduled workflow.
+
+        Args:
+            error: exception raised in the worker thread
+        """
+
+        logger.error("Scheduled workflow failed: %s", error)
 
     def createagents(self):
         """

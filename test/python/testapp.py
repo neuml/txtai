@@ -8,7 +8,7 @@ import types
 
 from concurrent.futures import ThreadPoolExecutor
 from threading import Event
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock, Mock, patch
 
 from txtai.app import Application
 from txtai.embeddings import Documents, Embeddings
@@ -26,14 +26,12 @@ class TestApp(unittest.TestCase):
         Test adding an empty batch before a batch with data
         """
 
-        app = Application(
-            """
+        app = Application("""
             writable: true
             embeddings:
                 keyword: true
                 content: true
-        """
-        )
+        """)
 
         app.add([])
         app.add([{"id": 0, "text": "hello world"}])
@@ -52,15 +50,13 @@ class TestApp(unittest.TestCase):
         for application in (False, True):
             with self.subTest(application=application):
                 if application:
-                    embeddings = Application(
-                        """
+                    embeddings = Application("""
                         embeddings:
                             defaults: false
                             content: true
                             functions:
                                 - {name: processid, function: os.getpid, argcount: 0}
-                        """
-                    ).embeddings
+                        """).embeddings
                 else:
                     embeddings = Embeddings(defaults=False, content=True, functions=[{"name": "processid", "function": "os.getpid", "argcount": 0}])
 
@@ -118,8 +114,7 @@ class TestApp(unittest.TestCase):
         Test describing an application
         """
 
-        app = Application(
-            """
+        app = Application("""
             writable: true
             embeddings:
                 keyword: true
@@ -130,8 +125,7 @@ class TestApp(unittest.TestCase):
                 flow:
                     tasks:
                         - nop
-        """
-        )
+        """)
 
         with app.embeddings:
             app.add(["alpha", "beta"])
@@ -154,12 +148,10 @@ class TestApp(unittest.TestCase):
         Test resolving application parameter
         """
 
-        app = Application(
-            """
+        app = Application("""
             testapp.TestPipeline:
                 application:
-        """
-        )
+        """)
 
         # Check that application instance is not None
         self.assertIsNotNone(app.pipelines["testapp.TestPipeline"].application)
@@ -169,8 +161,7 @@ class TestApp(unittest.TestCase):
         Test a rag pipeline that uses the reranker pipeline as its similarity instance
         """
 
-        app = Application(
-            """
+        app = Application("""
             embeddings:
                 keyword: true
                 content: true
@@ -184,8 +175,7 @@ class TestApp(unittest.TestCase):
             rag:
                 path: llm
                 similarity: reranker
-        """
-        )
+        """)
 
         self.assertIs(app.pipelines["rag"].similarity, app.pipelines["reranker"])
 
@@ -216,8 +206,7 @@ class TestApp(unittest.TestCase):
         Test workflow streams
         """
 
-        app = Application(
-            """
+        app = Application("""
             workflow:
                 stream:
                     stream:
@@ -230,8 +219,7 @@ class TestApp(unittest.TestCase):
                         batch: True
                     tasks:
                         - nop
-        """
-        )
+        """)
 
         def generator():
             yield 10
@@ -241,6 +229,42 @@ class TestApp(unittest.TestCase):
 
         # Test batch stream
         self.assertEqual(list(app.workflow("batchstream", generator())), list(range(10)))
+
+    def testScheduledWorkflowPoolSize(self):
+        """
+        ThreadPool for scheduled workflows must have one worker per schedule
+        """
+
+        config = {
+            "workflow": {
+                f"w{i}": {
+                    "schedule": {"cron": "* * * * * *", "elements": ["x"], "iterations": 1},
+                    "tasks": ["nop"],
+                }
+                for i in range(3)
+            }
+        }
+
+        with patch("txtai.app.base.ThreadPool") as pool_cls:
+            pool = MagicMock()
+            pool_cls.return_value = pool
+            Application(config)
+
+            pool_cls.assert_called_once_with(processes=3)
+            self.assertEqual(pool.apply_async.call_count, 3)
+            for call in pool.apply_async.call_args_list:
+                self.assertIsNotNone(call.kwargs.get("error_callback"))
+
+    def testScheduleErrorCallback(self):
+        """
+        scheduleerror must log worker exceptions
+        """
+
+        app = Application({"workflow": {}})
+        with self.assertLogs("txtai.app.base", level="ERROR") as logs:
+            app.scheduleerror(RuntimeError("boom"))
+
+        self.assertTrue(any("boom" in line for line in logs.output))
 
 
 class TestPipeline(Pipeline):
