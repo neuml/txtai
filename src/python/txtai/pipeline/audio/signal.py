@@ -50,7 +50,7 @@ class Signal:
             audio resampled if necessary or original audio
         """
 
-        if rate != target:
+        if rate != target and audio.size > 0:
             # Transpose audio
             audio = audio.T
 
@@ -116,6 +116,8 @@ class Signal:
 
         # Make audio files the same length
         large, small = (audio1, audio2) if audio1.shape[1] > audio2.shape[1] else (audio2, audio1)
+        if small.shape[1] == 0:
+            return large
         small = np.tile(small, (large.shape[1] // small.shape[1]) + 1).take(axis=1, indices=range(0, large.shape[1]))
 
         # Mix audio together
