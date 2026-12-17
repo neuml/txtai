@@ -1181,6 +1181,45 @@ class TestEmbeddings(unittest.TestCase):
 
         self.assertEqual(uid, 0)
 
+    def testUpsertDuplicateIds(self):
+        """
+        Test duplicate ids in an upsert batch keep only the last document
+        """
+
+        for batch in (1, 10):
+            with self.subTest(batch=batch):
+                embeddings = Embeddings({"keyword": True, "content": True, "batch": batch})
+                embeddings.index([(0, "apple fruit", None), (1, "banana fruit", None)])
+
+                # Duplicate ids in both the same batch and across batch boundaries
+                embeddings.upsert([(0, "apple first", None), (0, "orange final", None), (1, "pear final", None)])
+
+                # The database, sparse index and internal offsets must agree on the result
+                self.assertEqual(embeddings.count(), 2)
+                self.assertEqual(
+                    embeddings.search("select id, text from txtai order by id"),
+                    [{"id": "0", "text": "orange final"}, {"id": "1", "text": "pear final"}],
+                )
+                self.assertEqual(embeddings.search("orange", 10)[0]["text"], "orange final")
+                self.assertEqual(embeddings.search("pear", 10)[0]["text"], "pear final")
+
+        # Dense indexes and ids-only indexes use the same transform and must also keep one row
+        self.embeddings.index([(0, "apple fruit", None), (1, "banana fruit", None)])
+        self.embeddings.upsert([(0, "apple first", None), (0, "orange final", None), (1, "pear final", None)])
+
+        self.assertEqual(self.embeddings.count(), 2)
+        self.assertEqual(self.embeddings.search("orange", 1)[0][0], 0)
+        self.assertEqual(self.embeddings.search("pear", 1)[0][0], 1)
+
+        # Duplicate ids must be handled by subindexes too
+        embeddings = Embeddings({"keyword": True, "indexes": {"terms": {"keyword": True}}})
+        embeddings.index([(0, "apple fruit", None), (1, "banana fruit", None)])
+        embeddings.upsert([(0, "apple first", None), (0, "orange final", None), (1, "pear final", None)])
+
+        self.assertEqual(embeddings.search("orange", 1, index="terms")[0][0], 0)
+        self.assertEqual(embeddings.search("pear", 1, index="terms")[0][0], 1)
+        embeddings.close()
+
     @patch("os.cpu_count")
     def testWords(self, cpucount):
         """

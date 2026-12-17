@@ -55,9 +55,6 @@ class Transform:
         # Check if top-level indexing is enabled for this embeddings
         self.indexing = embeddings.model or embeddings.scoring or embeddings.multivector
 
-        # List of deleted ids with this action
-        self.deletes = set()
-
     def __call__(self, documents, buffer):
         """
         Processes an iterable collection of documents, handles any iterable including generators.
@@ -138,6 +135,10 @@ class Transform:
             documents: iterable collection (id, data, tags)
         """
 
+        # Keep the last external id occurrence before vectorization or data-store loading
+        if self.action == Action.UPSERT:
+            documents = self.deduplicate(documents)
+
         # Batch and index offset. Index offset increments by count of documents streamed for vectorization
         batch, offset = [], 0
 
@@ -178,16 +179,21 @@ class Transform:
             offset: index offset for batch
         """
 
-        # Delete from embeddings index first (which deletes from underlying indexes and datastores) if this is an upsert
+        # Keep only the last document for repeated ids in an upsert batch
         if self.action == Action.UPSERT:
-            # Get list of ids not yet seen and deleted
-            deletes = [uid for uid, _, _ in batch if uid not in self.deletes]
+            batch = self.deduplicate(batch)
+
+            # Delete repeated ids in every batch. This removes previously appended rows
+            # when the same id appears again in a later upsert batch.
+            deletes = list(dict.fromkeys(uid for uid, _, _ in batch))
             if deletes:
-                # Execute delete
                 self.delete(deletes)
 
-                # Save deleted ids as a delete must only occur once per action
-                self.deletes.update(deletes)
+            # Recalculate the vector offset after duplicate rows are removed
+            offset = sum(
+                1 if not isinstance(document, dict) or document.get(self.text) is not None or document.get(self.object) is not None else 0
+                for _, document, _ in batch
+            )
 
         # Load batch into database except if this is a reindex
         if self.database and self.action != Action.REINDEX:
@@ -211,3 +217,20 @@ class Transform:
 
         # Increment offset
         self.offset += offset
+
+    def deduplicate(self, batch):
+        """
+        Keeps the last document for each external id in an upsert batch.
+
+        Args:
+            batch: list of (id, data, tags)
+
+        Returns:
+            deduplicated list of documents
+        """
+
+        documents = {}
+        for document in batch:
+            documents[document[0]] = document
+
+        return list(documents.values())
