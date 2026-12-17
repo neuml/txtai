@@ -974,6 +974,15 @@ class TestWorkflow(unittest.TestCase):
         results = np.array([x.numpy() for x in workflow(torch.tensor([2, 4, 6]))])
         self.assertTrue(np.array_equal(np.array(results), np.array([[4, 16, 36], [8, 64, 216]])))
 
+    def testTupleWorkflow(self):
+        """
+        Test tuple inputs are filtered and unpacked the same as list inputs
+        """
+
+        workflow = Workflow([Task(lambda values: [value.upper() for value in values], select="a")])
+        self.assertEqual(list(workflow(("abc", "xyz"))), ["ABC", "xyz"])
+        self.assertEqual(list(workflow(((1, "abc", None), (2, "xyz", None)))), [(1, "ABC", None), (2, "xyz", None)])
+
     def testUrlWorkflow(self):
         """
         Test a url task
