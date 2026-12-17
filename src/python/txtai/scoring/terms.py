@@ -170,17 +170,20 @@ class Terms:
 
         # Add terms stored in the database
         if self.cursor:
+            # Storage format is always little endian
+            dtype = ">i8" if sys.byteorder == "big" else "<i8"
+
+            # Mark the index ids to collect so each term's postings are checked with one lookup
+            lookup = np.zeros(len(self.ids), dtype=bool)
+            lookup[sorted(indexids)] = True
+
             for term, uids, freqs in self.cursor.execute(Terms.SELECT_ALL_TERMS):
-                uids, freqs = array("q", uids), array("q", freqs)
-
-                # Storage format is always little endian
-                if sys.byteorder == "big":
-                    uids.byteswap()
-                    freqs.byteswap()
-
-                for x, uid in enumerate(uids):
-                    if uid in indexids:
-                        tokens.setdefault(uid, []).extend([term] * freqs[x])
+                matches = lookup[np.frombuffer(uids, dtype=dtype)]
+                if matches.any():
+                    ids = np.frombuffer(uids, dtype=dtype)[matches]
+                    counts = np.frombuffer(freqs, dtype=dtype)[matches]
+                    for uid, count in zip(ids.tolist(), counts.tolist()):
+                        tokens.setdefault(uid, []).extend([term] * count)
 
         # Index ids with no terms are still counted as documents
         for indexid in indexids:
