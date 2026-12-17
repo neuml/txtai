@@ -38,7 +38,7 @@ class TestLLM(unittest.TestCase):
         Test batch size
         """
 
-        model = LLM("sshleifer/tiny-gpt2")
+        model = LLM("neuml/tiny-gpt2")
         self.assertIsNotNone(model(["Hello, how are"] * 2, batch_size=2))
 
     def testCustom(self):
@@ -128,7 +128,7 @@ class TestLLM(unittest.TestCase):
         Test max length
         """
 
-        model = LLM("sshleifer/tiny-gpt2")
+        model = LLM("neuml/tiny-gpt2")
         self.assertIsInstance(model("Hello, how are", maxlength=10), str)
 
     def testNotImplemented(self):
@@ -201,7 +201,7 @@ class TestLLM(unittest.TestCase):
         Test stop strings
         """
 
-        model = LLM("sshleifer/tiny-gpt2")
+        model = LLM("neuml/tiny-gpt2")
         self.assertIsNotNone(model("Hello, how are", stop=["you"]))
 
         # Generation ends at the first stop string, with and without streaming
@@ -213,7 +213,7 @@ class TestLLM(unittest.TestCase):
         Test streaming generation
         """
 
-        model = LLM("sshleifer/tiny-gpt2")
+        model = LLM("neuml/tiny-gpt2")
         self.assertIsInstance(" ".join(x for x in model("Hello, how are", stream=True)), str)
 
     def testStripThink(self):

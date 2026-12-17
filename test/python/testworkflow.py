@@ -585,7 +585,8 @@ class TestWorkflow(unittest.TestCase):
             for flatten, prefix, safeopen in product((True, False), ("", "file://"), (False, directory)):
                 with self.subTest(flatten=flatten, prefix=prefix, safeopen=safeopen):
                     task = RetrieveTask(directory=os.path.join(directory, "output"), flatten=flatten, safeopen=safeopen)
-                    results = list(Workflow([task])([prefix + path for path in paths]))
+                    inputs = [Path(path).resolve().as_uri() if prefix else path for path in paths]
+                    results = list(Workflow([task])(inputs))
 
                     self.assertEqual([os.path.basename(path) for path in results], names)
                     for path, name in zip(results, names):
