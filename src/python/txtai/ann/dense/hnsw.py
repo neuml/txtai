@@ -80,7 +80,7 @@ class HNSW(ANN):
                 self.config["deletes"] += 1
             except RuntimeError:
                 # Ignore label not found error
-                continue
+                pass
 
     def search(self, queries, limit):
         # Set ef query param
