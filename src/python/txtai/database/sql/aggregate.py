@@ -163,8 +163,8 @@ class Aggregate(SQL):
             results = [results]
 
         # Map each avg(col) column to its count(col) column, the non-NULL row count used to weight it
-        countnames = {expressions[column][6:]: column for column in columns if expressions[column].lower().startswith("count(")}
-        countcolumns = {column: countnames.get(expressions[column][4:]) for column in aggcolumns if expressions[column].lower().startswith("avg(")}
+        countnames = {expressions[column][6:].lower(): column for column in columns if expressions[column].lower().startswith("count(")}
+        countcolumns = {column: countnames.get(expressions[column][4:].lower()) for column in aggcolumns if expressions[column].lower().startswith("avg(")}
 
         # Compute column values
         rows = []
