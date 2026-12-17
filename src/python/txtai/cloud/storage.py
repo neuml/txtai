@@ -60,8 +60,20 @@ class ObjectStorage(Cloud):
             if self.isarchive(path):
                 return self.client.get_object(self.config["container"], self.objectname(os.path.basename(path)))
 
-            # Otherwise check if container exists
-            return self.client.get_container(self.config["container"])
+            # With no path, check if container exists
+            if path is None:
+                return self.client.get_container(self.config["container"])
+
+            # Otherwise check if an index configuration exists under the prefix.
+            # A container that exists (or holds another index under a different
+            # prefix) does not mean this index was ever saved.
+            for name in ["config.json", "config"]:
+                try:
+                    return self.client.get_object(self.config["container"], self.objectname(name))
+                except ObjectDoesNotExistError:
+                    continue
+
+            return None
         except (ContainerDoesNotExistError, ObjectDoesNotExistError):
             return None
 
