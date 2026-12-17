@@ -91,7 +91,8 @@ class TFIDF(Scoring):
                 index = index + 1 if index is not None else None
 
     def delete(self, ids):
-        # Subtract deleted document stats when document tokens are stored
+        # Subtract deleted document stats. Document content is used when it's stored, otherwise the
+        # tokens are read back from the terms index.
         deleted = False
         if self.documents:
             for uid in ids:
@@ -99,6 +100,10 @@ class TFIDF(Scoring):
                 if document is not None:
                     self.deletestats(self.tokenize(document) if isinstance(document, str) else document)
                     deleted = True
+        elif self.terms:
+            for tokens in self.terms.tokens(ids):
+                self.deletestats(tokens)
+                deleted = True
 
         # Delete from terms index
         if self.terms:
