@@ -544,9 +544,13 @@ class Vectors:
 
         # Calculation is different for matrices vs vectors
         if len(embeddings.shape) > 1:
-            embeddings /= np.linalg.norm(embeddings, axis=1)[:, np.newaxis]
+            norm = np.linalg.norm(embeddings, axis=1)[:, np.newaxis]
+            norm[norm == 0] = 1
+            embeddings /= norm
         else:
-            embeddings /= np.linalg.norm(embeddings)
+            norm = np.linalg.norm(embeddings)
+            if norm > 0:
+                embeddings /= norm
 
         return embeddings
 
