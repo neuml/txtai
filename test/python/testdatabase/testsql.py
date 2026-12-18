@@ -667,6 +667,31 @@ class TestSQL(unittest.TestCase):
         self.assertSql("where", prefix + "where similar('')", "__SIMILAR__0")
         self.assertSql("similar", prefix + "where similar('')", [[""]])
 
+        self.assertSql("where", prefix + "where not similar('abc')", "not __SIMILAR__0")
+        self.assertSql("similar", prefix + "where not similar('abc')", [["abc"]])
+
+        self.assertSql("where", prefix + "where similar('abc') and not similar('def')", "__SIMILAR__0 and not __SIMILAR__1")
+        self.assertSql("similar", prefix + "where similar('abc') and not similar('def')", [["abc"], ["def"]])
+
+        self.assertSql("where", prefix + "where not similar('abc', 1000)", "not __SIMILAR__0")
+        self.assertSql("similar", prefix + "where not similar('abc', 1000)", [["abc", "1000"]])
+
+        self.assertSql("where", prefix + "where not not similar('abc')", "not not __SIMILAR__0")
+        self.assertSql("similar", prefix + "where not not similar('abc')", [["abc"]])
+
+        self.assertSql("where", prefix + "where coalesce(not similar('abc'), 0)", "coalesce( not __SIMILAR__0, 0)")
+        self.assertSql("similar", prefix + "where coalesce(not similar('abc'), 0)", [["abc"]])
+
+        # Verify end-to-end execution of negated similar() without parentheses
+        db = DatabaseFactory.create({"content": True})
+        try:
+            db.initialize()
+            db.insert([(0, {"text": "doc about cats"}, None), (1, {"text": "doc about dogs"}, None)])
+            results = db.search("select id, text from txtai where not similar('cats')", similarity=[[(0, 0.9)]])
+            self.assertEqual(results, [{"id": "1", "text": "doc about dogs"}])
+        finally:
+            db.close()
+
     def testStatementWhitespace(self):
         """
         Test insignificant whitespace around SQL tokens and a trailing semicolon is accepted
