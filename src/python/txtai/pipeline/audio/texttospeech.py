@@ -300,7 +300,7 @@ class ESPnet(SpeechPipeline):
             # Format input parameters
             params = {self.input: x}
 
-            # Add speaker id, if supported. Speaker ids can be strings when passed through the API, default to speaker 1 when not set.
+            # Add speaker id, if supported. Support string speaker ids, default to speaker 1 when not set.
             if "sids" in self.params:
                 params["sids"] = np.array([int(speaker) if speaker is not None else 1], dtype=np.int64)
 
