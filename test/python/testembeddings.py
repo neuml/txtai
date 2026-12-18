@@ -208,6 +208,55 @@ class TestEmbeddings(unittest.TestCase):
 
         self.assertEqual(embeddings.count(), 6)
 
+    def testDissimilar(self):
+        """
+        Test dissimilar search
+        """
+
+        for ann in ["faiss", "numpy", "torch"]:
+            # Index data
+            embeddings = Embeddings({"path": "sentence-transformers/nli-mpnet-base-v2", "backend": ann})
+            embeddings.index([(uid, text, None) for uid, text in enumerate(self.data)])
+
+            # Search for least similar match
+            uid = embeddings.search("-lottery ticket", 1)[0][0]
+            self.assertEqual(uid, 3)
+
+        # Dissimilar search returns results in reverse order with a score of 1 - similarity
+        self.embeddings.index([(uid, text, None) for uid, text in enumerate(self.data)])
+        similar = self.embeddings.similarity("lottery ticket", self.data)
+        results = self.embeddings.search("-lottery ticket", 10)
+        self.assertEqual([uid for uid, _ in results], [uid for uid, _ in reversed(similar)])
+        self.assertTrue(np.allclose([score for _, score in results], [1 - score for _, score in reversed(similar)]))
+
+        # Batch search with similar and dissimilar queries
+        results = self.embeddings.batchsearch(["lottery ticket", "-lottery ticket"], 1)
+        self.assertEqual([r[0][0] for r in results], [4, 3])
+
+        # Escaped hyphens and hyphens followed by a space are searched as-is
+        for query, text in [("\\-lottery ticket", "-lottery ticket"), ("- lottery ticket", "- lottery ticket")]:
+            uid = self.embeddings.search(query, 1)[0][0]
+            self.assertEqual(uid, self.embeddings.similarity(text, self.data)[0][0])
+
+        # Dissimilar search with SQL
+        embeddings = Embeddings({"path": "sentence-transformers/nli-mpnet-base-v2", "content": True})
+        embeddings.index([(uid, text, None) for uid, text in enumerate(self.data)])
+        result = embeddings.search("select id from txtai where similar('-lottery ticket') limit 1")[0]
+        self.assertEqual(result["id"], "3")
+
+        # Dissimilar search is only supported with dense indexes
+        for config in [{"keyword": True}, {"path": "sentence-transformers/nli-mpnet-base-v2", "hybrid": True}]:
+            embeddings = Embeddings(config)
+            embeddings.index([(uid, text, None) for uid, text in enumerate(self.data)])
+            with self.assertRaises(ValueError):
+                embeddings.search("-lottery ticket", 1)
+
+        # Dissimilar search is not supported with scalar quantization
+        embeddings = Embeddings({"path": "sentence-transformers/nli-mpnet-base-v2", "quantize": 1})
+        embeddings.index([(uid, text, None) for uid, text in enumerate(self.data)])
+        with self.assertRaises(ValueError):
+            embeddings.search("-lottery ticket", 1)
+
     def testEmpty(self):
         """
         Test empty index
@@ -310,6 +359,24 @@ class TestEmbeddings(unittest.TestCase):
         tokens = embeddings.explain("query", ["bright sky"])[0]["tokens"]
         self.assertEqual([token for token, _ in tokens], ["bright", "sky"])
         self.assertTrue(np.allclose([score for _, score in tokens], [1.4, 0.6]))
+
+    def testExplainTokenize(self):
+        """
+        Test explain prepares masked text the same way as the full text
+        """
+
+        vectors = {"query": [1.0, 0.0], "bright sky": [0.6, 0.8], "sky": [0.0, 1.0], "bright": [0.8, 0.6]}
+
+        def transform(data):
+            return [np.array(vectors[text], dtype=np.float32) for text in data]
+
+        # String tokenization lowercases text and removes stop words
+        embeddings = Embeddings({"method": "external", "transform": transform, "tokenize": True})
+
+        # "The" is removed by tokenization, masking it doesn't change the text the model sees
+        tokens = embeddings.explain("query", ["The Bright sky"])[0]["tokens"]
+        self.assertEqual([token for token, _ in tokens], ["The", "Bright", "sky"])
+        self.assertTrue(np.allclose([score for _, score in tokens], [0.0, 0.6, -0.2]))
 
     def testExternal(self):
         """
@@ -667,6 +734,18 @@ class TestEmbeddings(unittest.TestCase):
                 self.assertEqual([embeddings.graph.attribute(node, "id") for node in range(3)], ["d0", "d1", "d2"])
             else:
                 self.assertEqual(embeddings.scoring.search("gamma", 1)[0][0], 2)
+
+    def testNonPositiveLimit(self):
+        """Nonpositive search limits return no matches in single and batched queries."""
+
+        embeddings = Embeddings({"keyword": True})
+        self.addCleanup(embeddings.close)
+        embeddings.index([(0, "apple pie", None), (1, "apple cake", None), (2, "berry pie", None)])
+
+        self.assertEqual(len(embeddings.search("apple", 2)), 2)
+        for limit in (0, -1):
+            self.assertEqual(embeddings.search("apple", limit), [])
+            self.assertEqual(embeddings.batchsearch(["apple", "pie"], limit), [[], []])
 
     def testOffset(self):
         """

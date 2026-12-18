@@ -113,6 +113,25 @@ class TestRAG(unittest.TestCase):
         answers = rag([(question, question, question, True)], data)
         self.assertTrue(data[answers[0][2]].startswith("Giants hit 3 HRs"))
 
+    def testOutputsReferenceSearch(self):
+        """
+        Test reference field with context sources that can't score text
+        """
+
+        embeddings = Embeddings(keyword=True, content=True)
+        embeddings.index(self.data)
+
+        def search(queries, limit):
+            return embeddings.batchsearch(queries, limit)
+
+        # Keyword-only index and search function, references use the best search match
+        for similarity in [embeddings, search]:
+            rag = RAG(similarity, lambda prompts: ["3"] * len(prompts), output="reference")
+            answer = rag("How many home runs did the Giants hit?")
+            self.assertEqual(answer, {"answer": "3", "reference": "0"})
+
+        embeddings.close()
+
     def testPrompt(self):
         """
         Test a user prompt with templating
@@ -140,7 +159,7 @@ class TestRAG(unittest.TestCase):
 
         rag = RAG(
             self.embeddings,
-            "sshleifer/tiny-gpt2",
+            "neuml/tiny-gpt2",
             system="You are a friendly assistant",
             template="""
               Answer the following question and return a number.
@@ -197,12 +216,18 @@ class TestRAG(unittest.TestCase):
         """
 
         # Create rag instance
-        rag = RAG(Similarity("prajjwal1/bert-medium-mnli"), Questions("distilbert-base-cased-distilled-squad"))
+        similarity, questions = Similarity("prajjwal1/bert-medium-mnli"), Questions("distilbert-base-cased-distilled-squad")
+        rag = RAG(similarity, questions)
 
         question = "How many home runs?"
 
         answers = rag([(question, "HRs", question, True)], self.data)
         self.assertTrue(answers[0][1].startswith("Giants hit 3 HRs"))
+
+        # Test reference field with a Similarity pipeline
+        rag = RAG(similarity, questions, output="reference")
+        answers = rag([(question, "HRs", question, True)], self.data)
+        self.assertTrue(self.data[answers[0][2]].startswith("Giants hit 3 HRs"))
 
     def testSnippet(self):
         """

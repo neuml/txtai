@@ -48,6 +48,7 @@ from txtai.agent.pydanticai.tool import PydanticTool
 from txtai.agent.smolagents import SmolagentsTool
 from txtai.agent.tool import BashTool, DocstringError, MCPTool, QuestionTool, Tool, ToolFactory, ToolSchema, TypeHintError, WebSearchTool
 from txtai.embeddings import Embeddings
+from txtai.pipeline import Textractor
 
 # agents.md content
 AGENTS = """
@@ -64,6 +65,7 @@ Says hello world
 """
 
 
+# pylint: disable=C0302
 class TestAgent(unittest.TestCase):
     """
     Agent tests.
@@ -1011,7 +1013,7 @@ class TestAgent(unittest.TestCase):
         Test loading and running the tools of a MCP server
         """
 
-        server = MCPServer("test")
+        server = mcpserver()
 
         # pylint: disable=W0612
         @server.tool(description="Sorts values")
@@ -1056,7 +1058,7 @@ class TestAgent(unittest.TestCase):
         Test loading and running the tools of a MCP server that requires an Authorization header
         """
 
-        server = MCPServer("test")
+        server = mcpserver()
 
         # pylint: disable=W0612
         @server.tool(description="Echoes a value")
@@ -1101,7 +1103,7 @@ class TestAgent(unittest.TestCase):
         Test MCP tools return structured results and declare their output type
         """
 
-        server = MCPServer("test")
+        server = mcpserver()
 
         class Point(BaseModel):
             """
@@ -1176,6 +1178,57 @@ class TestAgent(unittest.TestCase):
         # Reading a non-existent file must raise FileNotFoundError
         with self.assertRaises(FileNotFoundError):
             ToolFactory.default("read")(os.path.join(tempfile.gettempdir(), "does_not_exist_file.txt"))
+
+    def testToolsReadText(self):
+        """
+        Test the read tool returns text file content unchanged
+        """
+
+        # Source file with indentation and characters that look like HTML markup
+        content = 'def compare(a, b):\n    if a<b:\n        return "<b>less</b> &amp; done"\n\n\n\n    return None\n'
+
+        path = os.path.join(tempfile.gettempdir(), "agent_tools_read.py")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(content)
+
+        tool = ToolFactory.default("read")
+        self.assertEqual(tool(path), content)
+
+        # HTML files still use text extraction
+        path = os.path.join(tempfile.gettempdir(), "agent_tools_read.html")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write("<html><body><h1>Title</h1><p>Text</p></body></html>")
+
+        self.assertEqual(tool(path), "# Title\nText")
+
+        # Binary files also use text extraction
+        path = os.path.join(tempfile.gettempdir(), "agent_tools_read.bin")
+        for data in [b"\x00\x01\x02", b"\xff\xfe\xfd"]:
+            with open(path, "wb") as f:
+                f.write(data)
+
+            self.assertIsNone(tool.text(path))
+
+    def testToolsReadTextBackend(self):
+        """
+        Test the read tool detects HTML using the textractor file to HTML backend
+        """
+
+        # Text file with HTML content is parsed with text extraction
+        path = os.path.join(tempfile.gettempdir(), "agent_tools_read_backend.txt")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write("<html><body><p>Line 1</p>\n\n\n\n<p>Line 2</p></body></html>\n")
+
+        tool = ToolFactory.default("read")
+        self.assertEqual(tool(path), "Line 1\nLine 2")
+
+        # Without a backend, the textractor pipeline reads the file. Test both Unix and Windows line endings.
+        tool.textractor = Textractor(backend=None)
+        for data in [b"Line 1\n\n\n\nLine 2\n", b"Line 1\r\n\r\n\r\n\r\nLine 2\r\n"]:
+            with open(path, "wb") as f:
+                f.write(data)
+
+            self.assertEqual(tool(path), "Line 1\n\nLine 2")
 
     def testToolsSchema(self):
         """
@@ -1416,6 +1469,18 @@ class TestAgent(unittest.TestCase):
 
         with patch.object(tool, "fetch", return_value=b"<html></html>"), self.assertRaises(ValueError):
             tool("nothing")
+
+
+def mcpserver():
+    """
+    Creates a MCP server for tests. MCPServer configures root logging at its log level, which defaults to INFO.
+    This server keeps the WARNING default, so the MCP SDK and HTTP client don't log every session and request.
+
+    Returns:
+        MCPServer
+    """
+
+    return MCPServer("test", log_level="WARNING")
 
 
 class Server:
