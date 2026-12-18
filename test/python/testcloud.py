@@ -232,6 +232,30 @@ class TestCloud(unittest.TestCase):
         for path in ["cloud.object", "cloud.object.tar.gz"]:
             self.runTests(path, {"provider": "local", "container": f"cloud.{time.time()}", "key": tempfile.gettempdir()})
 
+    def testObjectStorageExists(self):
+        """
+        Test object storage exists checks for an index in the container, not only for the container
+        """
+
+        with tempfile.TemporaryDirectory() as directory:
+            cloud = {"provider": "local", "container": "exists", "key": directory, "prefix": "first"}
+
+            embeddings = Embeddings(keyword=True, content=True)
+            embeddings.index(["first text", "second text"])
+            embeddings.save(os.path.join(directory, "local"), cloud)
+            embeddings.close()
+
+            # Index saved under this prefix
+            path = os.path.join(directory, "remote")
+            self.assertTrue(Embeddings().exists(path, cloud))
+
+            # Container exists without an index under this prefix
+            self.assertFalse(Embeddings().exists(path, {**cloud, "prefix": "second"}))
+
+            # Container exists without any index
+            os.makedirs(os.path.join(directory, "empty"))
+            self.assertFalse(Embeddings().exists(path, {"provider": "local", "container": "empty", "key": directory}))
+
     def testObjectStorageNested(self):
         """
         Test object storage save and load with files in subdirectories
