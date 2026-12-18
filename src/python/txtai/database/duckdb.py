@@ -186,12 +186,22 @@ class DuckDB(Embedded):
             query, parameters = args
 
             # Match all named parameters in a single pass, so values are listed in the order they appear in the query
+            #   - Skip quoted literals, quoted identifiers and :: type casts
             #   - Match on a word boundary, bind parameters can be followed by any non-word character, i.e. `in (:x)`
             params = []
             if parameters:
-                pattern = r"\:(" + "|".join(re.escape(key) for key in parameters) + r")\b"
-                params = [parameters[match.group(1)] for match in re.finditer(pattern, query)]
-                query = re.sub(pattern, "?", query)
+                keys = "|".join(re.escape(key) for key in sorted(parameters, key=len, reverse=True))
+                pattern = rf"'(?:''|[^'])*'|\"(?:\"\"|[^\"])*\"|::|:({keys})\b"
+
+                def replace(match):
+                    key = match.group(1)
+                    if key is not None:
+                        params.append(parameters[key])
+                        return "?"
+
+                    return match.group(0)
+
+                query = re.sub(pattern, replace, query)
 
             # Repack query and parameter list
             args = (query, params)
