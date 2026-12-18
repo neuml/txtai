@@ -1013,7 +1013,7 @@ class TestAgent(unittest.TestCase):
         Test loading and running the tools of a MCP server
         """
 
-        server = MCPServer("test")
+        server = mcpserver()
 
         # pylint: disable=W0612
         @server.tool(description="Sorts values")
@@ -1058,7 +1058,7 @@ class TestAgent(unittest.TestCase):
         Test loading and running the tools of a MCP server that requires an Authorization header
         """
 
-        server = MCPServer("test")
+        server = mcpserver()
 
         # pylint: disable=W0612
         @server.tool(description="Echoes a value")
@@ -1103,7 +1103,7 @@ class TestAgent(unittest.TestCase):
         Test MCP tools return structured results and declare their output type
         """
 
-        server = MCPServer("test")
+        server = mcpserver()
 
         class Point(BaseModel):
             """
@@ -1469,6 +1469,18 @@ class TestAgent(unittest.TestCase):
 
         with patch.object(tool, "fetch", return_value=b"<html></html>"), self.assertRaises(ValueError):
             tool("nothing")
+
+
+def mcpserver():
+    """
+    Creates a MCP server for tests. MCPServer configures root logging at its log level, which defaults to INFO.
+    This server keeps the WARNING default, so the MCP SDK and HTTP client don't log every session and request.
+
+    Returns:
+        MCPServer
+    """
+
+    return MCPServer("test", log_level="WARNING")
 
 
 class Server:
