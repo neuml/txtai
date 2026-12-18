@@ -86,13 +86,13 @@ class Tabular(Pipeline):
             if isinstance(item, dict):
                 dicts.append(item)
 
-            # List of dicts
+            # List of dicts - object dtype keeps integers exact when a field is missing
             elif isinstance(item, list):
-                df = pd.DataFrame(item)
+                df = pd.DataFrame(item, dtype=object)
                 results.append(self.process(df))
 
         if dicts:
-            df = pd.DataFrame(dicts)
+            df = pd.DataFrame(dicts, dtype=object)
             rows = self.process(df)
 
             # A single dict input returns all of its rows, same as a single CSV file input
