@@ -28,8 +28,7 @@ data:
 
 # Unit tests
 test:
-	#${PYTHON} -m unittest discover -v -s ${TEST_DIR}
-	python -m unittest -v testworkflow
+	${PYTHON} -m unittest discover -v -s ${TEST_DIR}
 
 # Run tests while calculating code coverage
 coverage:
