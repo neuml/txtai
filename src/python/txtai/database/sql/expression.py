@@ -72,6 +72,10 @@ class Expression:
             if Token.isseparator(token):
                 index += 1
 
+            # Skip nulls first/last sort keywords, these are not columns
+            elif Token.isnullsorder(tokens, x):
+                continue
+
             # Check if token is a square bracket
             elif Token.isbracket(token):
                 # Resolve bracket expression
