@@ -42,6 +42,19 @@ class TestTokenizer(unittest.TestCase):
         self.assertEqual(tokenizer("किताब"), ["कित", "िता", "ताब"])
         self.assertEqual(tokenizer("\u0301-cafe\u0301,tea"), ["caf", "afe", "fe\u0301", "tea"])
 
+    def testNgramStopwords(self):
+        """
+        Test stop words are removed before words are split into ngrams
+        """
+
+        # Default stop words
+        tokenizer = Tokenizer(ngrams=2, stopwords=True)
+        self.assertEqual(tokenizer("The cat"), ["ca", "at"])
+
+        # Custom stop words
+        tokenizer = Tokenizer(ngrams=3, stopwords=["there"])
+        self.assertEqual(tokenizer("There is the theme"), ["the", "the", "hem", "eme"])
+
     def testNgramTokenize(self):
         """
         Test ngram tokenization
