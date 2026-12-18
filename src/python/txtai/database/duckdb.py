@@ -192,16 +192,8 @@ class DuckDB(Embedded):
             if parameters:
                 keys = "|".join(re.escape(key) for key in sorted(parameters, key=len, reverse=True))
                 pattern = rf"'(?:''|[^'])*'|\"(?:\"\"|[^\"])*\"|::|:({keys})\b"
-
-                def replace(match):
-                    key = match.group(1)
-                    if key is not None:
-                        params.append(parameters[key])
-                        return "?"
-
-                    return match.group(0)
-
-                query = re.sub(pattern, replace, query)
+                params = [parameters[m.group(1)] for m in re.finditer(pattern, query) if m.group(1) is not None]
+                query = re.sub(pattern, lambda m: "?" if m.group(1) is not None else m.group(0), query)
 
             # Repack query and parameter list
             args = (query, params)
