@@ -302,8 +302,16 @@ class HTMLToMarkdown(Pipeline):
             if element.name != "li":
                 self.nested(element, article, elements)
             else:
-                # Unordered lists use dashes. Ordered lists use numbers.
-                count += step
+                # Unordered lists use dashes. Ordered lists use numbers. A value attribute on an
+                # ordered list item sets its number and following items continue from there.
+                if node.name == "ol" and element.has_attr("value"):
+                    try:
+                        count = int(element.get("value"))
+                    except ValueError:
+                        count += step
+                else:
+                    count += step
+
                 prefix = "-" if node.name == "ul" else f"{count}."
 
                 # Detach nested lists, these are formatted separately
