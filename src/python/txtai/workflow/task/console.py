@@ -16,9 +16,9 @@ class ConsoleTask(Task):
         # Run task
         outputs = super().__call__(elements, executor)
 
-        # Print inputs and outputs to console
-        print("Inputs:", json.dumps(elements, indent=2))
-        print("Outputs:", json.dumps(outputs, indent=2))
+        # Print inputs and outputs to console. Values that aren't JSON serializable (arrays, dates, images) are printed as strings.
+        print("Inputs:", json.dumps(elements, indent=2, default=str))
+        print("Outputs:", json.dumps(outputs, indent=2, default=str))
 
         # Return results
         return outputs
