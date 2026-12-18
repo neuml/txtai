@@ -203,6 +203,22 @@ class TestWorkflow(unittest.TestCase):
 
         self.assertIn("Sentence 2", output.getvalue())
 
+    def testConsoleWorkflowValues(self):
+        """
+        Test a console task with values that aren't JSON serializable
+        """
+
+        workflow = Workflow([ConsoleTask(), Task(lambda x: [np.array([1.5, 2.5]) for _ in x]), ConsoleTask()])
+
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            results = list(workflow([(1, datetime(2024, 1, 2), None)]))
+
+        # Elements pass through unmodified and are printed
+        self.assertEqual(results[0][1].tolist(), [1.5, 2.5])
+        self.assertIn("2024-01-02", output.getvalue())
+        self.assertIn("[1.5 2.5]", output.getvalue())
+
     def testExportWorkflow(self):
         """
         Test an export task
