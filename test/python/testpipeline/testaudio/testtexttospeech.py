@@ -4,11 +4,12 @@ TextToSpeech module tests
 
 import unittest
 
-from unittest.mock import call, patch
+from unittest.mock import MagicMock, call, patch
 
 import numpy as np
 
 from txtai.pipeline import TextToSpeech
+from txtai.pipeline.audio.texttospeech import ESPnet
 
 
 class TestTextToSpeech(unittest.TestCase):
@@ -105,3 +106,26 @@ class TestTextToSpeech(unittest.TestCase):
         for data, rate in chunks:
             np.testing.assert_array_equal(data, audio)
             self.assertEqual(rate, 24000)
+
+    def testESPnetSpeaker(self):
+        """
+        Test ESPnet multi-speaker sids coercion for int, str, and None speakers
+        """
+
+        pipeline = ESPnet.__new__(ESPnet)
+        pipeline.tokenizer = MagicMock(return_value=[1, 2, 3])
+        pipeline.tokenizer.punctuation.return_value = set()
+        pipeline.maxtokens = 512
+        pipeline.input = "text"
+        pipeline.params = {"text", "sids"}
+        pipeline.model = MagicMock()
+        pipeline.model.run.return_value = [np.array([0.1, -0.1], dtype=np.float32)]
+
+        for speaker, expected in [(15, 15), ("15", 15), (None, 1)]:
+            pipeline.model.run.reset_mock()
+            audio, rate = pipeline("hello", speaker)
+            self.assertEqual(rate, 22050)
+            self.assertEqual(len(audio), 2)
+            sids = pipeline.model.run.call_args[0][1]["sids"]
+            self.assertEqual(sids.dtype, np.int64)
+            np.testing.assert_array_equal(sids, np.array([expected], dtype=np.int64))

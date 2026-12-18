@@ -299,7 +299,8 @@ class ESPnet(SpeechPipeline):
         for i, x in enumerate(self.chunk(tokens, self.maxtokens, self.tokenizer.punctuation())):
             # Format input parameters
             params = {self.input: x}
-            params = {**params, **{"sids": np.array([speaker])}} if "sids" in self.params else params
+            if "sids" in self.params:
+                params["sids"] = np.array([int(speaker) if speaker is not None else 1], dtype=np.int64)
 
             # Run text through TTS model and save waveform
             output = self.model.run(None, params)
