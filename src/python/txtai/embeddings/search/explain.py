@@ -99,12 +99,13 @@ class Explain:
             text = result["text"]
             tokens = text if isinstance(text, list) else text.split()
 
-            # Create permutations of input text, masking each token to determine importance
+            # Create permutations of input text, masking each token to determine importance. Permutations have the same type
+            # as the input text, so the vector model prepares them the same way as the full text (i.e. tokenization).
             permutations = []
             for i in range(len(tokens)):
                 data = tokens.copy()
                 data.pop(i)
-                permutations.append([" ".join(data)])
+                permutations.append(data if isinstance(text, list) else " ".join(data))
 
             # Calculate similarity for the full text and each input text permutation. The full text similarity is the
             # baseline, since the result score can come from a different scoring method (i.e. hybrid or keyword scores).

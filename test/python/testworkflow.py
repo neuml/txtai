@@ -16,6 +16,7 @@ from datetime import datetime, timezone
 from itertools import product
 from pathlib import Path
 from unittest.mock import Mock, patch
+from urllib.request import pathname2url
 
 import numpy as np
 import torch
@@ -585,7 +586,7 @@ class TestWorkflow(unittest.TestCase):
             for flatten, prefix, safeopen in product((True, False), ("", "file://"), (False, directory)):
                 with self.subTest(flatten=flatten, prefix=prefix, safeopen=safeopen):
                     task = RetrieveTask(directory=os.path.join(directory, "output"), flatten=flatten, safeopen=safeopen)
-                    inputs = [Path(path).resolve().as_uri() if prefix else path for path in paths]
+                    inputs = [prefix + pathname2url(path) if prefix else path for path in paths]
                     results = list(Workflow([task])(inputs))
 
                     self.assertEqual([os.path.basename(path) for path in results], names)
@@ -1010,6 +1011,15 @@ class TestWorkflow(unittest.TestCase):
         task.merge = None
         results = np.array([x.numpy() for x in workflow(torch.tensor([2, 4, 6]))])
         self.assertTrue(np.array_equal(np.array(results), np.array([[4, 16, 36], [8, 64, 216]])))
+
+    def testTupleWorkflow(self):
+        """
+        Test tuple inputs are filtered and unpacked the same as list inputs
+        """
+
+        workflow = Workflow([Task(lambda values: [value.upper() for value in values], select="a")])
+        self.assertEqual(list(workflow(("abc", "xyz"))), ["ABC", "xyz"])
+        self.assertEqual(list(workflow(((1, "abc", None), (2, "xyz", None)))), [(1, "ABC", None), (2, "xyz", None)])
 
     def testUrlWorkflow(self):
         """
