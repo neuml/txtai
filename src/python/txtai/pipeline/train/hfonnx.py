@@ -51,7 +51,6 @@ class HFOnnx(Tensors):
 
         if isinstance(path, (list, tuple)):
             model, tokenizer = path
-            model = model.cpu()
         else:
             model = model(path)
             tokenizer = transformers.AutoTokenizer.from_pretrained(path)
@@ -175,7 +174,11 @@ class ModelWrapper(Module):
 
         super().__init__()
 
-        self.model = model.eval()
+        # Disable Hugging Face Hub CUDA kernels before moving to CPU
+        if hasattr(model, "set_use_kernels"):
+            model.set_use_kernels(False)
+
+        self.model = model.cpu().eval()
 
     # pylint: disable=W0221
     def forward(self, input_ids=None, attention_mask=None, token_type_ids=None):

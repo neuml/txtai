@@ -233,7 +233,7 @@ class Translation(HFModel):
         # Determine best translation model to use, load if necessary and return
         path = self.modelpath(source, target)
         if path not in self.models:
-            self.models[path] = self.load(path, "text2text-generation")
+            self.models[path] = self.load(path, "text2text-generation", use_safetensors=True)
 
         return (path,) + self.models[path]
 

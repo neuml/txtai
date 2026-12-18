@@ -140,7 +140,7 @@ class TestRAG(unittest.TestCase):
 
         rag = RAG(
             self.embeddings,
-            "sshleifer/tiny-gpt2",
+            "neuml/tiny-gpt2",
             system="You are a friendly assistant",
             template="""
               Answer the following question and return a number.

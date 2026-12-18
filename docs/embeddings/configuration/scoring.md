@@ -19,11 +19,16 @@ Sets the scoring method. Add custom scoring via setting this parameter to the fu
 
 ### pgtext
 ```yaml
+url: database url connection string, alternatively can be set via
+     SCORING_URL environment variable
 schema: database schema to store keyword index - defaults to being
         determined by the database
+table: database table to store keyword index - defaults to `scoring`
+language: text search configuration used to parse text and queries
+          (i.e. english or simple) - defaults to `english`
 ```
 
-Additional settings for Postgres full-text keyword indexes.
+Additional settings for Postgres full-text keyword indexes. See the [Postgres documentation](https://www.postgresql.org/docs/current/textsearch-configuration.html) for more information on text search configurations.
 
 ### sparse
 ```yaml
@@ -70,7 +75,7 @@ Sparse ANN backed by [milvus-lite](https://github.com/milvus-io/milvus-lite). St
 
 #### pgsparse
 
-Sparse ANN backed by Postgres. Supports same options as the [pgvector](../ann/#pgvector) ANN.
+Sparse ANN backed by Postgres. Supports same options as the [pgvector](../ann/#pgvector) ANN. The database url connection string can also be set via the SCORING_URL environment variable, which takes precedence over ANN_URL.
 
 #### zvecsparse
 ```yaml
@@ -125,6 +130,13 @@ Bayesian normalization references:
 
 - [https://github.com/instructkr/bb25](https://github.com/instructkr/bb25)
 - [https://github.com/cognica-io/bayesian-bm25](https://github.com/cognica-io/bayesian-bm25)
+
+## rrf
+```yaml
+rrf: int|float
+```
+
+Sets the constant `k` of the Reciprocal Rank Fusion used by [hybrid search](../../query/#similar-clause) when sparse scores are not normalized. Each index adds `weight / (k + rank)` to a result's score. Defaults to `0`. [Cormack, Clarke and Buettcher (2009)](https://dl.acm.org/doi/10.1145/1571941.1572114) use `60`, which gives more weight to results that both indexes return; a small `k` favors the top results of each index.
 
 ## tokenizer
 ```yaml

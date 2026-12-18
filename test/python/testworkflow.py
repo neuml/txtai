@@ -9,6 +9,7 @@ import io
 import os
 import tempfile
 import sys
+import threading
 import unittest
 
 from datetime import datetime, timezone
@@ -526,6 +527,15 @@ class TestWorkflow(unittest.TestCase):
         results = list(task([1, 2]))
         self.assertEqual(results, ["Widget", "Gadget"])
 
+    def testMergeWorkflowNumpy(self):
+        """
+        Test concat merge with NumPy array outputs
+        """
+
+        task = Task([lambda x: [np.array([1, 2]), np.array([3, 4])], lambda x: ["Widget", "Gadget"]], merge="concat")
+        results = list(task([1, 2]))
+        self.assertEqual(results, ["[1 2]. Widget", "[3 4]. Gadget"])
+
     def testNumpyListWorkflow(self):
         """
         Test a vstack merge of numpy and torch action outputs with list inputs
@@ -575,7 +585,8 @@ class TestWorkflow(unittest.TestCase):
             for flatten, prefix, safeopen in product((True, False), ("", "file://"), (False, directory)):
                 with self.subTest(flatten=flatten, prefix=prefix, safeopen=safeopen):
                     task = RetrieveTask(directory=os.path.join(directory, "output"), flatten=flatten, safeopen=safeopen)
-                    results = list(Workflow([task])([prefix + path for path in paths]))
+                    inputs = [Path(path).resolve().as_uri() if prefix else path for path in paths]
+                    results = list(Workflow([task])(inputs))
 
                     self.assertEqual([os.path.basename(path) for path in results], names)
                     for path, name in zip(results, names):
@@ -622,6 +633,27 @@ class TestWorkflow(unittest.TestCase):
                 self.assertTrue(os.path.isfile(path))
                 self.assertTrue(path.endswith("c.example.com"))
 
+    def testScheduleConcurrentWorkflows(self):
+        """
+        Test that every scheduled workflow runs when there are more schedules than CPUs
+        """
+
+        barrier, results = threading.Barrier(3, timeout=5), []
+
+        def run(**kwargs):
+            # Each schedule waits until all schedules are running
+            barrier.wait()
+            results.append(kwargs["elements"])
+
+        cron = {"cron": "* * * * * *", "iterations": 1}
+        config = {"workflow": {name: {"schedule": {**cron, "elements": [name]}, "tasks": ["nop"]} for name in ["a", "b", "c"]}}
+
+        with patch("os.cpu_count", return_value=1), patch("txtai.workflow.base.Workflow.schedule", side_effect=run):
+            app = Application(config)
+            app.wait()
+
+        self.assertEqual(sorted(results), [["a"], ["b"], ["c"]])
+
     def testScheduleElapsedWorkflow(self):
         """
         Test that an elapsed cron deadline still runs its scheduled task
@@ -651,6 +683,20 @@ class TestWorkflow(unittest.TestCase):
             workflow.schedule("* * * * * *", ["test"], 1)
 
         self.assertIn("FileNotFoundError", " ".join(logs.output))
+
+    def testScheduleFailedWorkflow(self):
+        """
+        Test that scheduler errors are logged
+        """
+
+        config = {"workflow": {"a": {"schedule": {"cron": "* * * * * *", "elements": ["a"], "iterations": 1}, "tasks": ["nop"]}}}
+
+        with self.assertLogs("txtai.app.base", level="ERROR") as logs:
+            with patch("txtai.workflow.base.CRONITER", False):
+                app = Application(config)
+                app.wait()
+
+        self.assertIn("ImportError", " ".join(logs.output))
 
     def testScheduleWorkflow(self):
         """

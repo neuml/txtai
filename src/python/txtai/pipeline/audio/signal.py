@@ -185,6 +185,10 @@ class Signal:
 
             offset += n
 
+        # Return an empty array when trimming an entirely silent input
+        if not any(active for _, active in chunks):
+            return audio[:0] if leading or trailing else audio
+
         # Find first and last active chunks
         start = next((i for i, (_, active) in enumerate(chunks) if active), 0) if leading else 0
         end = (len(chunks) - next((i for i, (_, active) in enumerate(chunks[::-1]) if active), 0)) if trailing else len(chunks)

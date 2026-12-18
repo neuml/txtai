@@ -105,6 +105,10 @@ class Search:
         if index:
             return self.subindex(queries, limit, weights, index)
 
+        # Dissimilar queries are only supported with dense indexes
+        if (self.scoring or not self.ann) and any(self.negate(query)[1] for query in queries):
+            raise ValueError("Dissimilar queries are only supported with dense indexes")
+
         # Use stored multi-vectors only when no dense or sparse index is available
         if self.multivector and not self.ann and not self.scoring:
             results = self.multivector.batchsearch(queries, limit)
@@ -160,7 +164,8 @@ class Search:
 
     def dense(self, queries, limit):
         """
-        Executes an dense vector search with an approximate nearest neighbor index.
+        Executes an dense vector search with an approximate nearest neighbor index. Queries that start
+        with "-" run a dissimilar search with the negated query vector.
 
         Args:
             queries: list of queries
@@ -170,16 +175,50 @@ class Search:
             list of (id, score) per query
         """
 
+        # Parse dissimilar queries
+        queries = [self.negate(query) for query in queries]
+        negate = [x for x, (_, dissimilar) in enumerate(queries) if dissimilar]
+
         # Convert queries to embedding vectors
-        embeddings = self.batchtransform((None, query, None) for query in queries)
+        embeddings = self.batchtransform((None, query, None) for query, _ in queries)
+
+        # Negate dissimilar query vectors
+        if negate:
+            if embeddings.dtype.kind == "u":
+                raise ValueError("Dissimilar queries are not supported with quantized vectors")
+
+            embeddings[negate] = -embeddings[negate]
 
         # Search approximate nearest neighbor index
         results = self.ann.search(embeddings, limit)
+
+        # Dissimilar scores are 1 - similarity
+        results = [[(i, 1 + score) for i, score in r] if queries[x][1] else r for x, r in enumerate(results)]
 
         # Require scores to be greater than 0
         results = [[(i, score) for i, score in r if score > 0] for r in results]
 
         return self.resolve(results)
+
+    def negate(self, query):
+        """
+        Parses a leading "-" from a query. A backslash escapes the "-". Index-only searches (graph indexing)
+        search the query as-is.
+
+        Args:
+            query: input query
+
+        Returns:
+            (query, True) for a dissimilar query, (query, False) otherwise
+        """
+
+        if isinstance(query, str) and not self.indexonly:
+            if query.startswith("\\-"):
+                return query[1:], False
+            if len(query) > 1 and query[0] == "-" and not query[1].isspace():
+                return query[1:], True
+
+        return query, False
 
     def sparse(self, queries, limit):
         """
@@ -236,11 +275,11 @@ class Search:
         # Parse queries
         queries = self.parse(queries)
 
-        # Override limit with query limit, if applicable
-        limit = max(limit, self.limit(queries, parameters))
+        # The largest query limit only sets the number of index candidates; each query keeps its own LIMIT or the limit parameter
+        candidates = max(limit, self.limit(queries, parameters))
 
         # Bulk index scan. The database query skips OFFSET rows, so add them to the number of candidates.
-        scan = Scan(self.search, limit + self.offset(queries, parameters), weights, index)(queries, parameters)
+        scan = Scan(self.search, candidates + self.offset(queries, parameters), weights, index)(queries, parameters)
 
         # Combine index search results with database search results
         results = []

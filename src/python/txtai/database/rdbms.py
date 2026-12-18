@@ -154,7 +154,8 @@ class RDBMS(Database):
             if name == alias or alias in sections:
                 return name
 
-            # Build alias clause
+            # Build alias clause, escaping double quotes in the alias
+            alias = alias.replace('"', '""')
             return f'{name} as "{alias}"'
 
         # Resolve expression
@@ -220,8 +221,9 @@ class RDBMS(Database):
         if orderby is not None:
             query += f" ORDER BY {orderby}"
 
-        # Default ORDER BY if not provided and similarity scores are available
-        if similarity and orderby is None:
+        # Default ORDER BY if not provided and similarity scores are available. Grouped rows
+        # don't have a single score, so skip it when the query has a GROUP BY clause.
+        if similarity and orderby is None and groupby is None:
             query += " ORDER BY score DESC"
 
         # Apply query limit

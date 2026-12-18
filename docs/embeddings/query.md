@@ -16,6 +16,20 @@ embeddings.search("wildlife")
 
 The queries above [search](../methods#txtai.embeddings.base.Embeddings.search) the index for similarity matches on `feel good story` and `wildlife`. If content storage is enabled, a list of `{**query columns}` is returned. Otherwise, a list of `(id, score)` tuples are returned.
 
+### Dissimilar search
+
+A query that starts with `-` runs a dissimilar search with dense indexes. The results are the least similar to the query text and the score is `1 - similarity`. Escape a leading hyphen with a backslash to search for it.
+
+```python
+# Least similar to feel good story
+embeddings.search("-feel good story")
+
+# Search for -1 degrees
+embeddings.search("\\-1 degrees")
+```
+
+Dissimilar search isn't supported with keyword, hybrid or quantized indexes. Approximate nearest neighbor backends such as `hnsw` and `annoy` are tuned for nearest matches and may need higher search settings (`efsearch`, `searchk`) for good results.
+
 ## SQL
 
 txtai supports more complex queries with SQL. This is only supported if [content storage](../configuration/database#content) is enabled. txtai has a translation layer that analyzes input SQL statements and combines similarity results with content stored in a relational database.
@@ -59,6 +73,8 @@ When a query orders results by score, its `offset` adds to the query limit.
 The index name is only applicable when [subindexes](../configuration/general/#indexes) are enabled. This specifies the index to use for the query.
 
 Weights sets the hybrid score weights when an index has both a sparse and dense index.
+
+When sparse scores are normalized, hybrid scores are a weighted sum of the dense and sparse scores (log-odds fusion with `bb25` normalization). Without normalization, results are combined with weighted [Reciprocal Rank Fusion](https://dl.acm.org/doi/10.1145/1571941.1572114), where each index adds `weight / (k + rank)`. `k` is set with the scoring [rrf](../configuration/scoring/#rrf) parameter and defaults to `0`.
 
 ### Dynamic columns
 

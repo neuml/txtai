@@ -226,6 +226,41 @@ class TestKeyword(unittest.TestCase):
 
             scoring.close()
 
+    def testDeleteStats(self):
+        """
+        Test that deleting string and token-list documents updates TFIDF/BM25 stats to match a fresh index
+        """
+
+        for method in ["bm25", "tfidf"]:
+            for docs in [
+                [(0, "red maple", None), (1, "red oak", None), (2, "blue spruce", None), (3, "red red pine", None)],
+                [(0, ["red", "maple"], None), (1, ["red", "oak"], None), (2, ["blue", "spruce"], None), (3, ["red", "red", "pine"], None)],
+            ]:
+                with self.subTest(method=method, is_str=isinstance(docs[0][1], str)):
+                    scoring = ScoringFactory.create({"method": method, "terms": True, "content": True})
+                    fresh = ScoringFactory.create({"method": method, "terms": True, "content": True})
+                    try:
+                        scoring.index(docs)
+                        scoring.delete([0])
+                        fresh.index(docs[1:])
+
+                        self.assertEqual(scoring.total, fresh.total)
+                        self.assertEqual(scoring.tokens, fresh.tokens)
+                        self.assertEqual(scoring.wordfreq, fresh.wordfreq)
+                        self.assertEqual(scoring.docfreq, fresh.docfreq)
+                        self.assertAlmostEqual(scoring.avgdl, fresh.avgdl)
+                        self.assertAlmostEqual(scoring.avgidf, fresh.avgidf)
+                        self.assertEqual(scoring.search("red", 3), fresh.search("red", 3))
+
+                        # Deleting all remaining docs resets aggregate stats cleanly
+                        scoring.delete([1, 2, 3])
+                        self.assertEqual(scoring.total, 0)
+                        self.assertEqual(scoring.tokens, 0)
+                        self.assertEqual(scoring.avgdl, 0)
+                    finally:
+                        scoring.close()
+                        fresh.close()
+
     def testInvalidBM25Parameters(self):
         """
         Test invalid BM25 k1/b parameters raise an error
@@ -355,6 +390,29 @@ class TestKeyword(unittest.TestCase):
         # Close scoring
         scoring.close()
 
+    @patch("sqlalchemy.orm.Query.params")
+    def testPGTextWildcard(self, query):
+        """
+        Test PGText wildcard terms are run as prefix matches
+        """
+
+        query.return_value = []
+
+        path = os.path.join(tempfile.gettempdir(), "pgtext-wildcard.sqlite")
+        scoring = ScoringFactory.create({"method": "pgtext", "url": f"sqlite:///{path}", "schema": "txtai"})
+        scoring.index((uid, {"text": text}, tags) for uid, text, tags in self.data)
+
+        for text, expected in [
+            ("bear", "bear"),
+            ("lott* ticket", "'lott':* & 'ticket'"),
+            ("lott:* conf**", "'lott':* & 'conf':*"),
+            ("it's* a\\b* * :*", "'it''s':* & 'a\\\\b':*"),
+        ]:
+            scoring.search(text)
+            self.assertEqual(query.call_args[0][0]["query"], expected)
+
+        scoring.close()
+
     def testSIF(self):
         """
         Test sif
@@ -428,7 +486,15 @@ class TestKeyword(unittest.TestCase):
                             scoring.load(copy)
                             self.assertEqual(scoring.count(), 2)
                             self.assertEqual(scoring.search(texts[0]), [])
-                            self.assertEqual(scoring.batchsearch(texts[1:]), expected[1:])
+                            if content:
+                                fresh = ScoringFactory.create(config)
+                                try:
+                                    fresh.index([(uid, text, None) for uid, text in zip(ids[1:], texts[1:])])
+                                    self.assertEqual(scoring.batchsearch(texts[1:]), fresh.batchsearch(texts[1:]))
+                                finally:
+                                    fresh.close()
+                            else:
+                                self.assertEqual(scoring.batchsearch(texts[1:]), expected[1:])
                         finally:
                             scoring.close()
 

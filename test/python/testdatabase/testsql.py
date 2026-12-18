@@ -139,6 +139,27 @@ class TestSQL(unittest.TestCase):
             results = [{"id": "number", "score": 1}, {"id": "text", "score": "2"}, {"id": "null", "score": None}]
             self.assertEqual([row["id"] for row in aggregate("select id, price as score from txtai", results)], ["text", "number", "null"])
 
+    def testAggregateDistinct(self):
+        """
+        Test Aggregate merges group by and distinct rows returned by multiple shards
+        """
+
+        aggregate = Aggregate()
+
+        # Each shard returns the same groups
+        results = [{"tag": "a"}, {"tag": "b"}, {"tag": "a"}, {"tag": "b"}]
+        self.assertEqual(aggregate("select tag from txtai group by tag", results), [{"tag": "a"}, {"tag": "b"}])
+        self.assertEqual(aggregate("select tag from txtai group by 1 order by tag desc", results), [{"tag": "b"}, {"tag": "a"}])
+
+        # Each shard returns the same distinct rows
+        self.assertEqual(aggregate("select distinct tag from txtai", results), [{"tag": "a"}, {"tag": "b"}])
+        self.assertEqual(aggregate("SELECT DISTINCT tag FROM txtai ORDER BY tag DESC", results), [{"tag": "b"}, {"tag": "a"}])
+
+        # Rows aren't merged when the group by column isn't selected
+        results = [{"text": "x"}, {"text": "x"}]
+        self.assertEqual(aggregate("select text from txtai group by tag", results), results)
+        self.assertEqual(aggregate("select text from txtai group by text, tag", results), results)
+
     def testAggregateEmptyResults(self):
         """
         Test Aggregate returns empty results for a SQL query with no results
@@ -335,6 +356,10 @@ class TestSQL(unittest.TestCase):
         self.assertSql("select", "select iif(a is null, 1, 0) x from txtai", "iif(json_extract(data, '$.a') is null, 1, 0) x")
         self.assertSql("select", "select a + null x from txtai", "json_extract(data, '$.a') + null x")
         self.assertSql("select", "select null x from txtai", "null x")
+
+        # Double quotes in generated aliases are escaped
+        self.assertSql("select", 'select coalesce(a, "none") from txtai', 'coalesce(json_extract(data, \'$.a\'), "none") as "coalesce(a, ""none"")"')
+        self.assertSql("select", 'select [say "hi"] from txtai', 'json_extract(data, \'$.say "hi"\') as "say ""hi"""')
 
         self.assertSql("where", "select id as myid from txtai where myid != 3 and a != 1", "myid != 3 and json_extract(data, '$.a') != 1")
         self.assertSql("where", "select txt T from txtai where t LIKE '%abc%'", "t LIKE '%abc%'")
@@ -736,6 +761,8 @@ class TestSQL(unittest.TestCase):
         self.assertSql("select", "select a*-1 as x from txtai", "json_extract(data, '$.a') * - 1 as x")
 
         # SQLite operators and keywords
+        self.assertSql("where", prefix + "where a == 1", "json_extract(data, '$.a') == 1")
+        self.assertSql("where", prefix + "where a==b and id == 1", "json_extract(data, '$.a') == json_extract(data, '$.b') and s.id == 1")
         self.assertSql("where", prefix + "where a glob 'a*'", "json_extract(data, '$.a') glob 'a*'")
         self.assertSql("where", prefix + "where a NOT GLOB 'a*'", "json_extract(data, '$.a') NOT GLOB 'a*'")
         self.assertSql("where", prefix + "where a regexp 'a'", "json_extract(data, '$.a') regexp 'a'")

@@ -6,6 +6,7 @@ import os
 import tempfile
 import unittest
 
+from functools import partial
 from unittest.mock import patch
 
 import numpy as np
@@ -89,6 +90,15 @@ class TestExternal(unittest.TestCase):
 
         model = VectorsFactory.create({"transform": lambda _: [[0.0, 1.0]]}, None)
         self.assertTrue(isinstance(model, External))
+
+    def testMethodTransform(self):
+        """
+        Test transform functions passed as bound methods, partials and callable instances
+        """
+
+        for transform in [Transform().__call__, partial(Transform.__call__, None), Transform(), Transform]:
+            model = VectorsFactory.create({"transform": transform}, None)
+            self.assertTrue(np.array_equal(model.encode(["test"]), np.array([[0.0, 1.0]])))
 
     def testPrecomputed(self):
         """

@@ -21,6 +21,15 @@ class TestArchive(unittest.TestCase):
     Archive tests.
     """
 
+    def testArchive(self):
+        """
+        Test supported archive extensions
+        """
+
+        archive = ArchiveFactory.create()
+
+        self.assertTrue(archive.isarchive("index.tar"))
+
     def testCompression(self):
         """
         Test compression format is used when provided

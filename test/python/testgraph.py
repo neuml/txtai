@@ -295,6 +295,29 @@ class TestGraph(unittest.TestCase):
         self.assertEqual(embeddings.graph.categories, ["vehicle", "animal"])
         self.assertEqual(embeddings.search("animal dog", 1, graph=True).categories, ["animal"])
 
+    def testDissimilar(self):
+        """
+        Test dissimilar search with graph indexing and similar clauses
+        """
+
+        # Graph indexing searches document text as-is
+        self.embeddings.index([(uid, f"-{text}" if uid == 3 else text, None) for uid, text in enumerate(self.data)])
+        self.assertEqual(self.embeddings.graph.edgecount(), 2)
+
+        # Dissimilar similar clause
+        self.embeddings.index([(uid, text, None) for uid, text in enumerate(self.data)])
+        results = self.embeddings.search(
+            """
+            MATCH (A)
+            WHERE SIMILAR(A, "-lottery ticket")
+            RETURN A
+            ORDER BY A.score DESC
+            LIMIT 1
+        """,
+            graph=True,
+        )
+        self.assertEqual(list(results.scan())[0], 3)
+
     def testEdges(self):
         """
         Test edges

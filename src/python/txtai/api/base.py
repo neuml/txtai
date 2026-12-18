@@ -50,6 +50,12 @@ class API(Application):
 
         return super().batchsearch(queries, limit, weights, index, parameters, graph)
 
+    def explain(self, query, texts=None, limit=None):
+        return super().explain(query, texts, self.limit(limit))
+
+    def batchexplain(self, queries, texts=None, limit=None):
+        return super().batchexplain(queries, texts, self.limit(limit))
+
     def add(self, documents):
         """
         Adds a batch of documents for indexing.

@@ -60,6 +60,72 @@ class TestDuckDB(Common.TestRDBMS):
             embeddings.search("select id from txtai where text = :x", parameters={"x": 1})
 
         self.assertIn("This error aborted the DuckDB transaction.", str(context.exception))
+        self.assertIn("the transaction has been rolled back", str(context.exception))
+
+        embeddings.close()
+
+    def testAbortedNoTransaction(self):
+        """
+        Test that a SQL error without an active transaction doesn't roll back anything
+        """
+
+        embeddings = Embeddings(keyword=True, content=self.backend)
+        embeddings.index([(0, "apple pie", None), (1, "banana bread", None)])
+
+        # End the active transaction, a failed statement outside of a transaction doesn't abort anything
+        embeddings.database.connection.commit()
+
+        with self.assertRaises(SQLError):
+            embeddings.search("select id from txtai where text = :x", parameters={"x": 1})
+
+        # Committed data is intact
+        self.assertEqual(embeddings.search("select id from txtai order by id"), [{"id": "0"}, {"id": "1"}])
+
+        embeddings.close()
+
+    def testAbortedRecover(self):
+        """
+        Test that an instance can be used again after a SQL error that aborts the transaction
+        """
+
+        index = os.path.join(tempfile.gettempdir(), f"embeddings.{self.backend}.recover")
+
+        embeddings = Embeddings(keyword=True, content=self.backend)
+        embeddings.index([(0, "apple pie", None), (1, "banana bread", None)])
+
+        # Commit data, then add an unsaved document
+        embeddings.save(index)
+        embeddings.upsert([(2, "cherry tart", None)])
+
+        with self.assertRaises(SQLError):
+            embeddings.search("select id from txtai where text = :x", parameters={"x": 1})
+
+        # Unsaved document is rolled back, committed data is intact
+        self.assertEqual(embeddings.search("select id from txtai order by id"), [{"id": "0"}, {"id": "1"}])
+
+        # Instance accepts new changes
+        embeddings.upsert([(3, "date cake", None)])
+        self.assertEqual(embeddings.search("select id from txtai order by id"), [{"id": "0"}, {"id": "1"}, {"id": "3"}])
+
+        embeddings.close()
+
+    def testAbortedUnsaved(self):
+        """
+        Test that an instance can be used again after a SQL error when the index was never saved
+        """
+
+        embeddings = Embeddings(keyword=True, content=self.backend)
+        embeddings.index([(0, "apple pie", None), (1, "banana bread", None)])
+
+        # Nothing was committed, so the rollback also removes the tables
+        with self.assertRaises(SQLError):
+            embeddings.search("select id from txtai where text = :x", parameters={"x": 1})
+
+        # Tables are recreated and the instance accepts new changes
+        self.assertEqual(embeddings.search("select id from txtai order by id"), [])
+
+        embeddings.upsert([(3, "date cake", None)])
+        self.assertEqual(embeddings.search("select id from txtai order by id"), [{"id": "3"}])
 
         embeddings.close()
 

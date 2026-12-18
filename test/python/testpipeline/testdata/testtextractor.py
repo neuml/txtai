@@ -48,7 +48,7 @@ class TestTextractor(unittest.TestCase):
         self.assertEqual(textractor(" a  b  c "), None)
 
         # Disable text cleaning
-        textractor = Textractor(cleantext=False, minlength=10)
+        textractor = Textractor(cleantext=False, minlength=5)
         self.assertEqual(textractor(" a  b  c "), " a  b  c ")
 
     def testConversionError(self):
@@ -332,6 +332,11 @@ class TestTextractor(unittest.TestCase):
                     f"2. A\n{number}. B\n{number + 1}. C",
                 )
 
+        self.assertMarkdown(
+            "<ol reversed><li>A</li><li value='7'>B</li><li>C</li></ol>",
+            "3. A\n7. B\n6. C",
+        )
+
     def testHTMLListStart(self):
         """
         Test ordered lists retain their starting number
@@ -351,6 +356,9 @@ class TestTextractor(unittest.TestCase):
                 self.assertMarkdown(f"<ol start='{start}'><li>Test1</li><li>Test2</li></ol>", "1. Test1\n2. Test2")
 
         self.assertMarkdown("<ul start='invalid'><li>Test1</li><li>Test2</li></ul>", "- Test1\n- Test2")
+
+        self.assertMarkdown("<ol reversed><li>Test1</li><li>Test2</li><li>Test3</li></ol>", "3. Test1\n2. Test2\n1. Test3")
+        self.assertMarkdown("<ol reversed start='10'><li>Test1</li><li>Test2</li></ol>", "10. Test1\n9. Test2")
 
     def testHTMLMetadataNoContent(self):
         """

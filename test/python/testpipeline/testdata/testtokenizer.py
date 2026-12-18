@@ -83,6 +83,14 @@ class TestTokenizer(unittest.TestCase):
             # Unicode Text Segmentation per Unicode Annex #29
             self.assertEqual(tokenizer(test), result)
 
+    def testStopwordCase(self):
+        """
+        Test custom stop words follow the tokenizer's lowercasing setting
+        """
+
+        self.assertEqual(Tokenizer(stopwords=["This"])("This is a test"), ["is", "a", "test"])
+        self.assertEqual(Tokenizer(lowercase=False, stopwords=["This"])("This is a test"), ["is", "a", "test"])
+
     def testStopwordCollections(self):
         """
         Test custom stop words supplied as collections
