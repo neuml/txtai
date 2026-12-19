@@ -19,8 +19,7 @@ class NumPy(ANN):
     Builds an ANN index backed by a NumPy array.
     """
 
-    # Each packed byte needs two int64 values during the bit count (16 MiB per block).
-    hammingbatch = 1 << 20
+    hammingbatch = 1 << 18
 
     def __init__(self, config):
         super().__init__(config)
@@ -226,52 +225,19 @@ class NumPy(ANN):
         # Count the set bits in each possible byte once per search.
         table = self.tensor(np.unpackbits(np.arange(256, dtype=np.uint8)[:, None], axis=1).sum(axis=1, dtype=np.int64))
         queries = self.tensor(queries)
-        count, rows = len(queries), len(self.backend)
 
-        # Keep complete vectors together, even when a single vector exceeds the target.
+        # Target 4 MiB for the two int64 lookup arrays, keeping each vector intact.
         pairs = max(1, self.hammingbatch // max(1, self.backend.shape[1]))
-        if count * rows <= pairs:
-            distances = self.hammingdistance(queries, self.backend, table)
-        else:
-            # Reduce each block before moving to the next. Only the distances need
-            # to span the full index so topn can rank all candidates together.
-            distances = self.emptydistances(count, rows)
-            batch = min(count, pairs)
-            step = pairs // batch
-            for start in range(0, count, batch):
-                for offset in range(0, rows, step):
-                    distances[start : start + batch, offset : offset + step] = self.hammingdistance(
-                        queries[start : start + batch], self.backend[offset : offset + step], table
-                    )
+        batch = max(1, min(len(queries), pairs))
+        step = pairs // batch
+        distances = self.emptydistances(len(queries), len(self.backend))
+        for i in range(0, len(queries), batch):
+            for j in range(0, len(self.backend), step):
+                delta = self.xor(queries[i : i + batch, None], self.backend[j : j + step])
+                distances[i : i + batch, j : j + step] = table[self.totype(delta, np.int64)].sum(axis=2)
 
         return self.clip(1.0 - (distances / (self.config["dimensions"] * 8)), 0.0, 1.0)
 
     def emptydistances(self, count, rows):
-        """
-        Allocates the Hamming distance matrix on the backend device.
-
-        Args:
-            count: number of queries
-            rows: number of indexed vectors
-
-        Returns:
-            Uninitialized integer distance matrix
-        """
-
+        """Allocates the query-by-row Hamming distance matrix."""
         return np.empty((count, rows), dtype=np.int64)
-
-    def hammingdistance(self, queries, vectors, table):
-        """
-        Counts differing bits for a block of packed vectors.
-
-        Args:
-            queries: query vectors
-            vectors: indexed vectors
-            table: number of set bits for each byte value
-
-        Returns:
-            Pairwise Hamming distances
-        """
-
-        delta = self.xor(queries[:, None], vectors)
-        return table[self.totype(delta, np.int64)].sum(axis=2)
