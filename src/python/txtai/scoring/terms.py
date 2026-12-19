@@ -162,14 +162,11 @@ class Terms:
 
         tokens = {}
 
-        # Add terms that haven't been written to the database yet
-        for term, (uids, freqs) in self.terms.items():
-            for x, uid in enumerate(uids):
-                if uid in indexids:
-                    tokens.setdefault(uid, []).extend([term] * freqs[x])
-
-        # Add terms stored in the database
+        # Read the terms from the database
         if self.cursor:
+            # Flush cached terms so the scan below sees every term
+            self.index()
+
             # Storage format is always little endian
             dtype = ">i8" if sys.byteorder == "big" else "<i8"
 
