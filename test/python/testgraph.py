@@ -295,6 +295,38 @@ class TestGraph(unittest.TestCase):
         self.assertEqual(embeddings.graph.categories, ["vehicle", "animal"])
         self.assertEqual(embeddings.search("animal dog", 1, graph=True).categories, ["animal"])
 
+    def testDeleteTopicRank(self):
+        """
+        Test topic ranks match topic positions after a delete
+        """
+
+        embeddings = Embeddings(
+            {
+                "method": "external",
+                "transform": lambda texts: [[1.0, 0.0] for _ in texts],
+                "content": True,
+                "functions": [{"name": "graph", "function": "graph.attribute"}],
+                "expressions": [{"name": "topicrank", "expression": "graph(indexid, 'topicrank')"}],
+                "graph": {"approximate": False, "topics": {"algorithm": "louvain", "resolution": 1}},
+            }
+        )
+        embeddings.index(["apple one", "apple two", "apple three", "apple four"])
+
+        # Delete the top ranked node and a node in the middle of the topic
+        graph = embeddings.graph
+        ids = list(graph.topics.values())[0]
+        embeddings.delete([ids[0], ids[2]])
+
+        ids = list(graph.topics.values())[0]
+        self.assertEqual(len(ids), 2)
+        self.assertEqual([graph.attribute(x, "topicrank") for x in ids], [0, 1])
+        self.assertEqual(len(embeddings.search("select id from txtai where topicrank = 0")), 1)
+
+        # New nodes are ranked last
+        embeddings.upsert([(10, "apple five", None)])
+        ids = list(graph.topics.values())[0]
+        self.assertEqual([graph.attribute(x, "topicrank") for x in ids], [0, 1, 2])
+
     def testDissimilar(self):
         """
         Test dissimilar search with graph indexing and similar clauses
