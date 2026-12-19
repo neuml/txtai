@@ -118,7 +118,8 @@ class Summary(HFModel):
         """
 
         # Normalize spacing after periods. Skip periods followed by a word character such as in decimals, abbreviations and domains.
-        text = re.sub(r"\s*\.(?!\w)\s*", ". ", text)
+        # Also skip periods followed by another period (ellipses) or a closing quote or bracket.
+        text = re.sub(r"\s*\.(?![\w.'\")\]])\s*", ". ", text)
         text = text.strip()
 
         return text

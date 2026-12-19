@@ -7,6 +7,7 @@ import os
 # Conditional import
 try:
     from ai_edge_litert.compiled_model import CompiledModel, HardwareAccelerator
+    from ai_edge_litert.environment import Environment, LogSeverity
     from tokenizers import Tokenizer
 
     LITERT = True
@@ -66,11 +67,15 @@ class LiteRT(Vectors):
 
                 tokenizer = Download()("/".join(path.split("/")[:2]), "tokenizer.json")
 
+        # Set log level
+        environment = Environment.create(min_logger_severity=LogSeverity.INFO if self.config.get("verbose") else LogSeverity.ERROR)
+
         # Load tokenizer and model
         tokenizer = Tokenizer.from_file(tokenizer) if os.path.exists(tokenizer) else Tokenizer.from_pretrained(tokenizer)
         model = CompiledModel.from_file(
             model,
             HardwareAccelerator.GPU | HardwareAccelerator.NPU | HardwareAccelerator.CPU if self.config.get("gpu", True) else HardwareAccelerator.CPU,
+            environment=environment,
         )
 
         # Calculate model batch size and max length

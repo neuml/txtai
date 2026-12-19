@@ -80,6 +80,15 @@ class TestSummary(unittest.TestCase):
             "the Federal Reserve raised its benchmark interest rate by 0.25 percentage points. inflation remains above the",
         )
 
+    def testSummaryEllipsisQuotes(self):
+        """
+        Test that summary cleaning keeps ellipses and periods before closing quotes and brackets
+        """
+
+        self.assertEqual(self.summary.clean('He said "stop." Then he left.'), 'He said "stop." Then he left.')
+        self.assertEqual(self.summary.clean("Results (see table.) are good."), "Results (see table.) are good.")
+        self.assertEqual(self.summary.clean("Wait... what happened ."), "Wait... what happened.")
+
     def testSummaryKwargs(self):
         """
         Test that additional keyword arguments are passed to the model

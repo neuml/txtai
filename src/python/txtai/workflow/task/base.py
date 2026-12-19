@@ -91,7 +91,8 @@ class Task:
             transformed data elements
         """
 
-        if isinstance(elements, list):
+        # Tuple inputs are sliced into tuple batches, handle them the same as lists
+        if isinstance(elements, (list, tuple)):
             return self.filteredrun(elements, executor)
 
         return self.run(elements, executor)
