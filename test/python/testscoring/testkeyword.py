@@ -127,6 +127,27 @@ class TestKeyword(unittest.TestCase):
         scoring.delete([0, len(self.data) + 100])
         self.assertNotIn(0, scoring.documents)
 
+    def testDeleteEmptyDocument(self):
+        """
+        Test that deleting a document with no tokens updates the document count
+        """
+
+        for content in [False, True]:
+            with self.subTest(content=content):
+                scoring = ScoringFactory.create({"method": "bm25", "terms": True, "content": content})
+                fresh = ScoringFactory.create({"method": "bm25", "terms": True, "content": content})
+                try:
+                    scoring.index([(0, "", None), (1, "hello world", None)])
+                    scoring.delete([0])
+                    fresh.index([(1, "hello world", None)])
+
+                    self.assertEqual(scoring.total, fresh.total)
+                    self.assertEqual(scoring.wordfreq, fresh.wordfreq)
+                    self.assertEqual(scoring.search("hello", 3), fresh.search("hello", 3))
+                finally:
+                    scoring.close()
+                    fresh.close()
+
     def testDeleteMixedTerms(self):
         """
         Test that common term scoring cannot restore deleted keyword results
@@ -265,27 +286,6 @@ class TestKeyword(unittest.TestCase):
                             finally:
                                 scoring.close()
                                 fresh.close()
-
-    def testDeleteEmptyDocument(self):
-        """
-        Test that deleting a document with no tokens updates the document count
-        """
-
-        for content in [False, True]:
-            with self.subTest(content=content):
-                scoring = ScoringFactory.create({"method": "bm25", "terms": True, "content": content})
-                fresh = ScoringFactory.create({"method": "bm25", "terms": True, "content": content})
-                try:
-                    scoring.index([(0, "", None), (1, "hello world", None)])
-                    scoring.delete([0])
-                    fresh.index([(1, "hello world", None)])
-
-                    self.assertEqual(scoring.total, fresh.total)
-                    self.assertEqual(scoring.wordfreq, fresh.wordfreq)
-                    self.assertEqual(scoring.search("hello", 3), fresh.search("hello", 3))
-                finally:
-                    scoring.close()
-                    fresh.close()
 
     def testInvalidBM25Parameters(self):
         """
