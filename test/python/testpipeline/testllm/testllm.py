@@ -4,11 +4,13 @@ LLM module tests
 
 import unittest
 
+from unittest.mock import Mock
+
 import torch
 
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
-from txtai.pipeline import LLM, Generation
+from txtai.pipeline import LLM, Generation, StreamingResponse
 
 # pylint: disable=C0411
 from utils import Utils
@@ -215,6 +217,26 @@ class TestLLM(unittest.TestCase):
 
         model = LLM("neuml/tiny-gpt2")
         self.assertIsInstance(" ".join(x for x in model("Hello, how are", stream=True)), str)
+
+    def testStreamFailure(self):
+        """Propagate failures before output, between prompts and after the last prompt."""
+
+        def generate(_texts, streamer, chunks, **_):
+            for text, end in chunks:
+                streamer.on_finalized_text(text, stream_end=end)
+            raise ValueError("generation failed")
+
+        for prompts, chunks in [
+            (["one"], []),
+            (["one", "two"], [("first", True), ("partial", False)]),
+            (["one"], [("answer", True)]),
+        ]:
+            with self.subTest(chunks=chunks):
+                response = StreamingResponse(Mock(side_effect=generate), prompts, None, chunks=chunks)
+                received = []
+                with self.assertRaisesRegex(ValueError, "generation failed"):
+                    received.extend(response())
+                self.assertEqual(received, [text for text, _ in chunks])
 
     def testStripThink(self):
         """
