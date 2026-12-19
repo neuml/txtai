@@ -257,8 +257,8 @@ class Sparse(Scoring):
         if self.normalizer:
             return [self.normalizer.bayes(result) if result else [] for result in scores]
 
-        # Default linear normalization
-        scale = 30.0 if isinstance(self.isnormalize, bool) else self.isnormalize
+        # Default linear normalization. A numeric normalize setting is a custom scale factor.
+        scale = 30.0 if isinstance(self.isnormalize, (bool, str, dict)) else self.isnormalize
 
         # Only the diagonal is needed. Bound the pairwise output of the vector model,
         # including for custom models that implement their own dot product.
