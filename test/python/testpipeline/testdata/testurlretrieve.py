@@ -27,6 +27,10 @@ class RequestHandler(BaseHTTPRequestHandler):
             redirect = "https://github.com/neuml/txtai"
         elif self.path == "/invalid":
             redirect = "http://127.0.0.1"
+        elif self.path == "/same":
+            redirect = "http://127.0.0.1:8006/headers"
+        elif self.path == "/cross":
+            redirect = "http://localhost:8006/headers"
         else:
             redirect = None
 
@@ -35,7 +39,11 @@ class RequestHandler(BaseHTTPRequestHandler):
             self.send_header("Location", redirect)
             self.end_headers()
         else:
-            response = "test".encode("utf-8")
+            # Echo back credential headers or return test data
+            if self.path == "/headers":
+                response = f"{self.headers.get('Authorization')}|{self.headers.get('Cookie')}".encode("utf-8")
+            else:
+                response = "test".encode("utf-8")
 
             self.send_response(200)
             self.send_header("content-type", "text/plain")
@@ -87,6 +95,27 @@ class TestURLRetrieve(unittest.TestCase):
         # Test invalid redirect
         with self.assertRaises(IOError):
             contextlib.closing(opener.open("http://127.0.0.1:8006/invalid"))
+
+    def testRedirectHeaders(self):
+        """
+        Test credential headers are only sent to the same origin on redirects
+        """
+
+        urlretrieve = URLRetrieve(headers={"Authorization": "Bearer token", "Cookie": "session=value"})
+
+        # Same origin redirect keeps credential headers
+        self.assertEqual(urlretrieve("http://127.0.0.1:8006/same"), b"Bearer token|session=value")
+
+        # Cross origin redirect drops credential headers
+        self.assertEqual(urlretrieve("http://127.0.0.1:8006/cross"), b"None|None")
+
+        # Validate origin checks
+        handler = SafeRedirectHandler(urlretrieve)
+        self.assertTrue(handler.sameorigin("http://example.com/a", "https://example.com/b"))
+        self.assertTrue(handler.sameorigin("https://example.com/a", "https://EXAMPLE.com:443/b"))
+        self.assertFalse(handler.sameorigin("https://example.com/a", "http://example.com/b"))
+        self.assertFalse(handler.sameorigin("https://example.com/a", "https://example.com:8443/b"))
+        self.assertFalse(handler.sameorigin("https://example.com/a", "https://other.com/b"))
 
     def testRetrieve(self):
         """

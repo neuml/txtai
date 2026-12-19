@@ -261,7 +261,8 @@ class SafeHTTPSHandler(HTTPSHandler):
 
 class SafeRedirectHandler(HTTPRedirectHandler):
     """
-    Custom HTTPRedirectHandler that runs safe open url validation for each redirect hop.
+    Custom HTTPRedirectHandler that runs safe open url validation for each redirect hop. Credential headers are
+    removed when a redirect goes to a different origin.
     """
 
     def __init__(self, instance):
@@ -280,4 +281,36 @@ class SafeRedirectHandler(HTTPRedirectHandler):
             raise IOError(f"Safeopen URL validation failed: url={newurl}")
 
         # Pass through when URL is safe
-        return super().redirect_request(req, fp, code, msg, headers, newurl)
+        request = super().redirect_request(req, fp, code, msg, headers, newurl)
+
+        # Don't forward credentials to a different origin
+        if request and not self.sameorigin(req.full_url, request.full_url):
+            for name in list(request.headers):
+                if name.lower() in ("authorization", "cookie", "proxy-authorization"):
+                    del request.headers[name]
+
+        return request
+
+    def sameorigin(self, url, newurl):
+        """
+        Checks if a redirect url has the same origin as the original url. An upgrade from http to https on the
+        same host and default ports is also considered the same origin.
+
+        Args:
+            url: original url
+            newurl: redirect url
+
+        Returns:
+            True if the origin is the same, False otherwise
+        """
+
+        url, newurl = urlparse(url), urlparse(newurl)
+        ports = {"http": 80, "https": 443}
+
+        # Origin with default ports resolved
+        scheme, host, port = url.scheme.lower(), url.hostname, url.port or ports.get(url.scheme.lower())
+        newscheme, newhost, newport = newurl.scheme.lower(), newurl.hostname, newurl.port or ports.get(newurl.scheme.lower())
+
+        # Same origin or http to https upgrade on default ports
+        upgrade = (scheme, port, newscheme, newport) == ("http", 80, "https", 443)
+        return host == newhost and ((scheme, port) == (newscheme, newport) or upgrade)
