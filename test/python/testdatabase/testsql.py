@@ -170,6 +170,50 @@ class TestSQL(unittest.TestCase):
         self.assertEqual(aggregate("select text from txtai group by tag", results), results)
         self.assertEqual(aggregate("select text from txtai group by text, tag", results), results)
 
+    def testAggregateDistinctFunctions(self):
+        """
+        Test Aggregate doesn't add or average functions over distinct values, the same value can be in multiple shards
+        """
+
+        aggregate = Aggregate()
+
+        # Both shards can have the same values
+        for function in ["count(distinct price)", "SUM(DISTINCT price)", "total(distinct price)", "avg(distinct price)"]:
+            with self.subTest(function=function):
+                with self.assertRaises(SQLError):
+                    aggregate(f"select {function} from txtai", [{function: 2}, {function: 3}])
+
+                # Alias
+                with self.assertRaises(SQLError):
+                    aggregate(f"select {function} as value from txtai", [{"value": 2}, {"value": 3}])
+
+                # Only one shard has matching rows
+                self.assertEqual(aggregate(f"select {function} from txtai", [{function: None}, {function: 3}]), [{function: 3}])
+
+        # A matching count(distinct) column can't be used to weight an average
+        query = "select count(distinct price), avg(distinct price) from txtai"
+        with self.assertRaises(SQLError):
+            aggregate(query, [{"count(distinct price)": 1, "avg(distinct price)": 1.0}, {"count(distinct price)": 2, "avg(distinct price)": 2.0}])
+
+        # Shards with no matching rows have a count of 0
+        query = "select count(distinct price) from txtai"
+        self.assertEqual(aggregate(query, [{"count(distinct price)": 0}, {"count(distinct price)": 3}]), [{"count(distinct price)": 3}])
+        self.assertEqual(aggregate(query, [{"count(distinct price)": 0}, {"count(distinct price)": 0}]), [{"count(distinct price)": 0}])
+
+        # Other functions can be 0 for matching rows, such as the sum of -1 and 1
+        with self.assertRaises(SQLError):
+            aggregate("select sum(distinct price) from txtai", [{"sum(distinct price)": 0}, {"sum(distinct price)": 3}])
+
+        # Groups in a single shard are kept
+        query = "select tag, count(distinct price) as c from txtai group by tag"
+        results = [{"tag": "a", "c": 2}, {"tag": "b", "c": 3}]
+        self.assertEqual(aggregate(query, results), results)
+
+        # The max and min over distinct values can be merged
+        query = "select max(distinct price), min(distinct price) from txtai"
+        results = [{"max(distinct price)": 1, "min(distinct price)": 1}, {"max(distinct price)": 2, "min(distinct price)": 0}]
+        self.assertEqual(aggregate(query, results), [{"max(distinct price)": 2, "min(distinct price)": 0}])
+
     def testAggregateEmptyResults(self):
         """
         Test Aggregate returns empty results for a SQL query with no results

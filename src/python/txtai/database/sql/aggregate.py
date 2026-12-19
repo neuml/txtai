@@ -4,6 +4,7 @@ Aggregate module
 
 import itertools
 import operator
+import re
 
 from functools import partial
 
@@ -141,6 +142,29 @@ class Aggregate(SQL):
 
         return sum(value * count for value, count in zip(values, counts)) / sum(counts)
 
+    def distinctvalue(self, column, values):
+        """
+        Combines per-shard/per-group values of an aggregate over distinct values. The same value can be in more than one
+        shard, so these results can't be added or averaged. This raises instead of returning a wrong number, unless
+        a single shard has matching rows.
+
+        Args:
+            column: aggregate column name
+            values: list of per-shard/per-group aggregate values
+
+        Returns:
+            combined value
+        """
+
+        # A count of 0 is a shard with no matching rows. For other functions, 0 can be the result of matching rows.
+        if column.lower().startswith("count("):
+            values = [value for value in values if value] or values[:1]
+
+        if len(values) > 1:
+            raise SQLError(f"{column} can't be combined from multiple shards")
+
+        return values[0]
+
     def aggregate(self, query, results, columns, expressions, aggcolumns):
         """
         Merges aggregate columns in results.
@@ -183,6 +207,8 @@ class Aggregate(SQL):
                     values, counts = [r[column] for r in matches], [r[countcolumn] for r in matches] if countcolumn else None
                     if not values:
                         row[column] = None
+                    elif re.match(r"(count|sum|total|avg)\(\s*distinct\b", expressions[column], re.IGNORECASE):
+                        row[column] = self.distinctvalue(expressions[column], values)
                     elif column in countcolumns:
                         row[column] = self.avg(expressions[column], values, counts)
                     else:
