@@ -448,6 +448,9 @@ class Graph:
             ids: node ids to delete
         """
 
+        # Topics with nodes removed
+        updates = set()
+
         for node in ids:
             # Remove existing node, if it exists
             if self.hasnode(node):
@@ -456,6 +459,7 @@ class Graph:
                 if topic and self.topics:
                     # Delete id from topic
                     self.topics[topic].remove(node)
+                    updates.add(topic)
 
                     # Also delete topic, if it's empty
                     if not self.topics[topic]:
@@ -467,6 +471,12 @@ class Graph:
 
                 # Delete node
                 self.removenode(node)
+
+        # Topic ranks are topic positions, update nodes that moved up
+        for topic in updates:
+            for r, node in enumerate(self.topics.get(topic, [])):
+                if self.attribute(node, "topicrank") != r:
+                    self.addattribute(node, "topicrank", r)
 
     def index(self, search, ids, similarity):
         """
