@@ -2,6 +2,7 @@
 Hugging Face module
 """
 
+from queue import SimpleQueue
 from threading import Thread
 
 from ...models import Models
@@ -231,26 +232,37 @@ class StreamingResponse:
     """
 
     def __init__(self, pipeline, texts, stop, **kwargs):
-        # Create streamer
-        self.stream = transformers.TextIteratorStreamer(pipeline.tokenizer, skip_prompt=True, skip_special_tokens=True, timeout=5)
-        kwargs["streamer"] = self.stream
+        self.output = SimpleQueue()
+        streamer = transformers.TextStreamer(pipeline.tokenizer, skip_prompt=True, skip_special_tokens=True)
+        streamer.on_finalized_text = self.on_finalized_text
+        kwargs["streamer"] = streamer
         kwargs["stop_strings"] = stop
-
-        # Create thread
-        self.thread = Thread(target=pipeline, args=[texts], kwargs=kwargs)
-
-        # Store number of inputs
-        self.length = len(texts)
+        self.thread = Thread(target=self.generate, args=(pipeline, texts, kwargs))
 
     def __call__(self):
-        # Start the process
         self.thread.start()
-
         return self
 
     def __iter__(self):
-        for _ in range(self.length):
-            yield from self.stream
+        # Keep the existing timeout for a stalled pipeline.
+        while (item := self.output.get(timeout=5)) is not None:
+            if isinstance(item, BaseException):
+                raise item
+
+            yield item
+
+    def on_finalized_text(self, text, stream_end=False):  # pylint: disable=unused-argument
+        """Queue decoded text. A prompt can end before the pipeline finishes postprocessing."""
+        self.output.put(text)
+
+    def generate(self, pipeline, texts, kwargs):
+        """Send the worker's outcome after all previously queued chunks."""
+        try:
+            pipeline(texts, **kwargs)
+        except BaseException as error:  # pylint: disable=broad-exception-caught
+            self.output.put(error)
+        else:
+            self.output.put(None)
 
 
 class SequencesPipeline(HFModel):
