@@ -19,7 +19,7 @@ class NumPy(ANN):
     Builds an ANN index backed by a NumPy array.
     """
 
-    hammingbatch = 1 << 18
+    hammingbatch = 1 << 18  # Packed bytes per XOR block
 
     def __init__(self, config):
         super().__init__(config)
@@ -222,22 +222,24 @@ class NumPy(ANN):
             scores
         """
 
-        # Count the set bits in each possible byte once per search.
-        table = self.tensor(np.unpackbits(np.arange(256, dtype=np.uint8)[:, None], axis=1).sum(axis=1, dtype=np.int64))
-        queries = self.tensor(queries)
+        # Count bits directly in packed bytes on NumPy 2 and use a lookup table otherwise.
+        queries = self.tensor(queries[:, None])
+        isnumpy = isinstance(self.backend, np.ndarray)
+        native = isnumpy and hasattr(np, "bitwise_count") and queries.dtype == self.backend.dtype == np.uint8
+        table = None if native else self.tensor(np.array([x.bit_count() for x in range(256)], dtype=np.int64))
 
         # Target 4 MiB for the two int64 lookup arrays, keeping each vector intact.
+        shape = (len(queries), len(self.backend))
+        distances = np.empty(shape, dtype=np.int64) if isnumpy else table.new_empty(shape)
         pairs = max(1, self.hammingbatch // max(1, self.backend.shape[1]))
         batch = max(1, min(len(queries), pairs))
         step = pairs // batch
-        distances = self.emptydistances(len(queries), len(self.backend))
         for i in range(0, len(queries), batch):
             for j in range(0, len(self.backend), step):
-                delta = self.xor(queries[i : i + batch, None], self.backend[j : j + step])
-                distances[i : i + batch, j : j + step] = table[self.totype(delta, np.int64)].sum(axis=2)
+                delta = self.xor(queries[i : i + batch], self.backend[j : j + step])
+                delta = np.bitwise_count(delta) if native else table[self.totype(delta, np.int64)]
+                distances[i : i + batch, j : j + step] = delta.sum(axis=2)
 
+        # Calculate score as 1.0 - percentage of different bits
+        # Bound score from 0 to 1
         return self.clip(1.0 - (distances / (self.config["dimensions"] * 8)), 0.0, 1.0)
-
-    def emptydistances(self, count, rows):
-        """Allocates the query-by-row Hamming distance matrix."""
-        return np.empty((count, rows), dtype=np.int64)
