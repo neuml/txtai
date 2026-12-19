@@ -96,6 +96,9 @@ class Torch(NumPy):
 
         return torch.topk(scores, limit, dim=1).indices
 
+    def emptydistances(self, count, rows):
+        return self.backend.new_empty((count, rows), dtype=torch.int64)
+
     def totype(self, array, dtype):
         return array.long() if dtype == np.int64 else array
 
