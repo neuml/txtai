@@ -236,9 +236,23 @@ class StreamingResponse:
         kwargs["streamer"] = self.stream
         kwargs["stop_strings"] = stop
 
+        def generate():
+            try:
+                pipeline(texts, **kwargs)
+            except Exception as error:  # pylint: disable=broad-exception-caught
+                if self.closed:
+                    raise
+
+                # Wake a caller waiting for the failed prompt's end marker.
+                self.error = error
+                self.stream.text_queue.put(self.stream.stop_signal)
+
         # Create thread
-        self.complete, self.error = False, None
-        self.thread = Thread(target=self.generate, args=(pipeline, texts, kwargs))
+        self.closed, self.error = False, None
+        self.thread = Thread(target=generate)
+
+        # Store number of inputs
+        self.length = len(texts)
 
     def __call__(self):
         # Start the process
@@ -247,23 +261,16 @@ class StreamingResponse:
         return self
 
     def __iter__(self):
-        # A prompt can end while the pipeline is still running or later chunks are buffered.
-        while not self.complete or not self.stream.text_queue.empty():
+        for _ in range(self.length):
             yield from self.stream
+            # A later prompt may already have buffered text.
+            if self.error is not None and self.stream.text_queue.empty():
+                break
 
+        self.closed = True
         if self.error is not None:
             error, self.error = self.error, None
             raise error
-
-    def generate(self, pipeline, texts, kwargs):
-        """Wake the iterator when the pipeline finishes, even if it failed before producing text."""
-        try:
-            pipeline(texts, **kwargs)
-        except BaseException as error:  # pylint: disable=broad-exception-caught
-            self.error = error
-        finally:
-            self.complete = True
-            self.stream.text_queue.put(self.stream.stop_signal)
 
 
 class SequencesPipeline(HFModel):

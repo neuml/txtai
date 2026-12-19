@@ -4,11 +4,14 @@ LLM module tests
 
 import unittest
 
+from unittest.mock import Mock
+
 import torch
 
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
 from txtai.pipeline import LLM, Generation
+from txtai.pipeline.llm.huggingface import StreamingResponse
 
 # pylint: disable=C0411
 from utils import Utils
@@ -216,9 +219,19 @@ class TestLLM(unittest.TestCase):
         model = LLM("neuml/tiny-gpt2")
         self.assertIsInstance(" ".join(x for x in model("Hello, how are", stream=True)), str)
 
-        # A generation error should reach the caller instead of timing out.
-        with self.assertRaisesRegex(ValueError, "max_new_tokens"):
-            list(model("Hello, how are", stream=True, max_new_tokens=-1))
+        # Report the length error when the prompt reaches the generation limit.
+        with self.assertRaisesRegex(ValueError, "max_length"):
+            list(model("hello " * 512, stream=True))
+
+    def testStreamEnd(self):
+        """The final prompt ends the stream even if postprocessing is still pending."""
+        response = StreamingResponse(Mock(side_effect=RuntimeError("postprocessing")), ["hello"], None)
+        response.stream.on_finalized_text("answer", stream_end=True)
+        self.assertEqual(list(response), ["answer"])
+
+        # A later failure still belongs to the worker.
+        with self.assertRaisesRegex(RuntimeError, "postprocessing"):
+            response.thread.run()
 
     def testStripThink(self):
         """
