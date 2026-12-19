@@ -176,6 +176,45 @@ class TestDuckDB(Common.TestRDBMS):
 
         embeddings.close()
 
+    def testParameters(self):
+        """
+        Test bind parameters alongside string literals, quoted identifiers and type casts
+        """
+
+        embeddings = Embeddings(keyword=True, content=self.backend)
+        embeddings.index(
+            [
+                {"id": "0", "text": "hello :x world"},
+                {"id": "1", "text": "it's :x here"},
+            ]
+        )
+
+        # String literal containing :x must not be rewritten
+        self.assertEqual(
+            embeddings.search("select id from txtai where text = 'hello :x world' and id = :x", parameters={"x": "0"}),
+            [{"id": "0"}],
+        )
+
+        # LIKE pattern containing :x must not be rewritten
+        self.assertEqual(
+            embeddings.search("select id from txtai where text like '%:x%' and id = :x", parameters={"x": "1"}),
+            [{"id": "1"}],
+        )
+
+        # Quoted identifier containing :x must not be rewritten
+        self.assertEqual(
+            embeddings.search('select id as "id:x" from txtai where id = :x', parameters={"x": "0"}),
+            [{"id:x": "0"}],
+        )
+
+        # DuckDB :: type cast matching a parameter name must not be rewritten
+        self.assertEqual(
+            embeddings.database.formatargs(("select id::varchar from txtai where id = :varchar", {"varchar": "0"})),
+            ("select id::varchar from txtai where id = ?", ["0"]),
+        )
+
+        embeddings.close()
+
     def testSaveTransaction(self):
         """
         Test changes made after a save are only persisted by the next save
