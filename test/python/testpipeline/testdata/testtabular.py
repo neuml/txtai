@@ -202,6 +202,30 @@ class TestTabular(unittest.TestCase):
         )
         self.assertEqual([row[0] for row in rows], ["a", 1, 2, 3, "c"])
 
+    def testMissingIDPreservesIntegers(self):
+        """
+        A missing ID must not round neighbouring integer IDs to the same float.
+        """
+
+        records = [{"id": 2**53, "text": "a"}, {"id": 2**53 + 1, "text": "b"}, {"text": "c"}]
+        tabular = Tabular("id", ["text"], True)
+        for rows in (tabular(records), tabular([records])[0]):
+            self.assertEqual([row[0] for row in rows[::2]], [2**53, 2**53 + 1, 2])
+            self.assertEqual(rows[3][1]["id"], 2**53 + 1)
+            self.assertIsNone(rows[5][1]["id"])
+
+    def testMissingIDOtherColumns(self):
+        """
+        Only the configured ID column needs to retain the original record values.
+        """
+
+        records = [{"key": 2**53, "count": 4}, {"key": 2**53 + 1}, {"count": 5}]
+        tabular = Tabular("key", ["count"], True)
+        for rows in (tabular(records), tabular([records])[0]):
+            self.assertEqual([row[0] for row in rows[::2]], [2**53, 2**53 + 1, 2])
+            self.assertEqual([row[1] for row in rows[::2]], ["4.0", None, "5.0"])
+            self.assertEqual([row[1]["count"] for row in rows[1::2]], [4.0, None, 5.0])
+
     def testNoColumns(self):
         """
         Test creating text without specifying columns

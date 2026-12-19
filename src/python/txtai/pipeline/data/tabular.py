@@ -88,12 +88,10 @@ class Tabular(Pipeline):
 
             # List of dicts
             elif isinstance(item, list):
-                df = pd.DataFrame(item)
-                results.append(self.process(df))
+                results.append(self.process(self.fromrecords(item)))
 
         if dicts:
-            df = pd.DataFrame(dicts)
-            rows = self.process(df)
+            rows = self.process(self.fromrecords(dicts))
 
             # A single dict input returns all of its rows, same as a single CSV file input
             if not isinstance(data, list):
@@ -102,6 +100,18 @@ class Tabular(Pipeline):
             results.extend(rows)
 
         return results[0] if not isinstance(data, list) else results
+
+    def fromrecords(self, records):
+        """
+        Builds a dataframe from records without rounding IDs when a value is missing.
+        """
+
+        df = pd.DataFrame(records)
+        if self.idcolumn is not None and self.idcolumn in df.columns and all(isinstance(record, dict) for record in records):
+            # Read IDs from the original records, not from the already inferred dataframe.
+            df[self.idcolumn] = pd.Series([record.get(self.idcolumn) for record in records], index=df.index, dtype=object)
+
+        return df
 
     def process(self, df):
         """
