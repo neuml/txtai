@@ -202,7 +202,7 @@ class TestTabular(unittest.TestCase):
             self.assertEqual(rows[3][1]["id"], 2**53 + 1)
             self.assertIsNone(rows[5][1]["id"])
 
-    def testMissingIDPreservesOtherColumnInference(self):
+    def testMissingIDOtherColumns(self):
         """
         Only the configured ID column needs to retain the original record values.
         """
