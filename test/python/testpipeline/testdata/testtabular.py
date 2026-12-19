@@ -172,6 +172,18 @@ class TestTabular(unittest.TestCase):
 
         self.assertIsNone(data["metadata"])
 
+    def testMissingIDColumnFallsBack(self):
+        """
+        All rows omitting the configured ID column fall back to their row indexes
+        """
+
+        records = [{"text": "first"}, {"text": "second"}]
+
+        for textcolumns in (["text"], None):
+            with self.subTest(textcolumns=textcolumns):
+                rows = Tabular("id", textcolumns)(records)
+                self.assertEqual(rows, [(0, "first", None), (1, "second", None)])
+
     def testMissingIDFallsBack(self):
         """
         Rows without an ID (missing key, None or NaN) fall back to the row index

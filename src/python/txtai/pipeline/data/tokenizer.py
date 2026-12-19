@@ -138,8 +138,8 @@ class Tokenizer(Pipeline):
             # Text segmentation per Unicode Standard Annex #29
             tokens = regex.findall(self.segment, text)
 
-        # Stop words
-        if self.stopwords:
+        # Stop words, the ngram tokenizer removes them from words before they are split into ngrams
+        if self.stopwords and (self.whitespace or not self.ngrams):
             tokens = [token for token in tokens if token not in self.stopwords]
 
         return tokens
@@ -165,9 +165,12 @@ class Tokenizer(Pipeline):
         unique = self.ngrams.get("unique", False)
         edge = self.ngrams.get("edge", False)
 
+        # Words with stop words removed
+        words = (word for word in self.ngramwords(text) if not self.stopwords or word not in self.stopwords)
+
         # Generate ngrams
         ngrams = []
-        for word in self.ngramwords(text):
+        for word in words:
             word = f"{lpad}{word}{rpad}"
             for n in range(nmin, min(nmax, len(word)) + 1):
                 for x in range(0, len(word) - n + 1):

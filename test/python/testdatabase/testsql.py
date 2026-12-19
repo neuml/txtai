@@ -112,6 +112,16 @@ class TestSQL(unittest.TestCase):
         results = [{"COUNT(*)": 1, "Sum(price)": 1.0, "MAX(price)": 1.0}, {"COUNT(*)": 2, "Sum(price)": 5.0, "MAX(price)": 4.0}]
         self.assertEqual(aggregate(query, results), [{"COUNT(*)": 3, "Sum(price)": 6.0, "MAX(price)": 4.0}])
 
+        # The count() column weighting an avg() is matched without regard to the
+        # case of the column name inside the parentheses, in either direction
+        query = "select count(Price), avg(price) from txtai"
+        results = [{"count(Price)": 2, "avg(price)": 100.0}, {"count(Price)": 8, "avg(price)": 10.0}]
+        self.assertEqual(aggregate(query, results), [{"count(Price)": 10, "avg(price)": 28.0}])
+
+        query = "select COUNT(price) as n, AVG(Price) as a from txtai"
+        results = [{"n": 2, "a": 100.0}, {"n": 8, "a": 10.0}]
+        self.assertEqual(aggregate(query, results), [{"n": 10, "a": 28.0}])
+
     def testAggregateDefaultSortNull(self):
         """
         Test default score ordering keeps NULLs last and preserves equal-score order
