@@ -144,7 +144,7 @@ extras["pipeline"] = (
 extras["scoring"] = ["sqlalchemy>=2.0.20"]
 
 extras["vectors"] = [
-    "ai-edge-litert>=2.1.5",
+    "ai-edge-litert>=2.5.0",
     "litellm>=1.37.16",
     "llama-cpp-python>=0.2.75",
     "model2vec>=0.12.0",

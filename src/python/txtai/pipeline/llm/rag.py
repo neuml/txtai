@@ -446,14 +446,19 @@ class RAG(Pipeline):
             topn, reference = topns[x], None
 
             if topn:
-                # Build query from keyword terms and the answer text
-                query = f"{terms[x]} {answers[x][1]}"
+                # Default to the best search match, topn is sorted by score
+                index = 0
 
-                # Compare answer to topns to find best match
-                scores, _, _ = self.score([query], [text for _, text, _ in topn])
+                # Compare answer to topns to find best match, if the similarity instance can score text
+                if self.scorable():
+                    # Build query from keyword terms and the answer text
+                    query = f"{terms[x]} {answers[x][1]}"
 
-                # Get top score index
-                index = scores[0][0][0]
+                    # Compare answer to topns to find best match
+                    scores, _, _ = self.score([query], [text for _, text, _ in topn])
+
+                    # Get top score index
+                    index = scores[0][0][0]
 
                 # Use matching topn id as reference
                 reference = topn[index][0]
@@ -462,6 +467,20 @@ class RAG(Pipeline):
             outputs.append((name, answer, reference))
 
         return outputs
+
+    def scorable(self):
+        """
+        Checks if the similarity instance can score a query against a list of text. This is True for similarity pipelines
+        and embeddings instances with a vector model. Search functions and keyword-only embeddings indexes can't score text.
+
+        Returns:
+            True if the similarity instance can score text, False otherwise
+        """
+
+        if isinstance(self.similarity, Similarity):
+            return True
+
+        return hasattr(self.similarity, "batchsimilarity") and (not hasattr(self.similarity, "findmodel") or self.similarity.findmodel() is not None)
 
     def terms(self, queries):
         """

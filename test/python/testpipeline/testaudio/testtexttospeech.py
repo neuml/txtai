@@ -29,6 +29,20 @@ class TestTextToSpeech(unittest.TestCase):
         self.assertGreater(len(speech), 0)
         self.assertEqual(rate, 22050)
 
+    def testESPnetSpeaker(self):
+        """
+        Test generating speech for text with a multi-speaker ESPnet model
+        """
+
+        tts = TextToSpeech("neuml/vctk-vits-onnx")
+
+        # Check that data is generated for integer and string speaker ids and when speaker isn't set
+        for speaker in [15, "15", None]:
+            speech, rate = tts("This is a test", speaker=speaker)
+
+            self.assertGreater(len(speech), 0)
+            self.assertEqual(rate, 22050)
+
     def testKokoro(self):
         """
         Test generating speech for text with a Kokoro model

@@ -16,7 +16,7 @@ import torch
 
 from transformers import AutoTokenizer, AutoModelForSequenceClassification
 
-from txtai.data import Data, Questions as QuestionsData, Texts
+from txtai.data import Data, Questions as QuestionsData, Sequences as SequencesData, Texts
 from txtai.models import Lemur, Models, PoolingFactory
 from txtai.pipeline import HFTrainer, Labels, LemurTrainer, Questions, Sequences
 
@@ -898,6 +898,20 @@ class TestTrainer(unittest.TestCase):
         sequences = Sequences((model, tokenizer))
         result = sequences("translate Run to Sleep: run")
         self.assertEqual(result.lower(), "sleep")
+
+    def testSeqSeqTargets(self):
+        """
+        Test sequence-sequence labels are tokenized with the target tokenizer
+        """
+
+        tokenizer = AutoTokenizer.from_pretrained("Helsinki-NLP/opus-mt-en-de")
+        data = [{"source": "This is a small test", "target": "Das ist ein kleiner Test"}]
+
+        train, _ = SequencesData(tokenizer, None, 512, None)(data, None, None, 1000)
+
+        # Marian models have separate source and target vocabularies
+        labels = tokenizer.convert_ids_to_tokens(train[0]["labels"])
+        self.assertEqual(labels, ["▁Das", "▁ist", "▁ein", "▁kleiner", "▁Test", "</s>"])
 
     def testSparseLabels(self):
         """
