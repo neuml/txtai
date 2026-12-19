@@ -180,6 +180,23 @@ class TestLLM(unittest.TestCase):
         # Raw prompts are echoed back in generated text
         self.assertEqual(model("Hello", defaultrole="prompt"), "there")
 
+    def testPromptTextNotEchoed(self):
+        """Keep prompt text inside a completion that does not echo the input."""
+
+        model = LLM("test", method="txtai.pipeline.Generation")
+        model.generator.execute = lambda texts, *args, **kwargs: [f"The answer is {text}." for text in texts]
+
+        self.assertEqual(model("42", defaultrole="prompt"), "The answer is 42.")
+        self.assertEqual(model(["42", "Paris"], defaultrole="prompt"), ["The answer is 42.", "The answer is Paris."])
+
+    def testPromptTextPrefix(self):
+        """An echoed raw prompt can follow the generation prefix."""
+
+        model = LLM("test", method="txtai.pipeline.Generation")
+        model.generator.execute = lambda texts, *args, **kwargs: [f"{kwargs['prefix']}{text} Answer: {text}" for text in texts]
+
+        self.assertEqual(model("Paris", prefix="City:", defaultrole="prompt"), "City: Answer: Paris")
+
     def testPromptTextRepeated(self):
         """
         Test that prompt text repeated by the model is kept in generated text for raw prompts
