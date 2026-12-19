@@ -107,6 +107,13 @@ class TestSparse(unittest.TestCase):
         }
         scoring = ScoringFactory.create(config)
         self.assertFalse(scoring.isbayes())
+
+        # Default normalization is applied to search results
+        scoring.index((uid, {"text": text}, tags) for uid, text, tags in self.data)
+        uid, score = scoring.search("lottery ticket", 1)[0]
+        self.assertEqual(uid, 4)
+        self.assertTrue(0.0 < score <= 1.0)
+
         scoring.close()
 
     def testEmpty(self):
