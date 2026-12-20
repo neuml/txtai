@@ -127,6 +127,27 @@ class TestKeyword(unittest.TestCase):
         scoring.delete([0, len(self.data) + 100])
         self.assertNotIn(0, scoring.documents)
 
+    def testDeleteEmptyDocument(self):
+        """
+        Test that deleting a document with no tokens updates the document count
+        """
+
+        for content in [False, True]:
+            with self.subTest(content=content):
+                scoring = ScoringFactory.create({"method": "bm25", "terms": True, "content": content})
+                fresh = ScoringFactory.create({"method": "bm25", "terms": True, "content": content})
+                try:
+                    scoring.index([(0, "", None), (1, "hello world", None)])
+                    scoring.delete([0])
+                    fresh.index([(1, "hello world", None)])
+
+                    self.assertEqual(scoring.total, fresh.total)
+                    self.assertEqual(scoring.wordfreq, fresh.wordfreq)
+                    self.assertEqual(scoring.search("hello", 3), fresh.search("hello", 3))
+                finally:
+                    scoring.close()
+                    fresh.close()
+
     def testDeleteMixedTerms(self):
         """
         Test that common term scoring cannot restore deleted keyword results
@@ -236,30 +257,35 @@ class TestKeyword(unittest.TestCase):
                 [(0, "red maple", None), (1, "red oak", None), (2, "blue spruce", None), (3, "red red pine", None)],
                 [(0, ["red", "maple"], None), (1, ["red", "oak"], None), (2, ["blue", "spruce"], None), (3, ["red", "red", "pine"], None)],
             ]:
-                with self.subTest(method=method, is_str=isinstance(docs[0][1], str)):
-                    scoring = ScoringFactory.create({"method": method, "terms": True, "content": True})
-                    fresh = ScoringFactory.create({"method": method, "terms": True, "content": True})
-                    try:
-                        scoring.index(docs)
-                        scoring.delete([0])
-                        fresh.index(docs[1:])
+                # Stats are updated from stored content and from the terms index, which is also covered
+                # once the terms are flushed to the database.
+                for content in [False, True]:
+                    for terms in [True, {"cachelimit": 0}]:
+                        with self.subTest(method=method, is_str=isinstance(docs[0][1], str), content=content, terms=terms):
+                            config = {"method": method, "terms": terms, "content": content}
+                            scoring = ScoringFactory.create(dict(config))
+                            fresh = ScoringFactory.create(dict(config))
+                            try:
+                                scoring.index(docs)
+                                scoring.delete([0])
+                                fresh.index(docs[1:])
 
-                        self.assertEqual(scoring.total, fresh.total)
-                        self.assertEqual(scoring.tokens, fresh.tokens)
-                        self.assertEqual(scoring.wordfreq, fresh.wordfreq)
-                        self.assertEqual(scoring.docfreq, fresh.docfreq)
-                        self.assertAlmostEqual(scoring.avgdl, fresh.avgdl)
-                        self.assertAlmostEqual(scoring.avgidf, fresh.avgidf)
-                        self.assertEqual(scoring.search("red", 3), fresh.search("red", 3))
+                                self.assertEqual(scoring.total, fresh.total)
+                                self.assertEqual(scoring.tokens, fresh.tokens)
+                                self.assertEqual(scoring.wordfreq, fresh.wordfreq)
+                                self.assertEqual(scoring.docfreq, fresh.docfreq)
+                                self.assertAlmostEqual(scoring.avgdl, fresh.avgdl)
+                                self.assertAlmostEqual(scoring.avgidf, fresh.avgidf)
+                                self.assertEqual(scoring.search("red", 3), fresh.search("red", 3))
 
-                        # Deleting all remaining docs resets aggregate stats cleanly
-                        scoring.delete([1, 2, 3])
-                        self.assertEqual(scoring.total, 0)
-                        self.assertEqual(scoring.tokens, 0)
-                        self.assertEqual(scoring.avgdl, 0)
-                    finally:
-                        scoring.close()
-                        fresh.close()
+                                # Deleting all remaining docs resets aggregate stats cleanly
+                                scoring.delete([1, 2, 3])
+                                self.assertEqual(scoring.total, 0)
+                                self.assertEqual(scoring.tokens, 0)
+                                self.assertEqual(scoring.avgdl, 0)
+                            finally:
+                                scoring.close()
+                                fresh.close()
 
     def testInvalidBM25Parameters(self):
         """
@@ -486,15 +512,13 @@ class TestKeyword(unittest.TestCase):
                             scoring.load(copy)
                             self.assertEqual(scoring.count(), 2)
                             self.assertEqual(scoring.search(texts[0]), [])
-                            if content:
-                                fresh = ScoringFactory.create(config)
-                                try:
-                                    fresh.index([(uid, text, None) for uid, text in zip(ids[1:], texts[1:])])
-                                    self.assertEqual(scoring.batchsearch(texts[1:]), fresh.batchsearch(texts[1:]))
-                                finally:
-                                    fresh.close()
-                            else:
-                                self.assertEqual(scoring.batchsearch(texts[1:]), expected[1:])
+                            # Scores must match a fresh index of the remaining documents
+                            fresh = ScoringFactory.create(config)
+                            try:
+                                fresh.index([(uid, text, None) for uid, text in zip(ids[1:], texts[1:])])
+                                self.assertEqual(scoring.batchsearch(texts[1:]), fresh.batchsearch(texts[1:]))
+                            finally:
+                                fresh.close()
                         finally:
                             scoring.close()
 
