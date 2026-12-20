@@ -295,6 +295,24 @@ class TestKeyword(unittest.TestCase):
                 self.assertEqual(len(results[0]), 2)
                 self.assertEqual(results[0], results[1])
 
+    def testNormalizeDefaultEdgeCases(self):
+        """
+        Test default normalization handles empty scores and non-positive maxscore
+        """
+
+        normalizer = Normalize({})
+
+        # Empty scores should return empty list
+        self.assertEqual(normalizer.default([], 1.0), [])
+        self.assertEqual(normalizer([], 1.0), [])
+
+        # Zero or negative avgscore should not divide by zero or produce negative scores
+        self.assertEqual(normalizer.default([("a", 1.0), ("b", 0.5)], 0.0), [("a", 0.0), ("b", 0.0)])
+        self.assertEqual(normalizer.default([("a", 1.0)], -1.0), [("a", 0.0)])
+
+        # Normal positive case remains unchanged
+        self.assertEqual(normalizer.default([("a", 2.0), ("b", 1.0)], 1.0), [("a", 2.0 / 3.0), ("b", 1.0 / 3.0)])
+
     def testNormalizeInvalid(self):
         """
         Test invalid normalize method raises instead of silently using default
@@ -313,24 +331,6 @@ class TestKeyword(unittest.TestCase):
         for config in [True, "default", "bayes", "bayesian", "bayesian-bm25", "bb25", {"method": "bayes", "alpha": 2.0}]:
             with self.subTest(config=config):
                 Normalize(config)
-
-    def testNormalizeDefaultEdgeCases(self):
-        """
-        Test default normalization handles empty scores and non-positive maxscore
-        """
-
-        normalizer = Normalize({})
-
-        # Empty scores should return empty list
-        self.assertEqual(normalizer.default([], 1.0), [])
-        self.assertEqual(normalizer([], 1.0), [])
-
-        # Zero or negative avgscore should not divide by zero or produce negative scores
-        self.assertEqual(normalizer.default([("a", 1.0), ("b", 0.5)], 0.0), [("a", 0.0), ("b", 0.0)])
-        self.assertEqual(normalizer.default([("a", 1.0)], -1.0), [("a", 0.0)])
-
-        # Normal positive case remains unchanged
-        self.assertEqual(normalizer.default([("a", 2.0), ("b", 1.0)], 1.0), [("a", 2.0 / 3.0), ("b", 1.0 / 3.0)])
 
     def testNotImplemented(self):
         """
