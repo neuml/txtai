@@ -39,7 +39,9 @@ class TestNumPy(DenseTest):
                     self.assertEqual(ann.count(), 2)
 
     def testHammingBlocks(self):
-        """Check Hamming scores and the largest XOR block on both backends."""
+        """
+        Test Hamming scores and the XOR block size on both backends
+        """
 
         data = np.arange(35, dtype=np.uint8).reshape(7, 5)
         expected = 1 - np.unpackbits(data[:, None] ^ data, axis=2).mean(axis=2)

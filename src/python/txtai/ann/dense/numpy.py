@@ -220,8 +220,14 @@ class NumPy(ANN):
         """
 
         queries = self.tensor(queries[:, None])
-        distances = self.emptydistances(len(queries))
         table = self.bittable(queries)
+
+        shape = (len(queries), len(self.backend))
+        if isinstance(self.backend, np.ndarray):
+            distances = np.empty(shape, dtype=np.int64)
+        else:
+            # Torch's lookup table already has the required dtype and device.
+            distances = table.new_empty(shape)
 
         for batch, rows in self.hammingblocks(len(queries)):
             delta = self.xor(queries[batch], self.backend[rows])
@@ -231,7 +237,15 @@ class NumPy(ANN):
         return self.clip(1.0 - distances / bits, 0.0, 1.0)
 
     def hammingblocks(self, count):
-        """Yields query and index slices that fit in one XOR block."""
+        """
+        Splits the queries and index rows into blocks of complete packed vectors.
+
+        Args:
+            count: number of queries
+
+        Returns:
+            generator of (query slice, row slice) pairs for each XOR block
+        """
 
         rows, width = self.backend.shape
         if not count or not rows:
@@ -247,7 +261,15 @@ class NumPy(ANN):
                 yield slice(query, query + querysize), slice(row, row + rowsize)
 
     def bittable(self, queries):
-        """Builds a byte lookup table unless NumPy can count bits directly."""
+        """
+        Builds a lookup table with the number of set bits in each possible byte.
+
+        Args:
+            queries: packed query vectors
+
+        Returns:
+            array of 256 int64 counts or None when NumPy can count bits directly
+        """
 
         if hasattr(np, "bitwise_count") and queries.dtype == self.backend.dtype == np.uint8:
             return None
@@ -255,14 +277,18 @@ class NumPy(ANN):
         return self.tensor(np.array([x.bit_count() for x in range(256)], dtype=np.int64))
 
     def bitcount(self, delta, table):
-        """Counts the set bits in each byte of an XOR block."""
+        """
+        Counts the differing bits in each byte of an XOR block.
+
+        Args:
+            delta: XOR of the packed queries and index rows
+            table: byte lookup table or None to count bits in place
+
+        Returns:
+            bit counts with the same shape as delta
+        """
 
         if table is None:
             return np.bitwise_count(delta, out=delta)
 
         return table[self.totype(delta, np.int64)]
-
-    def emptydistances(self, count):
-        """Allocates the query-by-row Hamming distance matrix."""
-
-        return np.empty((count, len(self.backend)), dtype=np.int64)
