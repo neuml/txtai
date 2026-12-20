@@ -222,24 +222,19 @@ class NumPy(ANN):
             scores
         """
 
-        # Count bits directly in packed bytes on NumPy 2 and use a lookup table otherwise.
+        count, rows = len(queries), len(self.backend)
         queries = self.tensor(queries[:, None])
-        isnumpy = isinstance(self.backend, np.ndarray)
-        native = isnumpy and hasattr(np, "bitwise_count") and queries.dtype == self.backend.dtype == np.uint8
+        native = hasattr(np, "bitwise_count") and queries.dtype == self.backend.dtype == np.uint8
         table = None if native else self.tensor(np.array([x.bit_count() for x in range(256)], dtype=np.int64))
+        distances = np.empty((count, rows), dtype=np.int64) if isinstance(self.backend, np.ndarray) else table.new_empty((count, rows))
 
-        # Target 4 MiB for the two int64 lookup arrays, keeping each vector intact.
-        shape = (len(queries), len(self.backend))
-        distances = np.empty(shape, dtype=np.int64) if isnumpy else table.new_empty(shape)
-        pairs = max(1, self.hammingbatch // max(1, self.backend.shape[1]))
-        batch = max(1, min(len(queries), pairs))
-        step = pairs // batch
-        for i in range(0, len(queries), batch):
-            for j in range(0, len(self.backend), step):
+        # Split the query batch only if it exceeds the budget for a single row.
+        batch = max(1, self.hammingbatch // (self.backend.shape[1] or 1))
+        step = max(1, batch // (count or 1))
+        for i in range(0, count, batch):
+            for j in range(0, rows, step):
                 delta = self.xor(queries[i : i + batch], self.backend[j : j + step])
-                delta = np.bitwise_count(delta) if native else table[self.totype(delta, np.int64)]
+                delta = np.bitwise_count(delta, out=delta) if native else table[self.totype(delta, np.int64)]
                 distances[i : i + batch, j : j + step] = delta.sum(axis=2)
 
-        # Calculate score as 1.0 - percentage of different bits
-        # Bound score from 0 to 1
         return self.clip(1.0 - (distances / (self.config["dimensions"] * 8)), 0.0, 1.0)
