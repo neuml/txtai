@@ -3,6 +3,7 @@ MCP imports
 """
 
 import asyncio
+import inspect
 import os
 
 from concurrent.futures import ThreadPoolExecutor
@@ -14,6 +15,7 @@ try:
     from mcp.client.sse import sse_client
     from mcp.client.streamable_http import streamable_http_client
     from mcp.shared._httpx_utils import create_mcp_http_client
+    from mcp.types import PaginatedRequestParams
 
     MCP = True
 except ImportError:
@@ -103,11 +105,44 @@ class MCPTool(Tool):
         # Streamable HTTP is the current transport. Servers that don't accept it are tried with the
         # HTTP+SSE transport it replaced, as the MCP specification recommends for backwards compatibility.
         try:
-            transport, tools = "streamable-http", MCPTool.run(url, "streamable-http", lambda session: session.list_tools(), headers)
+            transport, tools = "streamable-http", MCPTool.run(url, "streamable-http", MCPTool.listtools, headers)
         except Exception:  # pylint: disable=W0718
-            transport, tools = "sse", MCPTool.run(url, "sse", lambda session: session.list_tools(), headers)
+            transport, tools = "sse", MCPTool.run(url, "sse", MCPTool.listtools, headers)
 
-        return [MCPTool(url, tool, transport, headers) for tool in tools.tools]
+        return [MCPTool(url, tool, transport, headers) for tool in tools]
+
+    @staticmethod
+    async def listtools(session):
+        """
+        Lists all tools from a MCP client session, following pagination cursors when present.
+
+        Args:
+            session: initialized MCP ClientSession
+
+        Returns:
+            list of MCP tool definitions
+        """
+
+        tools, cursor, seen = [], None, set()
+        useparams = "params" in inspect.signature(session.list_tools).parameters
+
+        while True:
+            if cursor is None:
+                page = await session.list_tools()
+            elif useparams:
+                page = await session.list_tools(params=PaginatedRequestParams(cursor=cursor))
+            else:
+                page = await session.list_tools(cursor=cursor)
+
+            tools.extend(page.tools)
+
+            cursor = getattr(page, "nextCursor", None) or getattr(page, "next_cursor", None)
+            if not cursor or cursor in seen:
+                break
+
+            seen.add(cursor)
+
+        return tools
 
     @staticmethod
     def authorization(config):

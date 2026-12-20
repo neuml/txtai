@@ -2,11 +2,13 @@
 Agent MCP tool tests
 """
 
+import asyncio
 import os
 import time
 import unittest
 
 from threading import Thread
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from typing import Literal, Optional
@@ -21,6 +23,7 @@ try:
 except ImportError:
     from mcp.server.fastmcp import FastMCP as MCPServer
 
+from mcp.types import ListToolsResult, Tool as MCPToolSchema
 from txtai.agent.pydanticai.tool import PydanticTool
 from txtai.agent.smolagents import SmolagentsTool
 from txtai.agent.tool import MCPTool, ToolFactory
@@ -120,6 +123,70 @@ class TestMCP(unittest.TestCase):
                 # Loading fails without the header
                 with self.assertRaises(Exception):
                     ToolFactory.create({"tools": [url]})
+
+    def testToolsMCPPagination(self):
+        """
+        Test loading tools across multiple paginated list_tools responses
+        """
+
+        first = MCPToolSchema(name="first", description="First tool", inputSchema={"type": "object", "properties": {}})
+        second = MCPToolSchema(name="second", description="Second tool", inputSchema={"type": "object", "properties": {}})
+        third = MCPToolSchema(name="third", description="Third tool", inputSchema={"type": "object", "properties": {}})
+
+        # MCP 2.x style: params=PaginatedRequestParams(cursor=...) and next_cursor / nextCursor
+        class SessionV2:
+            """
+            Mock MCP 2.x session returning paginated tool lists.
+            """
+
+            def __init__(self):
+                self.cursors = []
+
+            async def list_tools(self, *, params=None):
+                """
+                Return paginated tools using MCP 2.x params style.
+                """
+
+                cursor = params.cursor if params else None
+                self.cursors.append(cursor)
+                if cursor is None:
+                    return ListToolsResult(tools=[first], nextCursor="page2")
+                if cursor == "page2":
+                    return ListToolsResult(tools=[second], nextCursor="page3")
+                return ListToolsResult(tools=[third], nextCursor=None)
+
+        session = SessionV2()
+        with patch.object(MCPTool, "run", side_effect=lambda url, transport, action, headers=None: asyncio.run(action(session))):
+            tools = MCPTool.load("http://127.0.0.1/mcp")
+
+        self.assertEqual([tool.name for tool in tools], ["first", "second", "third"])
+        self.assertEqual(session.cursors, [None, "page2", "page3"])
+
+        # MCP 1.x style: cursor=... and nextCursor, plus repeated cursor guard
+        class SessionV1:
+            """
+            Mock MCP 1.x session returning paginated tool lists with a repeated cursor.
+            """
+
+            def __init__(self):
+                self.cursors = []
+
+            async def list_tools(self, cursor=None):
+                """
+                Return paginated tools using MCP 1.x cursor style.
+                """
+
+                self.cursors.append(cursor)
+                if cursor is None:
+                    return SimpleNamespace(tools=[first], nextCursor="page2")
+                return SimpleNamespace(tools=[second], nextCursor="page2")
+
+        session = SessionV1()
+        with patch.object(MCPTool, "run", side_effect=lambda url, transport, action, headers=None: asyncio.run(action(session))):
+            tools = MCPTool.load("http://127.0.0.1/mcp")
+
+        self.assertEqual([tool.name for tool in tools], ["first", "second"])
+        self.assertEqual(session.cursors, [None, "page2"])
 
     def testToolsMCPStructured(self):
         """
