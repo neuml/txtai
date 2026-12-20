@@ -101,14 +101,15 @@ class Token:
         prior = Token.get(tokens, x - 1)
         token = tokens[x]
 
-        # True if prior token is not a separator, grouping token, distinct token, conditional keyword or logic separator and current token is
-        # either a column token or quoted token. Conditional keywords open an expression, end closes it like ")".
+        # True if prior token is not a separator, grouping token, distinct token, operator, conditional keyword or logic separator and
+        # current token is either a column token or quoted token. Conditional keywords open an expression, end closes it like ")".
         return (
             alias
             and x > 0
             and not Token.isseparator(prior)
             and not Token.isgroupstart(prior)
             and not Token.isdistinct(prior)
+            and not Token.isoperator(prior)
             and not (Token.isconditional(prior) and prior.lower() != "end")
             and not Token.islogicseparator(prior)
             and (Token.iscolumn(token) or Token.isquoted(token))
