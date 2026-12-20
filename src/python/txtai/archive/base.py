@@ -98,7 +98,7 @@ class Archive:
         """
 
         # Infer compression format from path if not provided
-        compression = compression if compression else path.lower().split(".")[-1]
+        compression = (compression if compression else path.split(".")[-1]).lower()
 
         # Create compression instance
         return Zip() if compression == "zip" else Tar(compression)

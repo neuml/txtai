@@ -58,6 +58,39 @@ class TestArchive(unittest.TestCase):
             # Check if file properly extracted
             self.assertTrue(os.path.exists(os.path.join(archive.path(), "test")))
 
+    def testCompressionOverride(self):
+        """
+        Test explicit compression overrides the file extension on save and load
+        """
+
+        with tempfile.TemporaryDirectory() as directory:
+            # Explicit tar compression should override a conflicting extension on load
+            for compression in ["bz2", "tar", "xz"]:
+                archive = ArchiveFactory.create()
+                with open(os.path.join(archive.path(), "test"), "w", encoding="utf-8") as f:
+                    f.write("test")
+
+                path = os.path.join(directory, f"override-{compression}.gz")
+                archive.save(path, compression)
+
+                extracted = ArchiveFactory.create()
+                extracted.load(path, compression)
+                self.assertTrue(os.path.exists(os.path.join(extracted.path(), "test")))
+
+            # Explicit uppercase ZIP compression should create and load a zip archive
+            archive = ArchiveFactory.create()
+            with open(os.path.join(archive.path(), "test"), "w", encoding="utf-8") as f:
+                f.write("test")
+
+            path = os.path.join(directory, "archive.bin")
+            archive.save(path, "ZIP")
+            with ZipFile(path, "r") as zfile:
+                self.assertIn("test", zfile.namelist())
+
+            extracted = ArchiveFactory.create()
+            extracted.load(path, "ZIP")
+            self.assertTrue(os.path.exists(os.path.join(extracted.path(), "test")))
+
     def testDirectory(self):
         """
         Test directory included in compressed files

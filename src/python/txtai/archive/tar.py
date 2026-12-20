@@ -31,8 +31,8 @@ class Tar(Compress):
             tar.add(path, arcname=".")
 
     def unpack(self, path, output):
-        # Infer compression type
-        compression = self.compression(path)
+        # Use compression format if provided, otherwise infer from input path
+        compression = self.compression(self.format if self.format else path)
 
         with tarfile.open(path, f"r:{compression}" if compression else "r") as tar:
             # Validate paths
