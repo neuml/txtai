@@ -67,8 +67,7 @@ class Generation:
             return self.cleanstream(results) if stripthink else results
 
         # Clean generated content. Only raw prompts are echoed back in generated content, chat messages are not.
-        prefix = kwargs.get("prefix") or ""
-        results = [self.clean(inputs[index], result, stripthink, prefix) for index, result in enumerate(results)]
+        results = [self.clean(inputs[x] if isinstance(inputs[x], str) else None, result, stripthink) for x, result in enumerate(results)]
 
         # Extract results based on inputs
         return results[0] if isinstance(text, str) or isinstance(text[0], dict) else results
@@ -147,7 +146,7 @@ class Generation:
         # Full response as content elements
         return list(self.stream(texts, maxlength, stream, stop, **kwargs))
 
-    def clean(self, prompt, result, stripthink, prefix=""):
+    def clean(self, prompt, result, stripthink):
         """
         Applies a series of rules to clean generated content.
 
@@ -155,15 +154,12 @@ class Generation:
             prompt: original input prompt
             result: result text
             stripthink: removes thinking text if true
-            prefix: optional text prepended to the raw prompt
 
         Returns:
             clean content
         """
 
-        text = result
-        if isinstance(prompt, str) and result.startswith(prefix + prompt):
-            text = prefix + result[len(prefix) + len(prompt) :]
+        text = result.removeprefix(prompt) if isinstance(prompt, str) else result
 
         # Replace thinking text, if necessary
         if stripthink:
