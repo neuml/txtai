@@ -18,7 +18,7 @@ import torch
 from smolagents import tool as smoltool
 
 from txtai.agent import Agent
-from txtai.agent.tool import BashTool, DocstringError, QuestionTool, Tool, ToolFactory, ToolSchema, TypeHintError, WebSearchTool
+from txtai.agent.tool import BashTool, DocstringError, QuestionTool, SkillTool, Tool, ToolFactory, ToolSchema, TypeHintError, WebSearchTool
 from txtai.embeddings import Embeddings
 from txtai.pipeline import Textractor
 
@@ -676,6 +676,44 @@ class TestTools(unittest.TestCase):
         for hint in [Literal[b"fast"], set[int], Empty, Pair]:
             with self.subTest(hint=hint), self.assertRaises(TypeHintError):
                 ToolSchema.hint(hint)
+
+    def testToolsSkill(self):
+        """
+        Test the skill tool parses YAML frontmatter delimited by standalone separator lines
+        """
+
+        with tempfile.TemporaryDirectory() as directory:
+            # Inline "---" inside frontmatter values and markdown body must not split the frontmatter
+            path = os.path.join(directory, "skill.md")
+            with open(path, "w", encoding="utf-8") as output:
+                output.write('---\nname: formatter\ndescription: "Formats sections split by --- dividers"\n---\n# Body\nUse --- here.\n')
+
+            tool = SkillTool(path)
+            self.assertEqual(tool.name, "formatter")
+            self.assertEqual(tool.description, "Formats sections split by --- dividers")
+            self.assertEqual(tool.target, "# Body\nUse --- here.\n")
+            self.assertIn("Use --- here.", tool("format text"))
+
+            # CRLF line endings with unquoted inline "---" also parse cleanly
+            with open(path, "wb") as output:
+                output.write(b"---\r\nname: crlf\r\ndescription: a --- b\r\n---\r\nBody\r\n")
+
+            tool = SkillTool(path)
+            self.assertEqual(tool.name, "crlf")
+            self.assertEqual(tool.description, "a --- b")
+            self.assertEqual(tool.target, "Body\n")
+
+            # Empty frontmatter returns an empty metadata dict instead of None
+            with open(path, "w", encoding="utf-8") as output:
+                output.write("---\n---\nBody\n")
+
+            self.assertEqual(tool.load(path), ({}, "Body\n"))
+
+            # Leading "---" without a closing separator line does not raise a ValueError
+            with open(path, "w", encoding="utf-8") as output:
+                output.write("---\nOnly markdown\n")
+
+            self.assertEqual(tool.load(path), ({}, "---\nOnly markdown\n"))
 
     def testToolsWebSearch(self):
         """

@@ -2,6 +2,8 @@
 Skill imports
 """
 
+import re
+
 from .base import Tool
 
 # Core library imports
@@ -72,10 +74,11 @@ class SkillTool(Tool):
         # Stores frontmatter metadata, if any
         metadata = {}
 
-        # Split by "---"" to separate frontmatter and markdown
-        if content.startswith("---"):
-            _, frontmatter, content = content.split("---", 2)
-            metadata = yaml.safe_load(frontmatter)
+        # Match YAML frontmatter bounded by standalone "---" lines
+        match = re.match(r"\A---[ \t]*\r?\n(.*?)^---[ \t]*(?:\r?\n|\Z)", content, re.DOTALL | re.MULTILINE)
+        if match:
+            metadata = yaml.safe_load(match.group(1)) or {}
+            content = content[match.end() :]
 
         # Return parsed metadata and content
         return metadata, content
