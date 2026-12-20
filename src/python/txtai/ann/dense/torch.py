@@ -99,6 +99,9 @@ class Torch(NumPy):
     def totype(self, array, dtype):
         return array.long() if dtype == np.int64 else array
 
+    def emptydistances(self, count):
+        return self.backend.new_empty((count, len(self.backend)), dtype=torch.int64)
+
     def settings(self):
         return {"torch": torch.__version__}
 

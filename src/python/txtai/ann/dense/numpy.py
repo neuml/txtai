@@ -19,7 +19,8 @@ class NumPy(ANN):
     Builds an ANN index backed by a NumPy array.
     """
 
-    hammingbatch = 1 << 18  # Packed bytes per XOR block
+    # Target size in bytes for each XOR block
+    hammingbatch = 256 * 1024
 
     def __init__(self, config):
         super().__init__(config)
@@ -209,32 +210,59 @@ class NumPy(ANN):
 
     def hammingscore(self, queries):
         """
-        Calculates a hamming distance score.
-
-        This is defined as:
-
-            score = 1.0 - (hamming distance / total number of bits)
+        Calculates the fraction of matching bits for each query and index row.
 
         Args:
-            queries: queries array
+            queries: packed query vectors
 
         Returns:
-            scores
+            Hamming similarity scores
         """
 
-        count, rows = len(queries), len(self.backend)
         queries = self.tensor(queries[:, None])
-        native = hasattr(np, "bitwise_count") and queries.dtype == self.backend.dtype == np.uint8
-        table = None if native else self.tensor(np.array([x.bit_count() for x in range(256)], dtype=np.int64))
-        distances = np.empty((count, rows), dtype=np.int64) if isinstance(self.backend, np.ndarray) else table.new_empty((count, rows))
+        distances = self.emptydistances(len(queries))
+        table = self.bittable(queries)
 
-        # Split the query batch only if it exceeds the budget for a single row.
-        batch = max(1, self.hammingbatch // (self.backend.shape[1] or 1))
-        step = max(1, batch // (count or 1))
-        for i in range(0, count, batch):
-            for j in range(0, rows, step):
-                delta = self.xor(queries[i : i + batch], self.backend[j : j + step])
-                delta = np.bitwise_count(delta, out=delta) if native else table[self.totype(delta, np.int64)]
-                distances[i : i + batch, j : j + step] = delta.sum(axis=2)
+        for batch, rows in self.hammingblocks(len(queries)):
+            delta = self.xor(queries[batch], self.backend[rows])
+            distances[batch, rows] = self.bitcount(delta, table).sum(axis=-1)
 
-        return self.clip(1.0 - (distances / (self.config["dimensions"] * 8)), 0.0, 1.0)
+        bits = self.config["dimensions"] * 8
+        return self.clip(1.0 - distances / bits, 0.0, 1.0)
+
+    def hammingblocks(self, count):
+        """Yields query and index slices that fit in one XOR block."""
+
+        rows, width = self.backend.shape
+        if not count or not rows:
+            return
+
+        # Each query-row pair needs one packed vector. Keep the queries together when possible.
+        capacity = max(1, self.hammingbatch // max(1, width))
+        querysize = min(count, capacity)
+        rowsize = capacity // querysize
+
+        for query in range(0, count, querysize):
+            for row in range(0, rows, rowsize):
+                yield slice(query, query + querysize), slice(row, row + rowsize)
+
+    def bittable(self, queries):
+        """Builds a byte lookup table unless NumPy can count bits directly."""
+
+        if hasattr(np, "bitwise_count") and queries.dtype == self.backend.dtype == np.uint8:
+            return None
+
+        return self.tensor(np.array([x.bit_count() for x in range(256)], dtype=np.int64))
+
+    def bitcount(self, delta, table):
+        """Counts the set bits in each byte of an XOR block."""
+
+        if table is None:
+            return np.bitwise_count(delta, out=delta)
+
+        return table[self.totype(delta, np.int64)]
+
+    def emptydistances(self, count):
+        """Allocates the query-by-row Hamming distance matrix."""
+
+        return np.empty((count, len(self.backend)), dtype=np.int64)
