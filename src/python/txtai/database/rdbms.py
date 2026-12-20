@@ -77,10 +77,14 @@ class RDBMS(Database):
     def reindex(self, config):
         if self.connection:
             # Set new configuration
+            column = self.text
             self.configure(config)
 
+            # Sections with the same id share a single JSON document. Keep the text of each section unless the text column changes.
+            keep = self.text == column and self.text not in (self.expressions or {})
+
             # Resolve text column
-            select = self.resolve(self.text)
+            select = "s.text" if keep else self.resolve(self.text)
 
             # Initialize reindex operation
             name = self.reindexstart()
@@ -97,8 +101,8 @@ class RDBMS(Database):
                     # Read JSON data, if provided
                     data = json.loads(data) if data and isinstance(data, str) else data
 
-                    # Add section text when the JSON data doesn't store the text column
-                    if isinstance(data, dict) and self.text not in data:
+                    # Use section text when the text column is unchanged or the JSON data doesn't store it
+                    if isinstance(data, dict) and (self.text not in data or (keep and text and isinstance(data[self.text], str))):
                         data[self.text] = text
 
                     # Stream data if available, otherwise use section text

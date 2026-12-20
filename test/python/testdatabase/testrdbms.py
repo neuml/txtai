@@ -808,6 +808,32 @@ class Common:
             self.assertEqual(result["text"], self.data[4])
             embeddings.close()
 
+        def testReindexSections(self):
+            """
+            Test reindex keeps the text of each section when sections share an id
+            """
+
+            for column in ["text", "body"]:
+                # Index multiple sections per id
+                config = {"keyword": True, "columns": {"text": column}}
+                embeddings = Embeddings({**config, "content": self.backend})
+                embeddings.index([(uid // 2, {column: text, "section": uid}) for uid, text in enumerate(self.data)])
+
+                # Reindex
+                embeddings.reindex(config)
+
+                # Test section text is unchanged
+                results = embeddings.search("select text from txtai order by indexid", len(self.data))
+                self.assertEqual([result["text"] for result in results], self.data)
+
+                # Search for best match, this is the first of two sections
+                result = embeddings.search("select id, text from txtai where similar('lottery ticket')", 1)[0]
+                self.assertEqual(result["id"], "2")
+                self.assertEqual(result["text"], self.data[4])
+
+                # Release the database before the next index is created
+                embeddings.close()
+
         def testReindexStore(self):
             """
             Test reindex when the JSON data doesn't store the text column
