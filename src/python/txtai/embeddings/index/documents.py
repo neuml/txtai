@@ -61,12 +61,10 @@ class Documents:
             documents
         """
 
-        # Create documents file if not already open, or reopen after iteration
+        # Create documents file if not already open
         # pylint: disable=R1732
         if not self.documents:
             self.documents = tempfile.NamedTemporaryFile(mode="wb", suffix=".docs", delete=False)
-        elif self.documents.closed:
-            self.documents = open(self.documents.name, "ab")
 
         # Add batch
         self.serializer.savestream(documents, self.documents)

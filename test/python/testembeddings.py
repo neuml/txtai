@@ -259,7 +259,7 @@ class TestEmbeddings(unittest.TestCase):
 
     def testDocuments(self):
         """
-        Test Documents queue handles empty queues, close before iteration, and adds after iteration
+        Test Documents handles empty queues and closing cleanly
         """
 
         # Empty queue can be iterated and closed cleanly
@@ -267,21 +267,12 @@ class TestEmbeddings(unittest.TestCase):
         self.assertEqual(list(docs), [])
         docs.close()
 
-        # Closing without iterating closes the temporary file handle before removing it
+        # Closing closes the temporary file handle before removing it
         docs.add([(0, "first", None)])
         handle = docs.documents
-        path = handle.name
         docs.close()
         self.assertTrue(handle.closed)
-        self.assertFalse(os.path.exists(path))
-        docs.close()
-
-        # Adding more batches after iterating appends to the queue
-        docs.add([(0, "first", None)])
-        self.assertEqual(list(docs), [(0, "first", None)])
-        docs.add([(1, "second", None)])
-        self.assertEqual(len(docs), 2)
-        self.assertEqual(list(docs), [(0, "first", None), (1, "second", None)])
+        self.assertFalse(os.path.exists(handle.name))
         docs.close()
 
     def testEmpty(self):
