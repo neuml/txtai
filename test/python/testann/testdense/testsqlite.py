@@ -89,6 +89,23 @@ class TestSQLite(DenseTest):
                 self.assertEqual(len(ann.search(data[:1], 5000)[0]), expected)
 
     @unittest.skipIf(platform.system() == "Darwin", "SQLite extensions not supported on macOS")
+    def testSQLiteNonPositiveLimit(self):
+        """
+        Test SQLite with zero and negative limits
+        """
+
+        model = self.backend("sqlite", length=10)
+
+        # Generate query vectors
+        queries = np.random.rand(2, 240).astype(np.float32)
+        self.normalize(queries)
+
+        for limit in (0, -1):
+            with self.subTest(limit=limit):
+                self.assertEqual(model.search(queries[:1], limit), [[]])
+                self.assertEqual(model.search(queries, limit), [[], []])
+
+    @unittest.skipIf(platform.system() == "Darwin", "SQLite extensions not supported on macOS")
     def testSQLiteQuantizeDisabled(self):
         """
         Test that quantize: false disables SQLite storage quantization
