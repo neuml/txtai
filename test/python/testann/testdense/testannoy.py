@@ -2,6 +2,10 @@
 Annoy ANN module tests
 """
 
+import numpy as np
+
+from txtai.ann import ANNFactory
+
 from .base import DenseTest
 
 
@@ -36,6 +40,21 @@ class TestAnnoy(DenseTest):
         for method in ["append", "delete"]:
             with self.assertRaisesRegex(NotImplementedError, f"{method} is not supported by the annoy backend"):
                 model.implements(method)
+
+    def testAnnoyNonPositiveLimit(self):
+        """
+        Test Annoy with zero and negative limits
+        """
+
+        ann = ANNFactory.create({"backend": "annoy", "dimensions": 2})
+        vectors = np.eye(2, dtype=np.float32)
+        ann.index(vectors)
+
+        self.assertEqual(ann.search(vectors, 1), [[(0, 1.0)], [(1, 1.0)]])
+        for limit in (0, -1):
+            with self.subTest(limit=limit):
+                self.assertEqual(ann.search(vectors[:1], limit), [[]])
+                self.assertEqual(ann.search(vectors, limit), [[], []])
 
     def testAnnoySetsOffset(self):
         """
