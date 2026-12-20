@@ -247,6 +247,31 @@ class TestKeyword(unittest.TestCase):
 
             scoring.close()
 
+    def testDeleteSIF(self):
+        """
+        Test that deleted documents don't count towards SIF term weights
+        """
+
+        # alpha is rare once the filler documents are deleted
+        docs = [(0, "alpha gamma", None), (1, "beta gamma", None), (2, "beta delta", None)]
+        filler = [(uid, "alpha alpha alpha", None) for uid in range(3, 8)]
+
+        for terms in [True, {"cachelimit": 0}]:
+            with self.subTest(terms=terms):
+                scoring = ScoringFactory.create({"method": "sif", "terms": terms})
+                fresh = ScoringFactory.create({"method": "sif", "terms": terms})
+                try:
+                    scoring.index(docs + filler)
+                    scoring.delete([uid for uid, _, _ in filler])
+                    fresh.index(docs)
+
+                    results = scoring.search("alpha beta", 3)
+                    self.assertEqual(results[0][0], 0)
+                    self.assertEqual(sorted(results), sorted(fresh.search("alpha beta", 3)))
+                finally:
+                    scoring.close()
+                    fresh.close()
+
     def testDeleteStats(self):
         """
         Test that deleting string and token-list documents updates TFIDF/BM25 stats to match a fresh index
