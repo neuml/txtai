@@ -236,8 +236,20 @@ class StreamingResponse:
         kwargs["streamer"] = self.stream
         kwargs["stop_strings"] = stop
 
+        def generate():
+            try:
+                pipeline(texts, **kwargs)
+            except Exception as error:  # pylint: disable=broad-exception-caught
+                if self.closed:
+                    raise
+
+                # Wake a caller waiting for the failed prompt's end marker.
+                self.error = error
+                self.stream.text_queue.put(self.stream.stop_signal)
+
         # Create thread
-        self.thread = Thread(target=pipeline, args=[texts], kwargs=kwargs)
+        self.closed, self.error = False, None
+        self.thread = Thread(target=generate)
 
         # Store number of inputs
         self.length = len(texts)
@@ -251,6 +263,14 @@ class StreamingResponse:
     def __iter__(self):
         for _ in range(self.length):
             yield from self.stream
+            # A later prompt may already have buffered text.
+            if self.error is not None and self.stream.text_queue.empty():
+                break
+
+        self.closed = True
+        if self.error is not None:
+            error, self.error = self.error, None
+            raise error
 
 
 class SequencesPipeline(HFModel):
