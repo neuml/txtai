@@ -76,8 +76,15 @@ class Normalize:
             normalized scores
         """
 
+        if not scores:
+            return []
+
         # Use average index score in max score calculation
         maxscore = min(scores[0][1] + avgscore, 6 * avgscore)
+
+        # Avoid division by zero or negative divisor
+        if maxscore <= 0:
+            return [(uid, 0.0) for uid, _ in scores]
 
         # Normalize scores between 0 - 1 using maxscore
         return [(uid, min(score / maxscore, 1.0)) for uid, score in scores]
