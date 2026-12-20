@@ -63,6 +63,10 @@ class GGML(ANN):
         self.backend.delete(ids)
 
     def search(self, queries, limit):
+        # Nonpositive limits have no matches and must not become negative slices
+        if limit <= 0:
+            return [[] for _ in queries]
+
         scores = self.backend.search(queries)
 
         # Get topn ids
