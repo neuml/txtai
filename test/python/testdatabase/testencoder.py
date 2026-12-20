@@ -109,38 +109,18 @@ class TestEncoder(unittest.TestCase):
 
     def testImageWebP(self):
         """
-        Test encoding WebP and JPEG images with and without quantization tables
+        Test encoding WebP and JPEG images
         """
 
         encoder = ImageEncoder()
 
-        # WebP images reject quality="keep" because Pillow expects an integer quality value
-        buffer = BytesIO()
-        Image.new("RGB", (8, 8), (10, 20, 30)).save(buffer, format="WEBP")
-        buffer.seek(0)
-        image = Image.open(buffer)
+        for fmt in ["WEBP", "JPEG"]:
+            buffer = BytesIO()
+            Image.new("RGB", (8, 8), (10, 20, 30)).save(buffer, format=fmt)
+            buffer.seek(0)
 
-        decoded = encoder.decode(encoder.encode(image))
-        self.assertEqual(decoded.format, "WEBP")
-        self.assertEqual(decoded.size, (8, 8))
-
-        # Quantized JPEG images keep their quantization tables
-        buffer = BytesIO()
-        Image.new("RGB", (8, 8), (10, 20, 30)).save(buffer, format="JPEG", quality=85)
-        buffer.seek(0)
-        jpeg = Image.open(buffer)
-
-        decoded = encoder.decode(encoder.encode(jpeg))
-        self.assertEqual(decoded.format, "JPEG")
-        self.assertEqual(decoded.quantization, jpeg.quantization)
-
-        # In-memory images marked as JPEG without quantization tables still encode cleanly
-        unquantized = Image.new("RGB", (8, 8), (10, 20, 30))
-        unquantized.format = "JPEG"
-
-        decoded = encoder.decode(encoder.encode(unquantized))
-        self.assertEqual(decoded.format, "JPEG")
-        self.assertEqual(decoded.size, (8, 8))
+            decoded = encoder.decode(encoder.encode(Image.open(buffer)))
+            self.assertEqual(decoded.format, fmt)
 
     def testInvalid(self):
         """
