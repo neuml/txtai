@@ -6,11 +6,6 @@ from .crossencoder import CrossEncoder
 from .labels import Labels
 from .lateencoder import LateEncoder
 
-# Core library imports
-from ...util import Library
-
-np = Library().numpy()
-
 
 class Similarity(Labels):
     """
@@ -59,17 +54,18 @@ class Similarity(Labels):
         if self.lateencoder:
             return self.lateencoder(query, texts, **kwargs)
 
-        # Call Labels pipeline for texts using input query as the candidate label
-        scores = super().__call__(texts, [query] if isinstance(query, str) else query, multilabel, **kwargs)
+        # Build list of unique candidate labels, repeated queries share a label
+        queries = [query] if isinstance(query, str) else query
+        candidates = list(dict.fromkeys(queries))
 
-        # Sort on query index id
-        scores = [[score for _, score in sorted(row)] for row in scores]
+        # Call Labels pipeline for texts using input queries as the candidate labels
+        results = [dict(row) for row in super().__call__(texts, candidates, multilabel, **kwargs)]
 
-        # Transpose axes to get a list of text scores for each query
-        scores = np.array(scores).T.tolist()
+        # Resolve the label id for each query - candidate index for dynamic labels, model label id for fixed labels
+        ids = [candidates.index(q) if self.dynamic else next(iter(self.resolve([q])), None) for q in queries]
 
-        # Build list of (id, score) per query sorted by highest score
-        scores = [sorted(enumerate(row), key=lambda x: x[1], reverse=True) for row in scores]
+        # Build list of (id, score) per query sorted by highest score, queries that don't match a model label have no results
+        scores = [sorted(((x, row[uid]) for x, row in enumerate(results) if uid in row), key=lambda x: x[1], reverse=True) for uid in ids]
 
         return scores[0] if isinstance(query, str) else scores
 
