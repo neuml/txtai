@@ -69,6 +69,8 @@ The LLM pipeline automatically detects the underlying LLM framework. This can al
 
 `llama.cpp` and `LiteRT-LM` support both local and remote file paths on the HF Hub.
 
+See the [llama-cpp-python documentation](https://llama-cpp-python.readthedocs.io/en/latest/api-reference/#llama_cpp.Llama) for the options available with `llama.cpp` models.
+
 See the [LiteLLM documentation](https://litellm.vercel.app/docs/providers) for the options available with LiteLLM models.
 
 The OpenAI method works with the OpenAI API and any OpenAI-compatible endpoint. Client parameters such as `api_key` and `base_url` configure the client, all other parameters are passed to the API call.
