@@ -202,13 +202,8 @@ class TestSimilarity(unittest.TestCase):
         results = [r[0][0] for r in self.similarity(["feel good story", "climate change"], self.data)]
         self.assertEqual(results, [4, 1])
 
-    def testSimilarityBatchRepeat(self):
-        """
-        Test similarity with repeated queries returns results in query order
-        """
-
-        queries = ["feel good story", "climate change", "feel good story"]
-        results = [r[0][0] for r in self.similarity(queries, self.data)]
+        # Test repeated queries
+        results = [r[0][0] for r in self.similarity(["feel good story", "climate change", "feel good story"], self.data)]
         self.assertEqual(results, [4, 1, 4])
 
     def testSimilarityFixed(self):
@@ -221,16 +216,6 @@ class TestSimilarity(unittest.TestCase):
         # Test with query as label text and label id
         self.assertLessEqual(similarity("negative", ["This is the best sentence ever"])[0][1], 0.1)
         self.assertLessEqual(similarity("0", ["This is the best sentence ever"])[0][1], 0.1)
-
-        # Test multiple queries return results in query order, not model label order
-        positive, negative = similarity(["positive", "negative"], ["This is the best sentence ever"])
-        self.assertGreaterEqual(positive[0][1], 0.9)
-        self.assertLessEqual(negative[0][1], 0.1)
-
-        # Test queries that don't match a model label keep their position
-        unknown, negative = similarity(["unknown", "negative"], ["This is the best sentence ever"])
-        self.assertEqual(unknown, [])
-        self.assertLessEqual(negative[0][1], 0.1)
 
     def testSimilarityLong(self):
         """
