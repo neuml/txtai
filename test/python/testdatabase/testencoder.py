@@ -15,6 +15,7 @@ import numpy as np
 
 from PIL import Image
 
+from txtai.database import ImageEncoder
 from txtai.embeddings import Embeddings
 
 # pylint: disable=C0411
@@ -105,6 +106,41 @@ class TestEncoder(unittest.TestCase):
 
         self.assertTrue(result["id"].endswith("stars.jpg"))
         self.assertTrue(isinstance(result["object"], Image.Image))
+
+    def testImageWebP(self):
+        """
+        Test encoding WebP and JPEG images with and without quantization tables
+        """
+
+        encoder = ImageEncoder()
+
+        # WebP images reject quality="keep" because Pillow expects an integer quality value
+        buffer = BytesIO()
+        Image.new("RGB", (8, 8), (10, 20, 30)).save(buffer, format="WEBP")
+        buffer.seek(0)
+        image = Image.open(buffer)
+
+        decoded = encoder.decode(encoder.encode(image))
+        self.assertEqual(decoded.format, "WEBP")
+        self.assertEqual(decoded.size, (8, 8))
+
+        # Quantized JPEG images keep their quantization tables
+        buffer = BytesIO()
+        Image.new("RGB", (8, 8), (10, 20, 30)).save(buffer, format="JPEG", quality=85)
+        buffer.seek(0)
+        jpeg = Image.open(buffer)
+
+        decoded = encoder.decode(encoder.encode(jpeg))
+        self.assertEqual(decoded.format, "JPEG")
+        self.assertEqual(decoded.quantization, jpeg.quantization)
+
+        # In-memory images marked as JPEG without quantization tables still encode cleanly
+        unquantized = Image.new("RGB", (8, 8), (10, 20, 30))
+        unquantized.format = "JPEG"
+
+        decoded = encoder.decode(encoder.encode(unquantized))
+        self.assertEqual(decoded.format, "JPEG")
+        self.assertEqual(decoded.size, (8, 8))
 
     def testInvalid(self):
         """

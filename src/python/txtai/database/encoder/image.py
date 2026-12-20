@@ -33,7 +33,10 @@ class ImageEncoder(Encoder):
         output = BytesIO()
 
         # Write image to byte stream. Images created or modified in memory don't have a format, use lossless PNG for those.
-        obj.save(output, format=obj.format if obj.format else "PNG", quality="keep")
+        # Only JPEG images with quantization tables support quality="keep".
+        fmt = obj.format if obj.format else "PNG"
+        kwargs = {"quality": "keep"} if fmt == "JPEG" and getattr(obj, "quantization", None) else {}
+        obj.save(output, format=fmt, **kwargs)
 
         # Return byte array
         return output.getvalue()
