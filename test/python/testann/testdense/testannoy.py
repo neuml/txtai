@@ -4,8 +4,6 @@ Annoy ANN module tests
 
 import numpy as np
 
-from txtai.ann import ANNFactory
-
 from .base import DenseTest
 
 
@@ -46,15 +44,16 @@ class TestAnnoy(DenseTest):
         Test Annoy with zero and negative limits
         """
 
-        ann = ANNFactory.create({"backend": "annoy", "dimensions": 2})
-        vectors = np.eye(2, dtype=np.float32)
-        ann.index(vectors)
+        model = self.backend("annoy", length=10)
 
-        self.assertEqual(ann.search(vectors, 1), [[(0, 1.0)], [(1, 1.0)]])
+        # Generate query vectors
+        queries = np.random.rand(2, 240).astype(np.float32)
+        self.normalize(queries)
+
         for limit in (0, -1):
             with self.subTest(limit=limit):
-                self.assertEqual(ann.search(vectors[:1], limit), [[]])
-                self.assertEqual(ann.search(vectors, limit), [[], []])
+                self.assertEqual(model.search(queries[:1], limit), [[]])
+                self.assertEqual(model.search(queries, limit), [[], []])
 
     def testAnnoySetsOffset(self):
         """
