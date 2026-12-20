@@ -130,6 +130,14 @@ class TestWorkflow(unittest.TestCase):
         results = list(workflow2(workflow1([1, 2, 4, 8, 16, 32])))
         self.assertEqual(results, [1, 3, 7, 15, 31, 63])
 
+    def testChunkMapping(self):
+        """
+        Test chunking a mapping input without attempting slice indexing
+        """
+
+        workflow = Workflow([Task(lambda x: [y.upper() for y in x])], batch=2)
+        self.assertEqual(list(workflow({"a": 1, "b": 2, "c": 3})), ["A", "B", "C"])
+
     def testComplexWorkflow(self):
         """
         Test a complex workflow
@@ -219,6 +227,15 @@ class TestWorkflow(unittest.TestCase):
         self.assertEqual(results[0][1].tolist(), [1.5, 2.5])
         self.assertIn("2024-01-02", output.getvalue())
         self.assertIn("[1.5 2.5]", output.getvalue())
+
+    def testEmptyTasksWorkflow(self):
+        """
+        Test creating and running a workflow with an empty task list
+        """
+
+        workflow = Workflow([])
+        self.assertEqual(workflow.workers, 1)
+        self.assertEqual(list(workflow([1, 2, 3])), [1, 2, 3])
 
     def testExportWorkflow(self):
         """
@@ -376,6 +393,41 @@ class TestWorkflow(unittest.TestCase):
 
         self.assertEqual(Task().filteredpack(results, indexed, positions), results)
         self.assertLessEqual(Position.comparisons, len(positions) * 2)
+
+    def testFinalizeOnEarlyExitAndError(self):
+        """
+        Test that task finalizers run on early generator exit and task errors
+        """
+
+        events = []
+
+        # Early exit via generator close
+        task = Task(
+            lambda x: [y * 2 for y in x],
+            initialize=lambda: events.append("init"),
+            finalize=lambda: events.append("finalize"),
+        )
+        workflow = Workflow([task], batch=1)
+        gen = workflow([1, 2, 3])
+        self.assertEqual(next(gen), 2)
+        gen.close()
+        self.assertEqual(events, ["init", "finalize"])
+
+        # Task raising an exception
+        events.clear()
+
+        def fail(_):
+            raise RuntimeError("boom")
+
+        failing = Task(
+            fail,
+            initialize=lambda: events.append("init"),
+            finalize=lambda: events.append("finalize"),
+        )
+        workflow = Workflow([failing])
+        with self.assertRaises(RuntimeError):
+            list(workflow([1]))
+        self.assertEqual(events, ["init", "finalize"])
 
     def testImageWorkflow(self):
         """
