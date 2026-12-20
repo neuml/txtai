@@ -2,6 +2,8 @@
 Annoy ANN module tests
 """
 
+import numpy as np
+
 from .base import DenseTest
 
 
@@ -36,6 +38,22 @@ class TestAnnoy(DenseTest):
         for method in ["append", "delete"]:
             with self.assertRaisesRegex(NotImplementedError, f"{method} is not supported by the annoy backend"):
                 model.implements(method)
+
+    def testAnnoyNonPositiveLimit(self):
+        """
+        Test Annoy with zero and negative limits
+        """
+
+        model = self.backend("annoy", length=10)
+
+        # Generate query vectors
+        queries = np.random.rand(2, 240).astype(np.float32)
+        self.normalize(queries)
+
+        for limit in (0, -1):
+            with self.subTest(limit=limit):
+                self.assertEqual(model.search(queries[:1], limit), [[]])
+                self.assertEqual(model.search(queries, limit), [[], []])
 
     def testAnnoySetsOffset(self):
         """

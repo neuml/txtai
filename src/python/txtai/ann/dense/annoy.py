@@ -50,6 +50,10 @@ class Annoy(ANN):
         self.metadata({"ntrees": ntrees})
 
     def search(self, queries, limit):
+        # Nonpositive limits have no matches
+        if limit <= 0:
+            return [[] for _ in queries]
+
         # Lookup search k setting
         searchk = self.setting("searchk", -1)
 
