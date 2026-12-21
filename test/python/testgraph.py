@@ -633,6 +633,24 @@ class TestGraph(unittest.TestCase):
         self.assertEqual(edges[2]["type"], "likes")
         embeddings.close()
 
+    def testRelationshipsUpsertNew(self):
+        """
+        Test manually-provided relationships to ids added later and to deleted ids added again
+        """
+
+        embeddings = Embeddings({"path": "sentence-transformers/nli-mpnet-base-v2", "content": True, "graph": {"minscore": 1.0}})
+        embeddings.index([("a", {"text": "apple", "relationships": ["b"]}, None)])
+
+        # Add the related id
+        embeddings.upsert([("b", {"text": "banana"}, None)])
+        self.assertEqual(list(embeddings.graph.edges(1)), [0])
+
+        # Delete and add the related id again
+        embeddings.delete(["b"])
+        embeddings.upsert([("b", {"text": "banana"}, None)])
+        self.assertEqual(list(embeddings.graph.edges(2)), [0])
+        embeddings.close()
+
     def testResetTopics(self):
         """
         Test resetting of topics
