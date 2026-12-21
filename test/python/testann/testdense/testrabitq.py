@@ -155,6 +155,23 @@ class TestRaBitQ(DenseTest):
                             self.assertEqual(ann.count(), 0)
                             self.assertEqual(ann.search(data[:1], 10), [[]])
 
+    def testRabitQNonPositiveLimit(self):
+        """
+        Test RaBitQ with zero and negative limits
+        """
+
+        # Generate query vectors
+        queries = np.random.rand(2, 240).astype(np.float32)
+        self.normalize(queries)
+
+        for mode in ["ivf", "hnsw"]:
+            model = self.backend("rabitq", {"rabitq": {"mode": mode}}, length=100)
+
+            for limit in (0, -1):
+                with self.subTest(mode=mode, limit=limit):
+                    self.assertEqual(model.search(queries[:1], limit), [[]])
+                    self.assertEqual(model.search(queries, limit), [[], []])
+
     def testRabitQUnfilled(self):
         """
         Test unfilled result slots are dropped

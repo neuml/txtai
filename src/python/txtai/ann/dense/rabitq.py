@@ -117,7 +117,8 @@ class RabitQ(ANN):
             self.backend.remove(np.array(ids, dtype=np.int64))
 
     def search(self, queries, limit):
-        if not self.count():
+        # The native index requires a positive k
+        if limit <= 0 or not self.count():
             return [[] for _ in queries]
 
         queries = np.ascontiguousarray(queries, dtype=np.float32)
