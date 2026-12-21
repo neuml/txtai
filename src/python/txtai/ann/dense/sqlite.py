@@ -64,8 +64,8 @@ class SQLite(ANN):
         self.database().executemany(self.deletesql(), [(int(x),) for x in ids])
 
     def search(self, queries, limit):
-        # sqlite-vec raises an error when k is above its maximum
-        limit = min(limit, SQLite.MAXK)
+        # sqlite-vec raises an error when k is negative or above its maximum
+        limit = min(max(limit, 0), SQLite.MAXK)
 
         results = []
         for query in queries:
