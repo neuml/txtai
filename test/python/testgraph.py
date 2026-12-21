@@ -651,6 +651,24 @@ class TestGraph(unittest.TestCase):
         self.assertEqual(list(embeddings.graph.edges(2)), [0])
         embeddings.close()
 
+    def testRelationshipsUpsertSave(self):
+        """
+        Test manually-provided relationships are kept when a related node is upserted after save and load
+        """
+
+        embeddings = Embeddings({"path": "sentence-transformers/nli-mpnet-base-v2", "content": True, "graph": {"minscore": 1.0}})
+        embeddings.index([("a", {"text": "apple", "relationships": ["b"]}, None), ("b", {"text": "banana"}, None)])
+
+        # Save and reload index
+        index = os.path.join(tempfile.gettempdir(), "graph.relationships")
+        embeddings.save(index)
+        embeddings.load(index)
+
+        # Update the related node
+        embeddings.upsert([("b", {"text": "banana bread"}, None)])
+        self.assertEqual(list(embeddings.graph.edges(2)), [0])
+        embeddings.close()
+
     def testResetTopics(self):
         """
         Test resetting of topics
