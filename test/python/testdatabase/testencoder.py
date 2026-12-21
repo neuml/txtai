@@ -15,6 +15,7 @@ import numpy as np
 
 from PIL import Image
 
+from txtai.database import ImageEncoder
 from txtai.embeddings import Embeddings
 
 # pylint: disable=C0411
@@ -105,6 +106,21 @@ class TestEncoder(unittest.TestCase):
 
         self.assertTrue(result["id"].endswith("stars.jpg"))
         self.assertTrue(isinstance(result["object"], Image.Image))
+
+    def testImageWebP(self):
+        """
+        Test encoding WebP and JPEG images
+        """
+
+        encoder = ImageEncoder()
+
+        for fmt in ["WEBP", "JPEG"]:
+            buffer = BytesIO()
+            Image.new("RGB", (8, 8), (10, 20, 30)).save(buffer, format=fmt)
+            buffer.seek(0)
+
+            decoded = encoder.decode(encoder.encode(Image.open(buffer)))
+            self.assertEqual(decoded.format, fmt)
 
     def testInvalid(self):
         """
