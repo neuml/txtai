@@ -4,7 +4,7 @@ name: minimal
 on: ["push", "pull_request"]
 
 jobs:
-  deploy:
+  minimal:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code

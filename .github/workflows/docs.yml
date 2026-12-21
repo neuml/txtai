@@ -1,10 +1,10 @@
+# GitHub Actions docs build
 name: docs
-on:
-  push:
-    branches:
-      - master
+
+on: { push: { branches: [master] } }
+
 jobs:
-  deploy:
+  docs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
@@ -22,4 +22,3 @@ jobs:
 
       - name: Deploy documentation
         run: mkdocs gh-deploy --force
- 
