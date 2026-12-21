@@ -4,6 +4,7 @@ SQL module
 
 from io import StringIO
 from shlex import shlex
+from uuid import uuid4
 
 from .error import SQLError
 from .expression import Expression
@@ -149,7 +150,11 @@ class SQL:
         #   - Disable comments
         # Escaped quotes are read as adjacent quoted strings by shlex, which splits 'it''s' into 'it' and 's'.
         # Protect them with a placeholder so each string literal stays a single token.
-        query = query.replace("''", SQL.ESCAPEDQUOTE)
+        # Replace any placeholder written into the query first, then use a placeholder unique to this call,
+        # so an escaped quote is the only way to produce one.
+        query = query.replace(SQL.ESCAPEDQUOTE, "''")
+        placeholder = f"{SQL.ESCAPEDQUOTE}{uuid4().hex}"
+        query = query.replace("''", placeholder)
 
         tokens = shlex(StringIO(query), punctuation_chars="=!<>|")
         tokens.wordchars = tokens.wordchars.translate(str.maketrans("", "", "-*/")) + ":@#"
@@ -157,7 +162,7 @@ class SQL:
         tokens = list(tokens)
 
         # Restore escaped quotes
-        tokens = [token.replace(SQL.ESCAPEDQUOTE, "''") for token in tokens]
+        tokens = [token.replace(placeholder, "''") for token in tokens]
 
         # Rejoin signed exponents split on punctuation (1e-3 is tokenized as 1e, -, 3)
         x = 0
