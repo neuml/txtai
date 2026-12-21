@@ -549,6 +549,17 @@ class TestSQL(unittest.TestCase):
         self.assertSql("where", prefix + "where a = 'a''''b' and b = 1", "json_extract(data, '$.a') = 'a''''b' and json_extract(data, '$.b') = 1")
         self.assertSql("select", "select 'it''s' as a from txtai", "'it''s' as a")
 
+    def testEscapedQuotePlaceholder(self):
+        """
+        Test a placeholder written into a query is read as an escaped quote
+        """
+
+        prefix = "select * from txtai "
+
+        # A placeholder in the query can't stand in for a protected escaped quote
+        self.assertSql("where", prefix + "where a = 'x__ESCAPEDQUOTE__y'", "json_extract(data, '$.a') = 'x''y'")
+        self.assertSql("where", prefix + "where a = __ESCAPEDQUOTE__", "json_extract(data, '$.a') = ''")
+
     def testGroupby(self):
         """
         Test group by clauses
