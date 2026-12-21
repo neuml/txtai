@@ -308,8 +308,16 @@ class SafeRedirectHandler(HTTPRedirectHandler):
         ports = {"http": 80, "https": 443}
 
         # Origin with default ports resolved
-        scheme, host, port = url.scheme.lower(), url.hostname, url.port if url.port is not None else ports.get(url.scheme.lower())
-        newscheme, newhost, newport = newurl.scheme.lower(), newurl.hostname, newurl.port if newurl.port is not None else ports.get(newurl.scheme.lower())
+        scheme, host, port = (
+            url.scheme.lower(),
+            url.hostname,
+            url.port if url.port is not None else ports.get(url.scheme.lower()),
+        )
+        newscheme, newhost, newport = (
+            newurl.scheme.lower(),
+            newurl.hostname,
+            newurl.port if newurl.port is not None else ports.get(newurl.scheme.lower()),
+        )
 
         # Same origin or http to https upgrade on default ports
         upgrade = (scheme, port, newscheme, newport) == ("http", 80, "https", 443)
