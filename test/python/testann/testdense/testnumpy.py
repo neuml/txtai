@@ -38,6 +38,30 @@ class TestNumPy(DenseTest):
                     np.testing.assert_array_equal(ann.numpy(ann.backend), expected)
                     self.assertEqual(ann.count(), 2)
 
+    def testHammingBlocks(self):
+        """
+        Test Hamming scores and the XOR block size on both backends
+        """
+
+        data = np.arange(35, dtype=np.uint8).reshape(7, 5)
+        expected = 1 - np.unpackbits(data[:, None] ^ data, axis=2).mean(axis=2)
+
+        for backend in ("numpy", "torch"):
+            ann = ANNFactory.create({"backend": backend, "dimensions": data.shape[1], "quantize": 1})
+            self.addCleanup(ann.close)
+            ann.index(data)
+
+            # Allow three query-row pairs per block to exercise both axes.
+            ann.hammingbatch = 3 * data.shape[1]
+            with self.subTest(backend=backend), patch.object(ann, "xor", wraps=ann.xor) as xor:
+                for queries in (data[:0], data[:5], data[:1].astype(np.int64)):
+                    scores = ann.numpy(ann.hammingscore(queries))
+                    np.testing.assert_allclose(scores, expected[: len(queries)], atol=1e-7)
+
+                for call in xor.call_args_list:
+                    batch, rows = call.args
+                    self.assertLessEqual(len(batch) * len(rows), 3)
+
     def testNumPy(self):
         """
         Test NumPy backend
