@@ -766,6 +766,27 @@ class TestGraph(unittest.TestCase):
         self.assertEqual(sorted(results.scan()), [0, 1, 2])
         self.assertEqual(results.edgecount(), 2)
 
+    def testSearchGraphRelationship(self):
+        """
+        Test graph search with a returned relationship
+        """
+
+        graph = GraphFactory.create({})
+        graph.initialize()
+
+        # Build a path 0 -> 1 -> 2
+        for uid in range(3):
+            graph.addnode(uid, id=str(uid))
+
+        graph.addedge(0, 1, weight=0.9)
+        graph.addedge(1, 2, weight=0.8)
+
+        # Relationships have no id, only nodes are selected
+        results = graph.search("MATCH (A)-[R]->(B) RETURN A, R, B", 10, graph=True)
+
+        self.assertEqual(sorted(results.scan()), [0, 1, 2])
+        self.assertEqual(results.edgecount(), 2)
+
     def testSearchLimitZero(self):
         """
         Test that a computed limit of 0 (e.g. remaining page slots or a quota) returns no results instead of
