@@ -97,6 +97,27 @@ class TestGGML(DenseTest):
             ann = ANNFactory.create({"backend": "ggml", "ggml": {"quantize": "Q4_K"}})
             ann.index(data)
 
+    def testGGMLNonPositiveLimit(self):
+        """
+        Test GGML with zero and negative limits
+        """
+
+        ann = ANNFactory.create({"backend": "ggml", "ggml": {"gpu": False}})
+
+        # Generate and index dummy data
+        data = np.random.rand(10, 240).astype(np.float32)
+        self.normalize(data)
+        ann.index(data)
+
+        # Generate query vectors
+        queries = np.random.rand(2, 240).astype(np.float32)
+        self.normalize(queries)
+
+        for limit in (0, -1):
+            with self.subTest(limit=limit):
+                self.assertEqual(ann.search(queries[:1], limit), [[]])
+                self.assertEqual(ann.search(queries, limit), [[], []])
+
     def testGGMLQuantization(self):
         """
         Test GGML backend with quantization enabled
