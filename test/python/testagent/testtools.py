@@ -295,6 +295,23 @@ class TestTools(unittest.TestCase):
         with open(path, "rb") as f:
             self.assertEqual(f.read(), b"hello\r\nthere\r\nworld\r\n")
 
+        # A single-line search already matches, but inserted lines must also use CRLF
+        ToolFactory.default("edit")(path, "there", "one\ntwo")
+        with open(path, "rb") as f:
+            self.assertEqual(f.read(), b"hello\r\none\r\ntwo\r\nworld\r\n")
+
+        # An LF search can match the second byte of CRLF. Do not leave a stray CR.
+        ToolFactory.default("edit")(path, "\ntwo", "\r\nsecond")
+        with open(path, "rb") as f:
+            self.assertEqual(f.read(), b"hello\r\none\r\nsecond\r\nworld\r\n")
+
+        # Keep exact LF matches in a mixed file literal
+        with open(path, "wb") as f:
+            f.write(b"hello\r\none\ntwo\n")
+        ToolFactory.default("edit")(path, "one\ntwo", "three\nfour")
+        with open(path, "rb") as f:
+            self.assertEqual(f.read(), b"hello\r\nthree\nfour\n")
+
     def testToolsEditEmptySearch(self):
         """
         Test the edit tool rejects an empty search string

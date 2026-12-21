@@ -53,8 +53,9 @@ class EditTool(Tool):
         with open(path, "r", encoding="utf-8", newline="") as f:
             content = f.read()
 
-        # Multi-line search strings use LF line breaks. Use CRLF line breaks to match files with CRLF line endings.
-        if "\r\n" in content and search not in content:
+        # Normalize both strings for CRLF files, even if a single-line search already matches.
+        # In mixed files, prefer an exact match before trying the CRLF fallback.
+        if "\r\n" in content and (search not in content or content.count("\n") == content.count("\r\n")):
             search, replace = (x.replace("\r\n", "\n").replace("\n", "\r\n") for x in (search, replace))
 
         # Make edits
