@@ -257,6 +257,24 @@ class TestEmbeddings(unittest.TestCase):
         with self.assertRaises(ValueError):
             embeddings.search("-lottery ticket", 1)
 
+    def testDocuments(self):
+        """
+        Test Documents handles empty queues and closing cleanly
+        """
+
+        # Empty queue can be iterated and closed cleanly
+        docs = Documents()
+        self.assertEqual(list(docs), [])
+        docs.close()
+
+        # Closing closes the temporary file handle before removing it
+        docs.add([(0, "first", None)])
+        handle = docs.documents
+        docs.close()
+        self.assertTrue(handle.closed)
+        self.assertFalse(os.path.exists(handle.name))
+        docs.close()
+
     def testEmpty(self):
         """
         Test empty index
