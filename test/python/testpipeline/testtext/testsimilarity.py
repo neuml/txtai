@@ -202,6 +202,10 @@ class TestSimilarity(unittest.TestCase):
         results = [r[0][0] for r in self.similarity(["feel good story", "climate change"], self.data)]
         self.assertEqual(results, [4, 1])
 
+        # Test repeated queries
+        results = [r[0][0] for r in self.similarity(["feel good story", "climate change", "feel good story"], self.data)]
+        self.assertEqual(results, [4, 1, 4])
+
     def testSimilarityFixed(self):
         """
         Test similarity with a fixed label text classification model
