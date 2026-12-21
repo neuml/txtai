@@ -97,8 +97,8 @@ class NumPy(ANN):
         return results
 
     def count(self):
-        # Get count of non-zero rows (ignores deleted rows)
-        return self.backend[~self.all(self.backend == 0, axis=1)].shape[0]
+        # Count nonzero rows without copying the live vectors
+        return self.backend.any(1).sum().item()
 
     def save(self, path):
         # Save array to file. Use stream to prevent ".npy" suffix being added.

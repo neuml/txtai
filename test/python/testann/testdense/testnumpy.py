@@ -36,7 +36,9 @@ class TestNumPy(DenseTest):
                     expected = data.copy()
                     expected[0] = 0
                     np.testing.assert_array_equal(ann.numpy(ann.backend), expected)
-                    self.assertEqual(ann.count(), 2)
+                    count = ann.count()
+                    self.assertIsInstance(count, int)
+                    self.assertEqual(count, 2)
 
     def testHammingBlocks(self):
         """
