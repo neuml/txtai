@@ -610,6 +610,29 @@ class TestGraph(unittest.TestCase):
         edges = list(self.embeddings.graph.edges(0))
         self.assertTrue(len(edges) == 1 and edges[0] != "INVALID")
 
+    def testRelationshipsUpsert(self):
+        """
+        Test manually-provided relationships are kept when a related node is upserted
+        """
+
+        embeddings = Embeddings({"path": "sentence-transformers/nli-mpnet-base-v2", "content": True, "graph": {"minscore": 1.0}})
+        embeddings.index(
+            [
+                ("a", {"text": "apple", "relationships": ["b"]}, None),
+                ("b", {"text": "banana"}, None),
+                ("c", {"text": "cherry", "relationships": [{"id": "b", "type": "likes"}]}, None),
+            ]
+        )
+
+        # Update the related node
+        embeddings.upsert([("b", {"text": "banana bread"}, None)])
+
+        # Validate edges are added to the new node
+        edges = embeddings.graph.edges(3)
+        self.assertEqual(sorted(edges), [0, 2])
+        self.assertEqual(edges[2]["type"], "likes")
+        embeddings.close()
+
     def testResetTopics(self):
         """
         Test resetting of topics

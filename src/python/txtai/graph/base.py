@@ -515,6 +515,13 @@ class Graph:
         # Detect if topics processing is enabled
         hastopics = "topics" in self.config
 
+        # Add relationships from existing nodes to new/updated nodes
+        uids = {str(self.attribute(node, "id")) for node in self.scan(attribute="data")}
+        for node in self.scan(attribute=self.relationships):
+            if node not in self.relations:
+                relations = [x for x in self.attribute(node, self.relationships) if str(x["id"] if isinstance(x, dict) else x) in uids]
+                self.addrelations(node, relations)
+
         # Add relationship edges
         self.resolverelations(ids)
 
