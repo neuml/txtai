@@ -229,6 +229,21 @@ class TestIVFSparse(SparseTest):
 
         ann.close()
 
+    def testIVFSparseNonPositiveLimit(self):
+        """
+        Test IVFSparse with zero and negative search limits
+        """
+
+        data = csr_matrix([[1, 0], [0, 1]], dtype=np.float32)
+        ann = SparseANNFactory.create({"backend": "ivfsparse"})
+        ann.index(data)
+
+        for limit in (0, -1, -3):
+            with self.subTest(limit=limit):
+                self.assertEqual(ann.search(data, limit), [[], []])
+
+        ann.close()
+
     def testIVFSparseProbeCount(self):
         """The default probe count must still search a block above the exact-search threshold."""
         data = csr_matrix(np.eye(2, dtype=np.float32)[np.arange(5001) % 2])

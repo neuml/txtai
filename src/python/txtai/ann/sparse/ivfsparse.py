@@ -143,6 +143,10 @@ class IVFSparse(ANN):
                 self.deletes.append(int(x))
 
     def search(self, queries, limit):
+        # Negative limits would index and slice from the end of the scores.
+        if limit <= 0:
+            return [[] for _ in range(queries.shape[0])]
+
         # Search with float32 queries
         queries = queries.astype(np.float32, copy=False)
 
