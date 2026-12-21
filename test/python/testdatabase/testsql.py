@@ -536,6 +536,19 @@ class TestSQL(unittest.TestCase):
         self.assertSql("select", "select distinct a/1 from txtai", "distinct json_extract(data, '$.a') / 1 as \"a / 1\"")
         self.assertSql("select", "select distinct(a/1) from txtai", "distinct(json_extract(data, '$.a') / 1) as \"distinct(a / 1)\"")
 
+    def testEscapedQuote(self):
+        """
+        Test escaped quotes in string literals
+        """
+
+        prefix = "select * from txtai "
+
+        # An escaped quote is part of a single string literal, not two adjacent literals
+        self.assertSql("where", prefix + "where a = 'it''s'", "json_extract(data, '$.a') = 'it''s'")
+        self.assertSql("where", prefix + "where a LIKE '%it''s%'", "json_extract(data, '$.a') LIKE '%it''s%'")
+        self.assertSql("where", prefix + "where a = 'a''''b' and b = 1", "json_extract(data, '$.a') = 'a''''b' and json_extract(data, '$.b') = 1")
+        self.assertSql("select", "select 'it''s' as a from txtai", "'it''s' as a")
+
     def testGroupby(self):
         """
         Test group by clauses

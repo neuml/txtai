@@ -281,6 +281,18 @@ class Common:
             self.embeddings.index([(0, {"text": ""}, None)])
             self.assertTrue(self.embeddings.search("test"))
 
+        def testEscapedQuote(self):
+            """
+            Test queries with an escaped quote in a string literal
+            """
+
+            self.embeddings.index(self.data)
+
+            # A value with a single quote is one literal, the query must not be rewritten into invalid SQL
+            result = self.embeddings.search(f"SELECT text FROM txtai WHERE text = '{self.data[1].replace(chr(39), chr(39) * 2)}'", 1)
+
+            self.assertEqual(result[0]["text"], self.data[1])
+
         def testExplain(self):
             """
             Test query explain
