@@ -73,7 +73,7 @@ Assuming this YAML content is stored in a file named config.yml, the following c
 CONFIG=config.yml uvicorn "txtai.api:app"
 ```
 
-Uvicorn is a full-featured production-ready server. See the [Uvicorn deployment guide](https://www.uvicorn.org/deployment/) for more on configuration options.
+Uvicorn is a full-featured production-ready server. See the [Uvicorn deployment guide](https://uvicorn.dev/deployment/) for more on configuration options.
 
 ## Connect to API
 
