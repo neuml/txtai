@@ -429,8 +429,12 @@ class Graph:
                     # Join tokens as text
                     document = " ".join(document)
 
-                # Create node
-                nodes.append((index, {**{"id": uid, "data": document}, **attributes}))
+                # Create node, keep manually-provided relationships with the node
+                node = {**{"id": uid, "data": document}, **attributes}
+                if relations:
+                    node[self.relationships] = relations
+
+                nodes.append((index, node))
 
                 # Add relationships
                 self.addrelations(index, relations)

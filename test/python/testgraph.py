@@ -561,6 +561,8 @@ class TestGraph(unittest.TestCase):
         # Test with content enabled
         self.embeddings.index({"id": f"ID{i}", "text": x, "relationships": relationships if i == 0 else None} for i, x in enumerate(self.data))
         self.assertEqual(len(self.embeddings.graph.edges(0)), len(self.data) - 1)
+        self.assertEqual(self.embeddings.graph.attribute(0, "relationships"), relationships)
+        self.assertIsNone(self.embeddings.graph.attribute(1, "relationships"))
 
         # Test with content disabled
         config = self.config.copy()
