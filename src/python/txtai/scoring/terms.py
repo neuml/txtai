@@ -540,8 +540,14 @@ class Terms:
             weights = None
 
         if uids:
-            uids = np.frombuffer(uids, dtype=np.int64)
-            weights = self.score(np.frombuffer(freqs, dtype=np.int64), self.idf[term], lengths[uids]).astype(np.float32)
+            uids, freqs = np.frombuffer(uids, dtype=np.int64), np.frombuffer(freqs, dtype=np.int64)
+
+            # Deleted documents stay in the term frequency arrays, skip them so they don't count towards term weights
+            if self.deletes:
+                keep = ~np.isin(uids, self.deletes)
+                uids, freqs = uids[keep], freqs[keep]
+
+            weights = self.score(freqs, self.idf[term], lengths[uids]).astype(np.float32)
 
         return uids, weights
 
