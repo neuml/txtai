@@ -148,6 +148,7 @@ class SQL:
         #     shlex adds - * / to wordchars when punctuation_chars is set, remove them.
         #   - Add additional wordchars to prevent splitting on those values
         #   - Disable comments
+
         # Escaped quotes are read as adjacent quoted strings by shlex, which splits 'it''s' into 'it' and 's'.
         # Protect them with a placeholder unique to this call so each string literal stays a single token.
         placeholder = f"{SQL.ESCAPEDQUOTE}{uuid4().hex}"
