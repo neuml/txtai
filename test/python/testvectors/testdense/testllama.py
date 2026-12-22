@@ -8,7 +8,8 @@ from unittest.mock import patch
 
 import numpy as np
 
-from txtai.vectors import VectorsFactory, LlamaCpp
+from txtai.vectors import VectorsFactory
+from txtai.vectors.dense.llama import LlamaCpp
 
 
 class TestLlamaCpp(unittest.TestCase):
