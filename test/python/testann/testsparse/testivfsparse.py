@@ -62,6 +62,10 @@ class TestIVFSparse(SparseTest):
         ann.delete([count + 100])
         self.assertEqual(ann.count(), count - 1)
 
+        # An id repeated within one call is only counted once
+        ann.delete([1, 1])
+        self.assertEqual(ann.count(), count - 2)
+
         # Re-validate search results
         results = [x[0] for x in ann.search(append[0], 10)[0]]
         self.assertIn(insert.shape[0], results)
@@ -69,7 +73,7 @@ class TestIVFSparse(SparseTest):
         # Save and reload index with deletes
         ann.save(path)
         ann.load(path)
-        self.assertEqual(ann.count(), count - 1)
+        self.assertEqual(ann.count(), count - 2)
 
         # Close ANN
         ann.close()
