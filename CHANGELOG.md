@@ -8,208 +8,212 @@ All notable changes to this project are documented here.
 
 See below for full details on the new features, improvements and bug fixes.
 
-## New Features
+New Features
+--------------------------
 
-* Add Milvus Lite sparse ANN backend ([#1420](https://github.com/neuml/txtai/issues/1420)) [@W1nnnd](https://github.com/W1nnnd)
-* Add OpenAI client LLM and Vectors providers ([#1640](https://github.com/neuml/txtai/issues/1640)) [@MaiAditya](https://github.com/MaiAditya)
+- Add Milvus Lite sparse ANN backend ([#1420](https://github.com/neuml/txtai/issues/1420)) [@W1nnnd](https://github.com/W1nnnd)
+- Add OpenAI client LLM and Vectors providers ([#1640](https://github.com/neuml/txtai/issues/1640)) [@MaiAditya](https://github.com/MaiAditya)
 
-## Improvements
+Improvements
+--------------------------
 
-* Replace HTML line breaks with newlines in HTMLToMarkdown ([#1345](https://github.com/neuml/txtai/issues/1345)) [@L4XB](https://github.com/L4XB)
-* Keep word spacing and drop empty link targets in HTMLToMarkdown ([#1347](https://github.com/neuml/txtai/issues/1347)) [@L4XB](https://github.com/L4XB)
-* Preserve ordered-list start values in HTMLToMarkdown ([#1356](https://github.com/neuml/txtai/issues/1356)) [@gauravch-code](https://github.com/gauravch-code)
-* Use each query's hybrid weights when batching similar clauses ([#1359](https://github.com/neuml/txtai/issues/1359)) [@Yuilona](https://github.com/Yuilona)
-* Honor an empty allow list in the bash agent tool ([#1362](https://github.com/neuml/txtai/issues/1362)) [@Winoren](https://github.com/Winoren)
-* Preserve partial audio windows in Signal.trim ([#1375](https://github.com/neuml/txtai/issues/1375)) [@HuaTNA](https://github.com/HuaTNA)
-* Preserve workflow and task configuration dictionaries ([#1377](https://github.com/neuml/txtai/issues/1377)) [@leeshengis](https://github.com/leeshengis)
-* Forward backend options during streaming speech generation ([#1390](https://github.com/neuml/txtai/issues/1390)) [@HuaTNA](https://github.com/HuaTNA)
-* Respect numeric zero label flattening thresholds ([#1399](https://github.com/neuml/txtai/issues/1399)) [@HuaTNA](https://github.com/HuaTNA)
-* Use native RaBitQ point counts ([#1402](https://github.com/neuml/txtai/issues/1402)) [@gouyt13](https://github.com/gouyt13)
-* Respect numeric zero entity flattening thresholds ([#1406](https://github.com/neuml/txtai/issues/1406)) [@HuaTNA](https://github.com/HuaTNA)
-* Keep the paragraphs of a blockquote on separate lines in HTMLToMarkdown ([#1408](https://github.com/neuml/txtai/issues/1408)) [@RavSinghChandan](https://github.com/RavSinghChandan)
-* Keep text wrapped in inline elements inside article paragraphs ([#1409](https://github.com/neuml/txtai/issues/1409)) [@george07-t](https://github.com/george07-t)
-* Keep list items wrapped in inline elements in article mode ([#1421](https://github.com/neuml/txtai/issues/1421)) [@george07-t](https://github.com/george07-t)
-* Keep lists inside a blockquote as Markdown lists in HTMLToMarkdown ([#1422](https://github.com/neuml/txtai/issues/1422)) [@RavSinghChandan](https://github.com/RavSinghChandan)
-* Preserve line endings when editing files ([#1426](https://github.com/neuml/txtai/issues/1426)) [@amengnew](https://github.com/amengnew)
-* Weight cluster avg() by the non-NULL count of the averaged column ([#1434](https://github.com/neuml/txtai/issues/1434)) [@digit50](https://github.com/digit50)
-* Keep batchterms output aligned when a query has no similar() clause ([#1440](https://github.com/neuml/txtai/issues/1440)) [@MohammadHijjawi97](https://github.com/MohammadHijjawi97)
-* Build the deletes set once in Terms.save ([#1448](https://github.com/neuml/txtai/issues/1448)) [@moneebullah25](https://github.com/moneebullah25)
-* Mark deleted ids in a single pass in Terms.delete ([#1454](https://github.com/neuml/txtai/issues/1454)) [@DEVJHAWAR11](https://github.com/DEVJHAWAR11)
-* Select top results instead of sorting every score in numpy and torch ANN search ([#1456](https://github.com/neuml/txtai/issues/1456)) [@DEVJHAWAR11](https://github.com/DEVJHAWAR11)
-* Select top results instead of sorting every score in GGML ANN search ([#1459](https://github.com/neuml/txtai/issues/1459)) [@serhiizghama](https://github.com/serhiizghama)
-* Keep the backticks of inline code in HTMLToMarkdown ([#1461](https://github.com/neuml/txtai/issues/1461)) [@L4XB](https://github.com/L4XB)
-* Preserve stereo channels when AudioStream resamples playback ([#1465](https://github.com/neuml/txtai/issues/1465)) [@HuaTNA](https://github.com/HuaTNA)
-* Encode images without a format as PNG in ImageEncoder ([#1467](https://github.com/neuml/txtai/issues/1467)) [@MohammadHijjawi97](https://github.com/MohammadHijjawi97)
-* Export all workflow batches in ExportTask ([#1481](https://github.com/neuml/txtai/issues/1481)) [@MohammadHijjawi97](https://github.com/MohammadHijjawi97)
-* Add a datatype setting to the zvec backends ([#1493](https://github.com/neuml/txtai/issues/1493)) [@PerryLink](https://github.com/PerryLink)
-* Find appended best matches when IVFSparse probes only some blocks ([#1499](https://github.com/neuml/txtai/issues/1499)) [@morgan-coded](https://github.com/morgan-coded)
-* Find ids to delete in a single pass when content is disabled ([#1505](https://github.com/neuml/txtai/issues/1505)) [@tanishqbaweja](https://github.com/tanishqbaweja)
-* Apply the API limit default and bounds to batchsearch ([#1510](https://github.com/neuml/txtai/issues/1510)) [@Fahmid-Arman](https://github.com/Fahmid-Arman)
-* Renumber sections with ROW_NUMBER() when reindexing ([#1514](https://github.com/neuml/txtai/issues/1514)) [@tanishqbaweja](https://github.com/tanishqbaweja)
-* Search graph SIMILAR() clauses by index ids when content is disabled ([#1516](https://github.com/neuml/txtai/issues/1516)) [@Fahmid-Arman](https://github.com/Fahmid-Arman)
-* Use each similar clause's own number of candidates when batching ([#1523](https://github.com/neuml/txtai/issues/1523)) [@MaiAditya](https://github.com/MaiAditya)
-* Recognize Cypher keyword formatting in graph search ([#1533](https://github.com/neuml/txtai/issues/1533)) [@HuaTNA](https://github.com/HuaTNA)
-* Make batched workflow task result packing linear ([#1537](https://github.com/neuml/txtai/issues/1537)) [@FOWEPJF255](https://github.com/FOWEPJF255)
-* Keep definition list terms in HTMLToMarkdown article text ([#1547](https://github.com/neuml/txtai/issues/1547)) [@DheerajPiduru52](https://github.com/DheerajPiduru52)
-* Extract nested HTML articles once ([#1552](https://github.com/neuml/txtai/issues/1552)) [@HuaTNA](https://github.com/HuaTNA)
-* Use the SQL LIMIT clause when slicing merged Cluster results ([#1579](https://github.com/neuml/txtai/issues/1579)) [@MaiAditya](https://github.com/MaiAditya)
-* Keep mixed uncommon/common keyword results independent of insertion order ([#1591](https://github.com/neuml/txtai/issues/1591)) [@0z5a](https://github.com/0z5a)
-* Give stopword-only communities a generated topic name ([#1609](https://github.com/neuml/txtai/issues/1609)) [@MohammadHijjawi97](https://github.com/MohammadHijjawi97)
-* Merge, group and order aliased columns in cluster results, closes [#1613](https://github.com/neuml/txtai/issues/1613) ([#1614](https://github.com/neuml/txtai/issues/1614)) [@67-luck](https://github.com/67-luck)
-* Use the rabitqlib 0.8 index API in the RaBitQ backend ([#1616](https://github.com/neuml/txtai/issues/1616)) [@gouyt13](https://github.com/gouyt13)
-* Create function tools from docstrings when smolagents rejects their type hints ([#1621](https://github.com/neuml/txtai/issues/1621)) [@MaiAditya](https://github.com/MaiAditya)
-* Use the default weight for unweighted edges in Graph.showpath ([#1622](https://github.com/neuml/txtai/issues/1622)) [@MohammadHijjawi97](https://github.com/MohammadHijjawi97)
-* Use the configured name and description for typed function tools ([#1624](https://github.com/neuml/txtai/issues/1624)) [@MaiAditya](https://github.com/MaiAditya)
-* Keep NumPy array values in Tabular rows, closes [#1629](https://github.com/neuml/txtai/issues/1629) ([#1630](https://github.com/neuml/txtai/issues/1630)) [@nurlanmnn](https://github.com/nurlanmnn)
-* Keep prompt text in LLM responses to chat messages ([#1631](https://github.com/neuml/txtai/issues/1631)) [@MohammadHijjawi97](https://github.com/MohammadHijjawi97)
-* Only remove the leading marker from required and prohibited RAG query terms ([#1635](https://github.com/neuml/txtai/issues/1635)) [@abhiishek-sharma](https://github.com/abhiishek-sharma)
-* Match configured topic stopwords case-insensitively ([#1636](https://github.com/neuml/txtai/issues/1636)) [@anubhavlal07](https://github.com/anubhavlal07)
-* Pass stripthink=False through the LLM and RAG API endpoints ([#1638](https://github.com/neuml/txtai/issues/1638)) [@MaiAditya](https://github.com/MaiAditya)
-* Use the compression format passed to Archive.save for tar files ([#1644](https://github.com/neuml/txtai/issues/1644)) [@1AbdullahButt](https://github.com/1AbdullahButt)
-* Keep unique ngrams in the order they first appear ([#1646](https://github.com/neuml/txtai/issues/1646)) [@maxnze1](https://github.com/maxnze1)
+- Replace HTML line breaks with newlines in HTMLToMarkdown ([#1345](https://github.com/neuml/txtai/issues/1345)) [@L4XB](https://github.com/L4XB)
+- Keep word spacing and drop empty link targets in HTMLToMarkdown ([#1347](https://github.com/neuml/txtai/issues/1347)) [@L4XB](https://github.com/L4XB)
+- Preserve ordered-list start values in HTMLToMarkdown ([#1356](https://github.com/neuml/txtai/issues/1356)) [@gauravch-code](https://github.com/gauravch-code)
+- Use each query's hybrid weights when batching similar clauses ([#1359](https://github.com/neuml/txtai/issues/1359)) [@Yuilona](https://github.com/Yuilona)
+- Honor an empty allow list in the bash agent tool ([#1362](https://github.com/neuml/txtai/issues/1362)) [@Winoren](https://github.com/Winoren)
+- Preserve partial audio windows in Signal.trim ([#1375](https://github.com/neuml/txtai/issues/1375)) [@HuaTNA](https://github.com/HuaTNA)
+- Preserve workflow and task configuration dictionaries ([#1377](https://github.com/neuml/txtai/issues/1377)) [@leeshengis](https://github.com/leeshengis)
+- Forward backend options during streaming speech generation ([#1390](https://github.com/neuml/txtai/issues/1390)) [@HuaTNA](https://github.com/HuaTNA)
+- Respect numeric zero label flattening thresholds ([#1399](https://github.com/neuml/txtai/issues/1399)) [@HuaTNA](https://github.com/HuaTNA)
+- Use native RaBitQ point counts ([#1402](https://github.com/neuml/txtai/issues/1402)) [@gouyt13](https://github.com/gouyt13)
+- Respect numeric zero entity flattening thresholds ([#1406](https://github.com/neuml/txtai/issues/1406)) [@HuaTNA](https://github.com/HuaTNA)
+- Keep the paragraphs of a blockquote on separate lines in HTMLToMarkdown ([#1408](https://github.com/neuml/txtai/issues/1408)) [@RavSinghChandan](https://github.com/RavSinghChandan)
+- Keep text wrapped in inline elements inside article paragraphs ([#1409](https://github.com/neuml/txtai/issues/1409)) [@george07-t](https://github.com/george07-t)
+- Keep list items wrapped in inline elements in article mode ([#1421](https://github.com/neuml/txtai/issues/1421)) [@george07-t](https://github.com/george07-t)
+- Keep lists inside a blockquote as Markdown lists in HTMLToMarkdown ([#1422](https://github.com/neuml/txtai/issues/1422)) [@RavSinghChandan](https://github.com/RavSinghChandan)
+- Preserve line endings when editing files ([#1426](https://github.com/neuml/txtai/issues/1426)) [@amengnew](https://github.com/amengnew)
+- Weight cluster avg() by the non-NULL count of the averaged column ([#1434](https://github.com/neuml/txtai/issues/1434)) [@digit50](https://github.com/digit50)
+- Keep batchterms output aligned when a query has no similar() clause ([#1440](https://github.com/neuml/txtai/issues/1440)) [@MohammadHijjawi97](https://github.com/MohammadHijjawi97)
+- Build the deletes set once in Terms.save ([#1448](https://github.com/neuml/txtai/issues/1448)) [@moneebullah25](https://github.com/moneebullah25)
+- Mark deleted ids in a single pass in Terms.delete ([#1454](https://github.com/neuml/txtai/issues/1454)) [@DEVJHAWAR11](https://github.com/DEVJHAWAR11)
+- Select top results instead of sorting every score in numpy and torch ANN search ([#1456](https://github.com/neuml/txtai/issues/1456)) [@DEVJHAWAR11](https://github.com/DEVJHAWAR11)
+- Select top results instead of sorting every score in GGML ANN search ([#1459](https://github.com/neuml/txtai/issues/1459)) [@serhiizghama](https://github.com/serhiizghama)
+- Keep the backticks of inline code in HTMLToMarkdown ([#1461](https://github.com/neuml/txtai/issues/1461)) [@L4XB](https://github.com/L4XB)
+- Preserve stereo channels when AudioStream resamples playback ([#1465](https://github.com/neuml/txtai/issues/1465)) [@HuaTNA](https://github.com/HuaTNA)
+- Encode images without a format as PNG in ImageEncoder ([#1467](https://github.com/neuml/txtai/issues/1467)) [@MohammadHijjawi97](https://github.com/MohammadHijjawi97)
+- Export all workflow batches in ExportTask ([#1481](https://github.com/neuml/txtai/issues/1481)) [@MohammadHijjawi97](https://github.com/MohammadHijjawi97)
+- Add a datatype setting to the zvec backends ([#1493](https://github.com/neuml/txtai/issues/1493)) [@PerryLink](https://github.com/PerryLink)
+- Find appended best matches when IVFSparse probes only some blocks ([#1499](https://github.com/neuml/txtai/issues/1499)) [@morgan-coded](https://github.com/morgan-coded)
+- Find ids to delete in a single pass when content is disabled ([#1505](https://github.com/neuml/txtai/issues/1505)) [@tanishqbaweja](https://github.com/tanishqbaweja)
+- Apply the API limit default and bounds to batchsearch ([#1510](https://github.com/neuml/txtai/issues/1510)) [@Fahmid-Arman](https://github.com/Fahmid-Arman)
+- Renumber sections with ROW_NUMBER() when reindexing ([#1514](https://github.com/neuml/txtai/issues/1514)) [@tanishqbaweja](https://github.com/tanishqbaweja)
+- Search graph SIMILAR() clauses by index ids when content is disabled ([#1516](https://github.com/neuml/txtai/issues/1516)) [@Fahmid-Arman](https://github.com/Fahmid-Arman)
+- Use each similar clause's own number of candidates when batching ([#1523](https://github.com/neuml/txtai/issues/1523)) [@MaiAditya](https://github.com/MaiAditya)
+- Recognize Cypher keyword formatting in graph search ([#1533](https://github.com/neuml/txtai/issues/1533)) [@HuaTNA](https://github.com/HuaTNA)
+- Make batched workflow task result packing linear ([#1537](https://github.com/neuml/txtai/issues/1537)) [@FOWEPJF255](https://github.com/FOWEPJF255)
+- Keep definition list terms in HTMLToMarkdown article text ([#1547](https://github.com/neuml/txtai/issues/1547)) [@DheerajPiduru52](https://github.com/DheerajPiduru52)
+- Extract nested HTML articles once ([#1552](https://github.com/neuml/txtai/issues/1552)) [@HuaTNA](https://github.com/HuaTNA)
+- Use the SQL LIMIT clause when slicing merged Cluster results ([#1579](https://github.com/neuml/txtai/issues/1579)) [@MaiAditya](https://github.com/MaiAditya)
+- Keep mixed uncommon/common keyword results independent of insertion order ([#1591](https://github.com/neuml/txtai/issues/1591)) [@0z5a](https://github.com/0z5a)
+- Give stopword-only communities a generated topic name ([#1609](https://github.com/neuml/txtai/issues/1609)) [@MohammadHijjawi97](https://github.com/MohammadHijjawi97)
+- Merge, group and order aliased columns in cluster results, closes [#1613](https://github.com/neuml/txtai/issues/1613) ([#1614](https://github.com/neuml/txtai/issues/1614)) [@67-luck](https://github.com/67-luck)
+- Use the rabitqlib 0.8 index API in the RaBitQ backend ([#1616](https://github.com/neuml/txtai/issues/1616)) [@gouyt13](https://github.com/gouyt13)
+- Create function tools from docstrings when smolagents rejects their type hints ([#1621](https://github.com/neuml/txtai/issues/1621)) [@MaiAditya](https://github.com/MaiAditya)
+- Use the default weight for unweighted edges in Graph.showpath ([#1622](https://github.com/neuml/txtai/issues/1622)) [@MohammadHijjawi97](https://github.com/MohammadHijjawi97)
+- Use the configured name and description for typed function tools ([#1624](https://github.com/neuml/txtai/issues/1624)) [@MaiAditya](https://github.com/MaiAditya)
+- Keep NumPy array values in Tabular rows, closes [#1629](https://github.com/neuml/txtai/issues/1629) ([#1630](https://github.com/neuml/txtai/issues/1630)) [@nurlanmnn](https://github.com/nurlanmnn)
+- Keep prompt text in LLM responses to chat messages ([#1631](https://github.com/neuml/txtai/issues/1631)) [@MohammadHijjawi97](https://github.com/MohammadHijjawi97)
+- Only remove the leading marker from required and prohibited RAG query terms ([#1635](https://github.com/neuml/txtai/issues/1635)) [@abhiishek-sharma](https://github.com/abhiishek-sharma)
+- Match configured topic stopwords case-insensitively ([#1636](https://github.com/neuml/txtai/issues/1636)) [@anubhavlal07](https://github.com/anubhavlal07)
+- Pass stripthink=False through the LLM and RAG API endpoints ([#1638](https://github.com/neuml/txtai/issues/1638)) [@MaiAditya](https://github.com/MaiAditya)
+- Use the compression format passed to Archive.save for tar files ([#1644](https://github.com/neuml/txtai/issues/1644)) [@1AbdullahButt](https://github.com/1AbdullahButt)
+- Keep unique ngrams in the order they first appear ([#1646](https://github.com/neuml/txtai/issues/1646)) [@maxnze1](https://github.com/maxnze1)
 
-## Bug Fixes
+Bug Fixes
+--------------------------
 
-* fix(recovery): verify recovered checkpoint batches against the current run's ids ([#1293](https://github.com/neuml/txtai/issues/1293)) [@Ashfaqbs](https://github.com/Ashfaqbs)
-* Explain DuckDB query errors that abort the transaction ([#1341](https://github.com/neuml/txtai/issues/1341)) [@devYRPauli](https://github.com/devYRPauli)
-* Fix StorageTask listing failing on tagged storage inputs ([#1348](https://github.com/neuml/txtai/issues/1348)) [@rtmalikian](https://github.com/rtmalikian)
-* Return no results from Reranker when a search has no matches ([#1350](https://github.com/neuml/txtai/issues/1350)) [@CodeWithMoin](https://github.com/CodeWithMoin)
-* Merge aggregate columns written in uppercase across shards ([#1352](https://github.com/neuml/txtai/issues/1352)) [@raashish1601](https://github.com/raashish1601)
-* Sort NULL values like SQLite when merging ordered results ([#1353](https://github.com/neuml/txtai/issues/1353)) [@raashish1601](https://github.com/raashish1601)
-* Write RDBMS graph attribute changes to the database ([#1361](https://github.com/neuml/txtai/issues/1361)) [@kartsan03](https://github.com/kartsan03)
-* Fix LogOdds.calibrate to compute the mean once instead of per score ([#1365](https://github.com/neuml/txtai/issues/1365)) [@rtmalikian](https://github.com/rtmalikian)
-* Fall back to row index when Tabular IDs are NaN ([#1366](https://github.com/neuml/txtai/issues/1366)) [@amengnew](https://github.com/amengnew)
-* Use only the query argument of similar() clauses in terms and explain ([#1367](https://github.com/neuml/txtai/issues/1367)) [@jipeng6036-del](https://github.com/jipeng6036-del)
-* Fix infertopics ignoring topiced neighbors when untopiced ones outnumber them ([#1373](https://github.com/neuml/txtai/issues/1373)) [@moneebullah25](https://github.com/moneebullah25)
-* Fix graph similar() clause truncating text with commas and dropping apostrophes ([#1376](https://github.com/neuml/txtai/issues/1376)) [@moneebullah25](https://github.com/moneebullah25)
-* Fix cluster group by merge for mixed case columns and NULL group keys ([#1381](https://github.com/neuml/txtai/issues/1381)) [@moneebullah25](https://github.com/moneebullah25)
-* Parse exponent notation numbers as literals in SQL queries ([#1382](https://github.com/neuml/txtai/issues/1382)) [@moneebullah25](https://github.com/moneebullah25)
-* Switch SQLite ANN connections when load() is given a new path ([#1385](https://github.com/neuml/txtai/issues/1385)) [@kartsan03](https://github.com/kartsan03)
-* Replace continue statement in HTMLToMarkdown list handler ([#1386](https://github.com/neuml/txtai/issues/1386)) [@RizgarOzan](https://github.com/RizgarOzan)
-* Handle ServiceTask responses without a Content-Type or body ([#1387](https://github.com/neuml/txtai/issues/1387)) [@RizgarOzan](https://github.com/RizgarOzan)
-* Reject a semicolon in a SQL query instead of cutting the statement ([#1388](https://github.com/neuml/txtai/issues/1388)) [@PerryLink](https://github.com/PerryLink)
-* Escape search result text in the console so it isn't parsed as markup ([#1392](https://github.com/neuml/txtai/issues/1392)) [@MohammadHijjawi97](https://github.com/MohammadHijjawi97)
-* fix(workflow): write a URL without a filename to a file, not to the directory ([#1400](https://github.com/neuml/txtai/issues/1400)) [@PerryLink](https://github.com/PerryLink)
-* fix(scoring): surface sparse model errors from stop() instead of failing silently ([#1403](https://github.com/neuml/txtai/issues/1403)) [@rtmalikian](https://github.com/rtmalikian)
-* Allow empty index and upsert batches with subindexes ([#1413](https://github.com/neuml/txtai/issues/1413)) [@kartsan03](https://github.com/kartsan03)
-* Return no answer for unmapped QA span tokens ([#1430](https://github.com/neuml/txtai/issues/1430)) [@HuaTNA](https://github.com/HuaTNA)
-* Fix Segmentation paragraph and section splits on whitespace-only blank lines ([#1441](https://github.com/neuml/txtai/issues/1441)) [@spicysharkco](https://github.com/spicysharkco)
-* Skip unreadable files in the grep tool, closes [#1419](https://github.com/neuml/txtai/issues/1419) ([#1443](https://github.com/neuml/txtai/issues/1443)) [@pacocartones](https://github.com/pacocartones)
-* Keep documents with a None text field and an object in all stores ([#1435](https://github.com/neuml/txtai/issues/1435)) [@digit50](https://github.com/digit50)
-* Score cross-encoder labels by class probability instead of raw logit ([#1436](https://github.com/neuml/txtai/issues/1436)) [@digit50](https://github.com/digit50)
-* Preserve agent dependency import errors ([#1450](https://github.com/neuml/txtai/issues/1450)) [@original4422](https://github.com/original4422)
-* Raise FileNotFoundError in ReadTool when file does not exist ([#1444](https://github.com/neuml/txtai/issues/1444)) ([#1449](https://github.com/neuml/txtai/issues/1449)) [@ace-ify](https://github.com/ace-ify)
-* Skip PGText insert when a batch has no text rows ([#1447](https://github.com/neuml/txtai/issues/1447)) [@moneebullah25](https://github.com/moneebullah25)
-* Validate object storage download paths ([#1410](https://github.com/neuml/txtai/issues/1410)) [@r4venrudy](https://github.com/r4venrudy)
-* Avoid negative sleeps when workflow deadlines pass ([#1424](https://github.com/neuml/txtai/issues/1424)) [@HuaTNA](https://github.com/HuaTNA)
-* Keep RAG reference ids aligned with texts when empty texts are skipped ([#1473](https://github.com/neuml/txtai/issues/1473)) [@r0h1tb](https://github.com/r0h1tb)
-* Store classification labels under the label key for custom label columns ([#1477](https://github.com/neuml/txtai/issues/1477)) [@r0h1tb](https://github.com/r0h1tb)
-* fix(graph): resolve integer ids when content is disabled ([#1476](https://github.com/neuml/txtai/issues/1476)) [@rtmalikian](https://github.com/rtmalikian)
-* Fix dead Dockerfile and Apache Tika links in docs ([#1485](https://github.com/neuml/txtai/issues/1485)) [@sarankumar1325](https://github.com/sarankumar1325)
-* Handle IVFSparse searches with mixed float dtypes ([#1484](https://github.com/neuml/txtai/issues/1484)) [@morgan-coded](https://github.com/morgan-coded)
-* Fix typos in docstrings, comments and docs ([#1486](https://github.com/neuml/txtai/issues/1486)) [@sarankumar1325](https://github.com/sarankumar1325)
-* Write a URL with no path to a file when RetrieveTask keeps the directory structure ([#1487](https://github.com/neuml/txtai/issues/1487)) [@sarankumar1325](https://github.com/sarankumar1325)
-* Remove downloaded temporary files after extraction errors ([#1489](https://github.com/neuml/txtai/issues/1489)) [@HuaTNA](https://github.com/HuaTNA)
-* Ubuntu 26 breaks the build ([#1492](https://github.com/neuml/txtai/issues/1492))
-* Latest version of RaBitQ breaks macOS build ([#1494](https://github.com/neuml/txtai/issues/1494))
-* Fix empty reindex when columns.store doesn't include the `text` column ([#1496](https://github.com/neuml/txtai/issues/1496)) [@tanishqbaweja](https://github.com/tanishqbaweja)
-* Decode local file URIs in FileTask ([#1508](https://github.com/neuml/txtai/issues/1508)) [@HuaTNA](https://github.com/HuaTNA)
-* Fix limit=0 being treated as unset in search and graph query ([#1521](https://github.com/neuml/txtai/issues/1521)) [@arzharch](https://github.com/arzharch)
-* Match whole similar placeholders in SQL and graph queries ([#1512](https://github.com/neuml/txtai/issues/1512)) [@Fahmid-Arman](https://github.com/Fahmid-Arman)
-* Decode local file URIs before SafeOpen validation ([#1525](https://github.com/neuml/txtai/issues/1525)) [@HuaTNA](https://github.com/HuaTNA)
-* fix(sql): keep the type name in cast() out of column resolution ([#1520](https://github.com/neuml/txtai/issues/1520)) [@serhiizghama](https://github.com/serhiizghama)
-* fix: use midpoint median in log-odds calibration ([#1519](https://github.com/neuml/txtai/issues/1519)) [@flysheep-ai](https://github.com/flysheep-ai)
-* Split signs from operators when tokenizing SQL ([#1535](https://github.com/neuml/txtai/issues/1535)) [@MaiAditya](https://github.com/MaiAditya)
-* fix(workflow): raise on HTTP error responses in ServiceTask ([#1542](https://github.com/neuml/txtai/issues/1542)) [@Aftabbs](https://github.com/Aftabbs)
-* Escape pipes in HTMLToMarkdown table cells, closes [#1317](https://github.com/neuml/txtai/issues/1317) ([#1543](https://github.com/neuml/txtai/issues/1543)) [@kevin9327](https://github.com/kevin9327)
-* Check that the ANN backend supports upserts and deletes before changing any data ([#1545](https://github.com/neuml/txtai/issues/1545)) [@rishi02102017](https://github.com/rishi02102017)
-* Update LiteLLM test to add finish_reason for streaming ([#1548](https://github.com/neuml/txtai/issues/1548))
-* docs: replace dead faiss-wheels issue link in the FAQ ([#1541](https://github.com/neuml/txtai/issues/1541)) [@sarankumar1325](https://github.com/sarankumar1325)
-* Track nested parentheses in SQL function arguments ([#1550](https://github.com/neuml/txtai/issues/1550)) [@MaiAditya](https://github.com/MaiAditya)
-* Keep an empty documents queue instead of replacing it ([#1555](https://github.com/neuml/txtai/issues/1555)) [@arindam77](https://github.com/arindam77)
-* fix(workflow): preserve falsy ServiceTask params ([#1559](https://github.com/neuml/txtai/issues/1559)) [@Harbor404](https://github.com/Harbor404)
-* Resolve bracket expressions on the right side of SQL operators ([#1561](https://github.com/neuml/txtai/issues/1561)) [@MaiAditya](https://github.com/MaiAditya)
-* fix(database): match order by columns case-insensitively in Aggregate.orderby ([#1565](https://github.com/neuml/txtai/issues/1565)) [@rtmalikian](https://github.com/rtmalikian)
-* Keep quotes inside quoted similar() text in SQL queries, closes [#1566](https://github.com/neuml/txtai/issues/1566) ([#1567](https://github.com/neuml/txtai/issues/1567)) [@kushaldave002](https://github.com/kushaldave002)
-* Stop IS NULL from consuming the next token in SQL expressions ([#1569](https://github.com/neuml/txtai/issues/1569)) [@MaiAditya](https://github.com/MaiAditya)
-* Support case expressions in SQL queries ([#1571](https://github.com/neuml/txtai/issues/1571)) [@MaiAditya](https://github.com/MaiAditya)
-* Check that subindex ANN backends support upserts and deletes before changing any data ([#1577](https://github.com/neuml/txtai/issues/1577)) [@MaiAditya](https://github.com/MaiAditya)
-* Keep the section text on reindex when columns.store leaves out a custom text column ([#1583](https://github.com/neuml/txtai/issues/1583)) [@Fahmid-Arman](https://github.com/Fahmid-Arman)
-* Match the SQL alias keyword in any case, closes [#1588](https://github.com/neuml/txtai/issues/1588) ([#1589](https://github.com/neuml/txtai/issues/1589)) [@Krushil-Dhankecha](https://github.com/Krushil-Dhankecha)
-* Pin llama-cpp-python to 0.3.36 on Windows builds ([#1592](https://github.com/neuml/txtai/issues/1592)) [@MaiAditya](https://github.com/MaiAditya)
-* Fix docstring Args entries that name parameters the functions do not take ([#1593](https://github.com/neuml/txtai/issues/1593)) [@VenishPaneliya](https://github.com/VenishPaneliya)
-* Fix remaining docstring Args names that do not match signatures ([#1596](https://github.com/neuml/txtai/issues/1596)) [@akram1089](https://github.com/akram1089)
-* Keep empty similar() text from leaving a closing paren in WHERE ([#1599](https://github.com/neuml/txtai/issues/1599)) [@akram1089](https://github.com/akram1089)
-* Recognize FILE:// and File:// URIs the same as file:// ([#1600](https://github.com/neuml/txtai/issues/1600)) [@akram1089](https://github.com/akram1089)
-* Return no results for a search limit of 0 with dense and hybrid indexes ([#1602](https://github.com/neuml/txtai/issues/1602)) [@MaiAditya](https://github.com/MaiAditya)
-* Return None for rows without an object in serialize encoders, closes [#1607](https://github.com/neuml/txtai/issues/1607) ([#1608](https://github.com/neuml/txtai/issues/1608)) [@nurlanmnn](https://github.com/nurlanmnn)
-* Resolve builtin SQL function references ([#1581](https://github.com/neuml/txtai/issues/1581)) [@HuaTNA](https://github.com/HuaTNA)
-* Document the workers default as 0, which is what the signature uses ([#1612](https://github.com/neuml/txtai/issues/1612)) [@VenishPaneliya](https://github.com/VenishPaneliya)
-* Handle NULL scores in cluster default sorting ([#1618](https://github.com/neuml/txtai/issues/1618)) [@HuaTNA](https://github.com/HuaTNA)
-* Keep SQLite operators and collation names out of SQL column resolution ([#1626](https://github.com/neuml/txtai/issues/1626)) [@arindam77](https://github.com/arindam77)
-* Sort by order by expressions that contain spaces, closes [#1627](https://github.com/neuml/txtai/issues/1627) ([#1628](https://github.com/neuml/txtai/issues/1628)) [@chuenchen309](https://github.com/chuenchen309)
-* Fix OpenAI chat completions with generation parameters for embeddings and workflows ([#1648](https://github.com/neuml/txtai/issues/1648)) [@MaiAditya](https://github.com/MaiAditya)
+- fix(recovery): verify recovered checkpoint batches against the current run's ids ([#1293](https://github.com/neuml/txtai/issues/1293)) [@Ashfaqbs](https://github.com/Ashfaqbs)
+- Explain DuckDB query errors that abort the transaction ([#1341](https://github.com/neuml/txtai/issues/1341)) [@devYRPauli](https://github.com/devYRPauli)
+- Fix StorageTask listing failing on tagged storage inputs ([#1348](https://github.com/neuml/txtai/issues/1348)) [@rtmalikian](https://github.com/rtmalikian)
+- Return no results from Reranker when a search has no matches ([#1350](https://github.com/neuml/txtai/issues/1350)) [@CodeWithMoin](https://github.com/CodeWithMoin)
+- Merge aggregate columns written in uppercase across shards ([#1352](https://github.com/neuml/txtai/issues/1352)) [@raashish1601](https://github.com/raashish1601)
+- Sort NULL values like SQLite when merging ordered results ([#1353](https://github.com/neuml/txtai/issues/1353)) [@raashish1601](https://github.com/raashish1601)
+- Write RDBMS graph attribute changes to the database ([#1361](https://github.com/neuml/txtai/issues/1361)) [@kartsan03](https://github.com/kartsan03)
+- Fix LogOdds.calibrate to compute the mean once instead of per score ([#1365](https://github.com/neuml/txtai/issues/1365)) [@rtmalikian](https://github.com/rtmalikian)
+- Fall back to row index when Tabular IDs are NaN ([#1366](https://github.com/neuml/txtai/issues/1366)) [@amengnew](https://github.com/amengnew)
+- Use only the query argument of similar() clauses in terms and explain ([#1367](https://github.com/neuml/txtai/issues/1367)) [@jipeng6036-del](https://github.com/jipeng6036-del)
+- Fix infertopics ignoring topiced neighbors when untopiced ones outnumber them ([#1373](https://github.com/neuml/txtai/issues/1373)) [@moneebullah25](https://github.com/moneebullah25)
+- Fix graph similar() clause truncating text with commas and dropping apostrophes ([#1376](https://github.com/neuml/txtai/issues/1376)) [@moneebullah25](https://github.com/moneebullah25)
+- Fix cluster group by merge for mixed case columns and NULL group keys ([#1381](https://github.com/neuml/txtai/issues/1381)) [@moneebullah25](https://github.com/moneebullah25)
+- Parse exponent notation numbers as literals in SQL queries ([#1382](https://github.com/neuml/txtai/issues/1382)) [@moneebullah25](https://github.com/moneebullah25)
+- Switch SQLite ANN connections when load() is given a new path ([#1385](https://github.com/neuml/txtai/issues/1385)) [@kartsan03](https://github.com/kartsan03)
+- Replace continue statement in HTMLToMarkdown list handler ([#1386](https://github.com/neuml/txtai/issues/1386)) [@RizgarOzan](https://github.com/RizgarOzan)
+- Handle ServiceTask responses without a Content-Type or body ([#1387](https://github.com/neuml/txtai/issues/1387)) [@RizgarOzan](https://github.com/RizgarOzan)
+- Reject a semicolon in a SQL query instead of cutting the statement ([#1388](https://github.com/neuml/txtai/issues/1388)) [@PerryLink](https://github.com/PerryLink)
+- Escape search result text in the console so it isn't parsed as markup ([#1392](https://github.com/neuml/txtai/issues/1392)) [@MohammadHijjawi97](https://github.com/MohammadHijjawi97)
+- fix(workflow): write a URL without a filename to a file, not to the directory ([#1400](https://github.com/neuml/txtai/issues/1400)) [@PerryLink](https://github.com/PerryLink)
+- fix(scoring): surface sparse model errors from stop() instead of failing silently ([#1403](https://github.com/neuml/txtai/issues/1403)) [@rtmalikian](https://github.com/rtmalikian)
+- Allow empty index and upsert batches with subindexes ([#1413](https://github.com/neuml/txtai/issues/1413)) [@kartsan03](https://github.com/kartsan03)
+- Return no answer for unmapped QA span tokens ([#1430](https://github.com/neuml/txtai/issues/1430)) [@HuaTNA](https://github.com/HuaTNA)
+- Fix Segmentation paragraph and section splits on whitespace-only blank lines ([#1441](https://github.com/neuml/txtai/issues/1441)) [@spicysharkco](https://github.com/spicysharkco)
+- Skip unreadable files in the grep tool, closes [#1419](https://github.com/neuml/txtai/issues/1419) ([#1443](https://github.com/neuml/txtai/issues/1443)) [@pacocartones](https://github.com/pacocartones)
+- Keep documents with a None text field and an object in all stores ([#1435](https://github.com/neuml/txtai/issues/1435)) [@digit50](https://github.com/digit50)
+- Score cross-encoder labels by class probability instead of raw logit ([#1436](https://github.com/neuml/txtai/issues/1436)) [@digit50](https://github.com/digit50)
+- Preserve agent dependency import errors ([#1450](https://github.com/neuml/txtai/issues/1450)) [@original4422](https://github.com/original4422)
+- Raise FileNotFoundError in ReadTool when file does not exist ([#1444](https://github.com/neuml/txtai/issues/1444)) ([#1449](https://github.com/neuml/txtai/issues/1449)) [@ace-ify](https://github.com/ace-ify)
+- Skip PGText insert when a batch has no text rows ([#1447](https://github.com/neuml/txtai/issues/1447)) [@moneebullah25](https://github.com/moneebullah25)
+- Validate object storage download paths ([#1410](https://github.com/neuml/txtai/issues/1410)) [@r4venrudy](https://github.com/r4venrudy)
+- Avoid negative sleeps when workflow deadlines pass ([#1424](https://github.com/neuml/txtai/issues/1424)) [@HuaTNA](https://github.com/HuaTNA)
+- Keep RAG reference ids aligned with texts when empty texts are skipped ([#1473](https://github.com/neuml/txtai/issues/1473)) [@r0h1tb](https://github.com/r0h1tb)
+- Store classification labels under the label key for custom label columns ([#1477](https://github.com/neuml/txtai/issues/1477)) [@r0h1tb](https://github.com/r0h1tb)
+- fix(graph): resolve integer ids when content is disabled ([#1476](https://github.com/neuml/txtai/issues/1476)) [@rtmalikian](https://github.com/rtmalikian)
+- Fix dead Dockerfile and Apache Tika links in docs ([#1485](https://github.com/neuml/txtai/issues/1485)) [@sarankumar1325](https://github.com/sarankumar1325)
+- Handle IVFSparse searches with mixed float dtypes ([#1484](https://github.com/neuml/txtai/issues/1484)) [@morgan-coded](https://github.com/morgan-coded)
+- Fix typos in docstrings, comments and docs ([#1486](https://github.com/neuml/txtai/issues/1486)) [@sarankumar1325](https://github.com/sarankumar1325)
+- Write a URL with no path to a file when RetrieveTask keeps the directory structure ([#1487](https://github.com/neuml/txtai/issues/1487)) [@sarankumar1325](https://github.com/sarankumar1325)
+- Remove downloaded temporary files after extraction errors ([#1489](https://github.com/neuml/txtai/issues/1489)) [@HuaTNA](https://github.com/HuaTNA)
+- Ubuntu 26 breaks the build ([#1492](https://github.com/neuml/txtai/issues/1492))
+- Latest version of RaBitQ breaks macOS build ([#1494](https://github.com/neuml/txtai/issues/1494))
+- Fix empty reindex when columns.store doesn't include the `text` column ([#1496](https://github.com/neuml/txtai/issues/1496)) [@tanishqbaweja](https://github.com/tanishqbaweja)
+- Decode local file URIs in FileTask ([#1508](https://github.com/neuml/txtai/issues/1508)) [@HuaTNA](https://github.com/HuaTNA)
+- Fix limit=0 being treated as unset in search and graph query ([#1521](https://github.com/neuml/txtai/issues/1521)) [@arzharch](https://github.com/arzharch)
+- Match whole similar placeholders in SQL and graph queries ([#1512](https://github.com/neuml/txtai/issues/1512)) [@Fahmid-Arman](https://github.com/Fahmid-Arman)
+- Decode local file URIs before SafeOpen validation ([#1525](https://github.com/neuml/txtai/issues/1525)) [@HuaTNA](https://github.com/HuaTNA)
+- fix(sql): keep the type name in cast() out of column resolution ([#1520](https://github.com/neuml/txtai/issues/1520)) [@serhiizghama](https://github.com/serhiizghama)
+- fix: use midpoint median in log-odds calibration ([#1519](https://github.com/neuml/txtai/issues/1519)) [@flysheep-ai](https://github.com/flysheep-ai)
+- Split signs from operators when tokenizing SQL ([#1535](https://github.com/neuml/txtai/issues/1535)) [@MaiAditya](https://github.com/MaiAditya)
+- fix(workflow): raise on HTTP error responses in ServiceTask ([#1542](https://github.com/neuml/txtai/issues/1542)) [@Aftabbs](https://github.com/Aftabbs)
+- Escape pipes in HTMLToMarkdown table cells, closes [#1317](https://github.com/neuml/txtai/issues/1317) ([#1543](https://github.com/neuml/txtai/issues/1543)) [@kevin9327](https://github.com/kevin9327)
+- Check that the ANN backend supports upserts and deletes before changing any data ([#1545](https://github.com/neuml/txtai/issues/1545)) [@rishi02102017](https://github.com/rishi02102017)
+- Update LiteLLM test to add finish_reason for streaming ([#1548](https://github.com/neuml/txtai/issues/1548))
+- docs: replace dead faiss-wheels issue link in the FAQ ([#1541](https://github.com/neuml/txtai/issues/1541)) [@sarankumar1325](https://github.com/sarankumar1325)
+- Track nested parentheses in SQL function arguments ([#1550](https://github.com/neuml/txtai/issues/1550)) [@MaiAditya](https://github.com/MaiAditya)
+- Keep an empty documents queue instead of replacing it ([#1555](https://github.com/neuml/txtai/issues/1555)) [@arindam77](https://github.com/arindam77)
+- fix(workflow): preserve falsy ServiceTask params ([#1559](https://github.com/neuml/txtai/issues/1559)) [@Harbor404](https://github.com/Harbor404)
+- Resolve bracket expressions on the right side of SQL operators ([#1561](https://github.com/neuml/txtai/issues/1561)) [@MaiAditya](https://github.com/MaiAditya)
+- fix(database): match order by columns case-insensitively in Aggregate.orderby ([#1565](https://github.com/neuml/txtai/issues/1565)) [@rtmalikian](https://github.com/rtmalikian)
+- Keep quotes inside quoted similar() text in SQL queries, closes [#1566](https://github.com/neuml/txtai/issues/1566) ([#1567](https://github.com/neuml/txtai/issues/1567)) [@kushaldave002](https://github.com/kushaldave002)
+- Stop IS NULL from consuming the next token in SQL expressions ([#1569](https://github.com/neuml/txtai/issues/1569)) [@MaiAditya](https://github.com/MaiAditya)
+- Support case expressions in SQL queries ([#1571](https://github.com/neuml/txtai/issues/1571)) [@MaiAditya](https://github.com/MaiAditya)
+- Check that subindex ANN backends support upserts and deletes before changing any data ([#1577](https://github.com/neuml/txtai/issues/1577)) [@MaiAditya](https://github.com/MaiAditya)
+- Keep the section text on reindex when columns.store leaves out a custom text column ([#1583](https://github.com/neuml/txtai/issues/1583)) [@Fahmid-Arman](https://github.com/Fahmid-Arman)
+- Match the SQL alias keyword in any case, closes [#1588](https://github.com/neuml/txtai/issues/1588) ([#1589](https://github.com/neuml/txtai/issues/1589)) [@Krushil-Dhankecha](https://github.com/Krushil-Dhankecha)
+- Pin llama-cpp-python to 0.3.36 on Windows builds ([#1592](https://github.com/neuml/txtai/issues/1592)) [@MaiAditya](https://github.com/MaiAditya)
+- Fix docstring Args entries that name parameters the functions do not take ([#1593](https://github.com/neuml/txtai/issues/1593)) [@VenishPaneliya](https://github.com/VenishPaneliya)
+- Fix remaining docstring Args names that do not match signatures ([#1596](https://github.com/neuml/txtai/issues/1596)) [@akram1089](https://github.com/akram1089)
+- Keep empty similar() text from leaving a closing paren in WHERE ([#1599](https://github.com/neuml/txtai/issues/1599)) [@akram1089](https://github.com/akram1089)
+- Recognize FILE:// and File:// URIs the same as file:// ([#1600](https://github.com/neuml/txtai/issues/1600)) [@akram1089](https://github.com/akram1089)
+- Return no results for a search limit of 0 with dense and hybrid indexes ([#1602](https://github.com/neuml/txtai/issues/1602)) [@MaiAditya](https://github.com/MaiAditya)
+- Return None for rows without an object in serialize encoders, closes [#1607](https://github.com/neuml/txtai/issues/1607) ([#1608](https://github.com/neuml/txtai/issues/1608)) [@nurlanmnn](https://github.com/nurlanmnn)
+- Resolve builtin SQL function references ([#1581](https://github.com/neuml/txtai/issues/1581)) [@HuaTNA](https://github.com/HuaTNA)
+- Document the workers default as 0, which is what the signature uses ([#1612](https://github.com/neuml/txtai/issues/1612)) [@VenishPaneliya](https://github.com/VenishPaneliya)
+- Handle NULL scores in cluster default sorting ([#1618](https://github.com/neuml/txtai/issues/1618)) [@HuaTNA](https://github.com/HuaTNA)
+- Keep SQLite operators and collation names out of SQL column resolution ([#1626](https://github.com/neuml/txtai/issues/1626)) [@arindam77](https://github.com/arindam77)
+- Sort by order by expressions that contain spaces, closes [#1627](https://github.com/neuml/txtai/issues/1627) ([#1628](https://github.com/neuml/txtai/issues/1628)) [@chuenchen309](https://github.com/chuenchen309)
+- Fix OpenAI chat completions with generation parameters for embeddings and workflows ([#1648](https://github.com/neuml/txtai/issues/1648)) [@MaiAditya](https://github.com/MaiAditya)
 
-## New Contributors
+New Contributors
+--------------------------
 
-* [@Ashfaqbs](https://github.com/Ashfaqbs) made their first contribution in [#1293](https://github.com/neuml/txtai/issues/1293)
-* [@L4XB](https://github.com/L4XB) made their first contribution in [#1345](https://github.com/neuml/txtai/issues/1345)
-* [@CodeWithMoin](https://github.com/CodeWithMoin) made their first contribution in [#1350](https://github.com/neuml/txtai/issues/1350)
-* [@raashish1601](https://github.com/raashish1601) made their first contribution in [#1352](https://github.com/neuml/txtai/issues/1352)
-* [@rtmalikian](https://github.com/rtmalikian) made their first contribution in [#1348](https://github.com/neuml/txtai/issues/1348)
-* [@Yuilona](https://github.com/Yuilona) made their first contribution in [#1359](https://github.com/neuml/txtai/issues/1359)
-* [@Winoren](https://github.com/Winoren) made their first contribution in [#1362](https://github.com/neuml/txtai/issues/1362)
-* [@jipeng6036-del](https://github.com/jipeng6036-del) made their first contribution in [#1367](https://github.com/neuml/txtai/issues/1367)
-* [@moneebullah25](https://github.com/moneebullah25) made their first contribution in [#1373](https://github.com/neuml/txtai/issues/1373)
-* [@amengnew](https://github.com/amengnew) made their first contribution in [#1366](https://github.com/neuml/txtai/issues/1366)
-* [@RizgarOzan](https://github.com/RizgarOzan) made their first contribution in [#1386](https://github.com/neuml/txtai/issues/1386)
-* [@leeshengis](https://github.com/leeshengis) made their first contribution in [#1377](https://github.com/neuml/txtai/issues/1377)
-* [@PerryLink](https://github.com/PerryLink) made their first contribution in [#1388](https://github.com/neuml/txtai/issues/1388)
-* [@gouyt13](https://github.com/gouyt13) made their first contribution in [#1402](https://github.com/neuml/txtai/issues/1402)
-* [@michaelkillgta](https://github.com/michaelkillgta) made their first contribution in [#1397](https://github.com/neuml/txtai/issues/1397)
-* [@george07-t](https://github.com/george07-t) made their first contribution in [#1409](https://github.com/neuml/txtai/issues/1409)
-* [@r4venrudy](https://github.com/r4venrudy) made their first contribution in [#1410](https://github.com/neuml/txtai/issues/1410)
-* [@RavSinghChandan](https://github.com/RavSinghChandan) made their first contribution in [#1408](https://github.com/neuml/txtai/issues/1408)
-* [@W1nnnd](https://github.com/W1nnnd) made their first contribution in [#1420](https://github.com/neuml/txtai/issues/1420)
-* [@digit50](https://github.com/digit50) made their first contribution in [#1434](https://github.com/neuml/txtai/issues/1434)
-* [@original4422](https://github.com/original4422) made their first contribution in [#1450](https://github.com/neuml/txtai/issues/1450)
-* [@DEVJHAWAR11](https://github.com/DEVJHAWAR11) made their first contribution in [#1454](https://github.com/neuml/txtai/issues/1454)
-* [@ace-ify](https://github.com/ace-ify) made their first contribution in [#1449](https://github.com/neuml/txtai/issues/1449)
-* [@r0h1tb](https://github.com/r0h1tb) made their first contribution in [#1473](https://github.com/neuml/txtai/issues/1473)
-* [@sarankumar1325](https://github.com/sarankumar1325) made their first contribution in [#1485](https://github.com/neuml/txtai/issues/1485)
-* [@spicysharkco](https://github.com/spicysharkco) made their first contribution in [#1441](https://github.com/neuml/txtai/issues/1441)
-* [@tanishqbaweja](https://github.com/tanishqbaweja) made their first contribution in [#1496](https://github.com/neuml/txtai/issues/1496)
-* [@Fahmid-Arman](https://github.com/Fahmid-Arman) made their first contribution in [#1510](https://github.com/neuml/txtai/issues/1510)
-* [@arzharch](https://github.com/arzharch) made their first contribution in [#1521](https://github.com/neuml/txtai/issues/1521)
-* [@MaiAditya](https://github.com/MaiAditya) made their first contribution in [#1523](https://github.com/neuml/txtai/issues/1523)
-* [@flysheep-ai](https://github.com/flysheep-ai) made their first contribution in [#1519](https://github.com/neuml/txtai/issues/1519)
-* [@Aftabbs](https://github.com/Aftabbs) made their first contribution in [#1542](https://github.com/neuml/txtai/issues/1542)
-* [@kevin9327](https://github.com/kevin9327) made their first contribution in [#1543](https://github.com/neuml/txtai/issues/1543)
-* [@rishi02102017](https://github.com/rishi02102017) made their first contribution in [#1545](https://github.com/neuml/txtai/issues/1545)
-* [@DheerajPiduru52](https://github.com/DheerajPiduru52) made their first contribution in [#1547](https://github.com/neuml/txtai/issues/1547)
-* [@FOWEPJF255](https://github.com/FOWEPJF255) made their first contribution in [#1537](https://github.com/neuml/txtai/issues/1537)
-* [@arindam77](https://github.com/arindam77) made their first contribution in [#1555](https://github.com/neuml/txtai/issues/1555)
-* [@Harbor404](https://github.com/Harbor404) made their first contribution in [#1559](https://github.com/neuml/txtai/issues/1559)
-* [@kushaldave002](https://github.com/kushaldave002) made their first contribution in [#1567](https://github.com/neuml/txtai/issues/1567)
-* [@VenishPaneliya](https://github.com/VenishPaneliya) made their first contribution in [#1593](https://github.com/neuml/txtai/issues/1593)
-* [@Krushil-Dhankecha](https://github.com/Krushil-Dhankecha) made their first contribution in [#1589](https://github.com/neuml/txtai/issues/1589)
-* [@0z5a](https://github.com/0z5a) made their first contribution in [#1591](https://github.com/neuml/txtai/issues/1591)
-* [@akram1089](https://github.com/akram1089) made their first contribution in [#1596](https://github.com/neuml/txtai/issues/1596)
-* [@nurlanmnn](https://github.com/nurlanmnn) made their first contribution in [#1608](https://github.com/neuml/txtai/issues/1608)
-* [@67-luck](https://github.com/67-luck) made their first contribution in [#1614](https://github.com/neuml/txtai/issues/1614)
-* [@abhiishek-sharma](https://github.com/abhiishek-sharma) made their first contribution in [#1635](https://github.com/neuml/txtai/issues/1635)
-* [@anubhavlal07](https://github.com/anubhavlal07) made their first contribution in [#1636](https://github.com/neuml/txtai/issues/1636)
-* [@1AbdullahButt](https://github.com/1AbdullahButt) made their first contribution in [#1644](https://github.com/neuml/txtai/issues/1644)
-* [@maxnze1](https://github.com/maxnze1) made their first contribution in [#1646](https://github.com/neuml/txtai/issues/1646)
+- [@Ashfaqbs](https://github.com/Ashfaqbs) made their first contribution in [#1293](https://github.com/neuml/txtai/issues/1293)
+- [@L4XB](https://github.com/L4XB) made their first contribution in [#1345](https://github.com/neuml/txtai/issues/1345)
+- [@CodeWithMoin](https://github.com/CodeWithMoin) made their first contribution in [#1350](https://github.com/neuml/txtai/issues/1350)
+- [@raashish1601](https://github.com/raashish1601) made their first contribution in [#1352](https://github.com/neuml/txtai/issues/1352)
+- [@rtmalikian](https://github.com/rtmalikian) made their first contribution in [#1348](https://github.com/neuml/txtai/issues/1348)
+- [@Yuilona](https://github.com/Yuilona) made their first contribution in [#1359](https://github.com/neuml/txtai/issues/1359)
+- [@Winoren](https://github.com/Winoren) made their first contribution in [#1362](https://github.com/neuml/txtai/issues/1362)
+- [@jipeng6036-del](https://github.com/jipeng6036-del) made their first contribution in [#1367](https://github.com/neuml/txtai/issues/1367)
+- [@moneebullah25](https://github.com/moneebullah25) made their first contribution in [#1373](https://github.com/neuml/txtai/issues/1373)
+- [@amengnew](https://github.com/amengnew) made their first contribution in [#1366](https://github.com/neuml/txtai/issues/1366)
+- [@RizgarOzan](https://github.com/RizgarOzan) made their first contribution in [#1386](https://github.com/neuml/txtai/issues/1386)
+- [@leeshengis](https://github.com/leeshengis) made their first contribution in [#1377](https://github.com/neuml/txtai/issues/1377)
+- [@PerryLink](https://github.com/PerryLink) made their first contribution in [#1388](https://github.com/neuml/txtai/issues/1388)
+- [@gouyt13](https://github.com/gouyt13) made their first contribution in [#1402](https://github.com/neuml/txtai/issues/1402)
+- [@michaelkillgta](https://github.com/michaelkillgta) made their first contribution in [#1397](https://github.com/neuml/txtai/issues/1397)
+- [@george07-t](https://github.com/george07-t) made their first contribution in [#1409](https://github.com/neuml/txtai/issues/1409)
+- [@r4venrudy](https://github.com/r4venrudy) made their first contribution in [#1410](https://github.com/neuml/txtai/issues/1410)
+- [@RavSinghChandan](https://github.com/RavSinghChandan) made their first contribution in [#1408](https://github.com/neuml/txtai/issues/1408)
+- [@W1nnnd](https://github.com/W1nnnd) made their first contribution in [#1420](https://github.com/neuml/txtai/issues/1420)
+- [@digit50](https://github.com/digit50) made their first contribution in [#1434](https://github.com/neuml/txtai/issues/1434)
+- [@original4422](https://github.com/original4422) made their first contribution in [#1450](https://github.com/neuml/txtai/issues/1450)
+- [@DEVJHAWAR11](https://github.com/DEVJHAWAR11) made their first contribution in [#1454](https://github.com/neuml/txtai/issues/1454)
+- [@ace-ify](https://github.com/ace-ify) made their first contribution in [#1449](https://github.com/neuml/txtai/issues/1449)
+- [@r0h1tb](https://github.com/r0h1tb) made their first contribution in [#1473](https://github.com/neuml/txtai/issues/1473)
+- [@sarankumar1325](https://github.com/sarankumar1325) made their first contribution in [#1485](https://github.com/neuml/txtai/issues/1485)
+- [@spicysharkco](https://github.com/spicysharkco) made their first contribution in [#1441](https://github.com/neuml/txtai/issues/1441)
+- [@tanishqbaweja](https://github.com/tanishqbaweja) made their first contribution in [#1496](https://github.com/neuml/txtai/issues/1496)
+- [@Fahmid-Arman](https://github.com/Fahmid-Arman) made their first contribution in [#1510](https://github.com/neuml/txtai/issues/1510)
+- [@arzharch](https://github.com/arzharch) made their first contribution in [#1521](https://github.com/neuml/txtai/issues/1521)
+- [@MaiAditya](https://github.com/MaiAditya) made their first contribution in [#1523](https://github.com/neuml/txtai/issues/1523)
+- [@flysheep-ai](https://github.com/flysheep-ai) made their first contribution in [#1519](https://github.com/neuml/txtai/issues/1519)
+- [@Aftabbs](https://github.com/Aftabbs) made their first contribution in [#1542](https://github.com/neuml/txtai/issues/1542)
+- [@kevin9327](https://github.com/kevin9327) made their first contribution in [#1543](https://github.com/neuml/txtai/issues/1543)
+- [@rishi02102017](https://github.com/rishi02102017) made their first contribution in [#1545](https://github.com/neuml/txtai/issues/1545)
+- [@DheerajPiduru52](https://github.com/DheerajPiduru52) made their first contribution in [#1547](https://github.com/neuml/txtai/issues/1547)
+- [@FOWEPJF255](https://github.com/FOWEPJF255) made their first contribution in [#1537](https://github.com/neuml/txtai/issues/1537)
+- [@arindam77](https://github.com/arindam77) made their first contribution in [#1555](https://github.com/neuml/txtai/issues/1555)
+- [@Harbor404](https://github.com/Harbor404) made their first contribution in [#1559](https://github.com/neuml/txtai/issues/1559)
+- [@kushaldave002](https://github.com/kushaldave002) made their first contribution in [#1567](https://github.com/neuml/txtai/issues/1567)
+- [@VenishPaneliya](https://github.com/VenishPaneliya) made their first contribution in [#1593](https://github.com/neuml/txtai/issues/1593)
+- [@Krushil-Dhankecha](https://github.com/Krushil-Dhankecha) made their first contribution in [#1589](https://github.com/neuml/txtai/issues/1589)
+- [@0z5a](https://github.com/0z5a) made their first contribution in [#1591](https://github.com/neuml/txtai/issues/1591)
+- [@akram1089](https://github.com/akram1089) made their first contribution in [#1596](https://github.com/neuml/txtai/issues/1596)
+- [@nurlanmnn](https://github.com/nurlanmnn) made their first contribution in [#1608](https://github.com/neuml/txtai/issues/1608)
+- [@67-luck](https://github.com/67-luck) made their first contribution in [#1614](https://github.com/neuml/txtai/issues/1614)
+- [@abhiishek-sharma](https://github.com/abhiishek-sharma) made their first contribution in [#1635](https://github.com/neuml/txtai/issues/1635)
+- [@anubhavlal07](https://github.com/anubhavlal07) made their first contribution in [#1636](https://github.com/neuml/txtai/issues/1636)
+- [@1AbdullahButt](https://github.com/1AbdullahButt) made their first contribution in [#1644](https://github.com/neuml/txtai/issues/1644)
+- [@maxnze1](https://github.com/maxnze1) made their first contribution in [#1646](https://github.com/neuml/txtai/issues/1646)
 
-Full Changelog: https://github.com/neuml/txtai/compare/v9.14.0...v9.15.0
-
-## Contributors (58)
+Contributors (58)
+--------------------------
 
 [@0z5a](https://github.com/0z5a) [@1AbdullahButt](https://github.com/1AbdullahButt) [@67-luck](https://github.com/67-luck) [@abhiishek-sharma](https://github.com/abhiishek-sharma) [@ace-ify](https://github.com/ace-ify) [@Aftabbs](https://github.com/Aftabbs) [@akram1089](https://github.com/akram1089) [@amengnew](https://github.com/amengnew) [@anubhavlal07](https://github.com/anubhavlal07) [@arindam77](https://github.com/arindam77) [@arzharch](https://github.com/arzharch) [@Ashfaqbs](https://github.com/Ashfaqbs) [@chuenchen309](https://github.com/chuenchen309) [@CodeWithMoin](https://github.com/CodeWithMoin) [@DEVJHAWAR11](https://github.com/DEVJHAWAR11) [@devYRPauli](https://github.com/devYRPauli) [@DheerajPiduru52](https://github.com/DheerajPiduru52) [@digit50](https://github.com/digit50) [@Fahmid-Arman](https://github.com/Fahmid-Arman) [@flysheep-ai](https://github.com/flysheep-ai) [@FOWEPJF255](https://github.com/FOWEPJF255) [@gauravch-code](https://github.com/gauravch-code) [@george07-t](https://github.com/george07-t) [@gouyt13](https://github.com/gouyt13) [@Harbor404](https://github.com/Harbor404) [@HuaTNA](https://github.com/HuaTNA) [@jipeng6036-del](https://github.com/jipeng6036-del) [@kartsan03](https://github.com/kartsan03) [@kevin9327](https://github.com/kevin9327) [@Krushil-Dhankecha](https://github.com/Krushil-Dhankecha) [@kushaldave002](https://github.com/kushaldave002) [@L4XB](https://github.com/L4XB) [@leeshengis](https://github.com/leeshengis) [@MaiAditya](https://github.com/MaiAditya) [@maxnze1](https://github.com/maxnze1) [@michaelkillgta](https://github.com/michaelkillgta) [@MohammadHijjawi97](https://github.com/MohammadHijjawi97) [@moneebullah25](https://github.com/moneebullah25) [@morgan-coded](https://github.com/morgan-coded) [@nurlanmnn](https://github.com/nurlanmnn) [@original4422](https://github.com/original4422) [@pacocartones](https://github.com/pacocartones) [@PerryLink](https://github.com/PerryLink) [@r0h1tb](https://github.com/r0h1tb) [@r4venrudy](https://github.com/r4venrudy) [@raashish1601](https://github.com/raashish1601) [@RavSinghChandan](https://github.com/RavSinghChandan) [@rishi02102017](https://github.com/rishi02102017) [@RizgarOzan](https://github.com/RizgarOzan) [@rtmalikian](https://github.com/rtmalikian) [@sarankumar1325](https://github.com/sarankumar1325) [@serhiizghama](https://github.com/serhiizghama) [@spicysharkco](https://github.com/spicysharkco) [@tanishqbaweja](https://github.com/tanishqbaweja) [@VenishPaneliya](https://github.com/VenishPaneliya) [@W1nnnd](https://github.com/W1nnnd) [@Winoren](https://github.com/Winoren) [@Yuilona](https://github.com/Yuilona)
 
----
+**Full Changelog**: https://github.com/neuml/txtai/compare/v9.14.0...v9.15.0
 
+---
 
 ## [v9.14.0](https://github.com/neuml/txtai/releases/tag/v9.14.0) - 2026-10-06
 
@@ -302,7 +306,6 @@ Bug Fixes
 - docs: correct the workflow input tuple from (2, 2) to (2, 8) ([#1336](https://github.com/neuml/txtai/issues/1336), [#1337](https://github.com/neuml/txtai/issues/1337)) [@shabeeth2](https://github.com/shabeeth2)
 - Keep DuckDB bind values in query order when a parameter repeats ([#1338](https://github.com/neuml/txtai/issues/1338)) [@serhiizghama](https://github.com/serhiizghama)
 
-
 New Contributors
 --------------------------
 
@@ -327,14 +330,14 @@ New Contributors
 - [@gauravch-code](https://github.com/gauravch-code) made their first contribution in https://github.com/neuml/txtai/pull/1331
 - [@shabeeth2](https://github.com/shabeeth2) made their first contribution in https://github.com/neuml/txtai/pull/1337
 
-**Full Changelog**: https://github.com/neuml/txtai/compare/v9.13.0...v9.14.0
-
-## Contributors (24)
+Contributors (24)
+--------------------------
 
 [@AmirF194](https://github.com/AmirF194) [@Bdysj](https://github.com/Bdysj) [@devYRPauli](https://github.com/devYRPauli) [@dingpuyu](https://github.com/dingpuyu) [@gauravch-code](https://github.com/gauravch-code) [@HuaTNA](https://github.com/HuaTNA) [@huiq777](https://github.com/huiq777) [@Irahan2](https://github.com/Irahan2) [@joseph-bergin](https://github.com/joseph-bergin) [@kartsan03](https://github.com/kartsan03) [@Lesereingrape](https://github.com/Lesereingrape) [@LimbC-C](https://github.com/LimbC-C) [@linhongyu510](https://github.com/linhongyu510) [@liugj0710](https://github.com/liugj0710) [@manobhisriram](https://github.com/manobhisriram) [@MohammadHijjawi97](https://github.com/MohammadHijjawi97) [@morgan-coded](https://github.com/morgan-coded) [@Ni0ri](https://github.com/Ni0ri) [@pacocartones](https://github.com/pacocartones) [@pma1999](https://github.com/pma1999) [@serhiizghama](https://github.com/serhiizghama) [@shabeeth2](https://github.com/shabeeth2) [@tuanzirwar](https://github.com/tuanzirwar) [@Zhuoxi2000](https://github.com/Zhuoxi2000)
 
----
+**Full Changelog**: https://github.com/neuml/txtai/compare/v9.13.0...v9.14.0
 
+---
 
 ## [v9.13.0](https://github.com/neuml/txtai/releases/tag/v9.13.0) - 2026-08-27
 
@@ -373,13 +376,12 @@ Bug Fixes
 - Fix safetensors numpy/torch submodule imports ([#1204](https://github.com/neuml/txtai/issues/1204), [#1205](https://github.com/neuml/txtai/issues/1205)) [@Evhye38496](https://github.com/Evhye38496)
 - Index zero and False values in the tabular pipeline ([#1207](https://github.com/neuml/txtai/issues/1207)) [@devYRPauli](https://github.com/devYRPauli)
 
-
-## Contributors (12)
+Contributors (12)
+--------------------------
 
 [@AmirF194](https://github.com/AmirF194) [@Anai-Guo](https://github.com/Anai-Guo) [@arose26](https://github.com/arose26) [@Aryan-Pardeshi](https://github.com/Aryan-Pardeshi) [@devYRPauli](https://github.com/devYRPauli) [@Evhye38496](https://github.com/Evhye38496) [@FU-max-boop](https://github.com/FU-max-boop) [@LHMQ878](https://github.com/LHMQ878) [@morgan-coded](https://github.com/morgan-coded) [@sainikhiljuluri](https://github.com/sainikhiljuluri) [@serhiizghama](https://github.com/serhiizghama) [@St4r4x](https://github.com/St4r4x)
 
 ---
-
 
 ## [v9.12.0](https://github.com/neuml/txtai/releases/tag/v9.12.0) - 2026-07-30
 
@@ -427,13 +429,12 @@ Bug Fixes
 - Fix HNSW search RuntimeError when limit exceeds indexed element count ([#1159](https://github.com/neuml/txtai/issues/1159)) [@AmirF194](https://github.com/AmirF194)
 - Fix Scoring.delete() crashing on ids that were never indexed ([#1163](https://github.com/neuml/txtai/issues/1163)) [@AmirF194](https://github.com/AmirF194)
 
-
-## Contributors (7)
+Contributors (7)
+--------------------------
 
 [@AmirF194](https://github.com/AmirF194) [@chuenchen309](https://github.com/chuenchen309) [@link89](https://github.com/link89) [@lntutor](https://github.com/lntutor) [@morgan-coded](https://github.com/morgan-coded) [@Sanjays2402](https://github.com/Sanjays2402) [@winklemad](https://github.com/winklemad)
 
 ---
-
 
 ## [v9.11.0](https://github.com/neuml/txtai/releases/tag/v9.11.0) - 2026-07-01
 
@@ -462,13 +463,12 @@ Bug Fixes
 - fix(tokenizer): respect lowercase=False in ngramtokenize ([#1114](https://github.com/neuml/txtai/issues/1114), thank you [@JSap0914](https://github.com/JSap0914))
 - FastAPI 0.137+ modified how routers work ([#1115](https://github.com/neuml/txtai/issues/1115))
 
-
-## Contributors (1)
+Contributors (1)
+--------------------------
 
 [@JSap0914](https://github.com/JSap0914)
 
 ---
-
 
 ## [v9.10.0](https://github.com/neuml/txtai/releases/tag/v9.10.0) - 2026-06-04
 
@@ -487,10 +487,7 @@ Improvements
 --------------------------
 - Reduce noisy logging messages with Transformers v5 ([#1102](https://github.com/neuml/txtai/issues/1102))
 
-
-
 ---
-
 
 ## [v9.9.0](https://github.com/neuml/txtai/releases/tag/v9.9.0) - 2026-05-12
 
@@ -504,10 +501,7 @@ New Features
 - Transformers v5 Support ([#1083](https://github.com/neuml/txtai/issues/1083), [#1084](https://github.com/neuml/txtai/issues/1084), [#1085](https://github.com/neuml/txtai/issues/1085), [#1086](https://github.com/neuml/txtai/issues/1086), [#1087](https://github.com/neuml/txtai/issues/1087), [#1088](https://github.com/neuml/txtai/issues/1088))
 - Add LiteRT-LM LLM ([#1095](https://github.com/neuml/txtai/issues/1095))
 
-
-
 ---
-
 
 ## [v9.8.0](https://github.com/neuml/txtai/releases/tag/v9.8.0) - 2026-04-29
 
@@ -535,10 +529,7 @@ Bug Fixes
 - Issue with latest version of Model2Vec ([#1067](https://github.com/neuml/txtai/issues/1067))
 - UnsupportedProtocol: Request URL is missing an 'http://' or 'https://' protocol ([#1073](https://github.com/neuml/txtai/issues/1073))
 
-
-
 ---
-
 
 ## [v9.7.0](https://github.com/neuml/txtai/releases/tag/v9.7.0) - 2026-03-20
 
@@ -559,14 +550,12 @@ Bug Fixes
 --------------------------
 - Fix translation chunk concatenation when showmodels is enabled ([#1052](https://github.com/neuml/txtai/issues/1052) Thank you [@jnMetaCode](https://github.com/jnMetaCode)!)
 
-
-
-## Contributors (1)
+Contributors (1)
+--------------------------
 
 [@jnMetaCode](https://github.com/jnMetaCode)
 
 ---
-
 
 ## [v9.6.0](https://github.com/neuml/txtai/releases/tag/v9.6.0) - 2026-02-25
 
@@ -594,13 +583,12 @@ Bug Fixes
 - Fix: escape single quotes in dynamic column names ([#1026](https://github.com/neuml/txtai/issues/1026) Thank you [@RinZ27](https://github.com/RinZ27))
 - Fix: cursor error with multithreaded keyword search ([#1039](https://github.com/neuml/txtai/issues/1039))
 
-
-## Contributors (4)
+Contributors (4)
+--------------------------
 
 [@HemantSudarshan](https://github.com/HemantSudarshan) [@jaepil](https://github.com/jaepil) [@RinZ27](https://github.com/RinZ27) [@sigridjineth](https://github.com/sigridjineth)
 
 ---
-
 
 ## [v9.5.0](https://github.com/neuml/txtai/releases/tag/v9.5.0) - 2026-02-12
 
@@ -626,10 +614,7 @@ Bug Fixes
 --------------------------
 - Fix issue with latest version of FastAPI ([#1022](https://github.com/neuml/txtai/issues/1022))
 
-
-
 ---
-
 
 ## [v9.4.1](https://github.com/neuml/txtai/releases/tag/v9.4.1) - 2026-01-23
 
@@ -642,9 +627,7 @@ Bug Fixes
 - httpx import at module level causes ModuleNotFoundError for Embeddings-only usage ([#1012](https://github.com/neuml/txtai/issues/1012))
 - Add minimal build workflow ([#1013](https://github.com/neuml/txtai/issues/1013))
 
-
 ---
-
 
 ## [v9.4.0](https://github.com/neuml/txtai/releases/tag/v9.4.0) - 2026-01-21
 
@@ -669,10 +652,7 @@ Bug Fixes
 - Add KMP_DUPLICATE_OK workaround for Faiss OMP: Error 15 ([#1009](https://github.com/neuml/txtai/issues/1009))
 - Fix Baseball Sample Application ([#1003](https://github.com/neuml/txtai/issues/1003))
 
-
-
 ---
-
 
 ## [v9.3.0](https://github.com/neuml/txtai/releases/tag/v9.3.0) - 2025-12-22
 
@@ -704,10 +684,7 @@ Bug Fixes
 - model_id is not properly passed with current version of smolagents ([#993](https://github.com/neuml/txtai/issues/993))
 - args and kwargs should be ignored when inspecting function parameters in agents ([#994](https://github.com/neuml/txtai/issues/994))
 
-
-
 ---
-
 
 ## [v9.2.0](https://github.com/neuml/txtai/releases/tag/v9.2.0) - 2025-11-21
 
@@ -732,10 +709,7 @@ Bug Fixes
 - Fix compatibility with latest version of smolagents ([#985](https://github.com/neuml/txtai/issues/985))
 - Fix compatibility with latest version of Faiss ([#986](https://github.com/neuml/txtai/issues/986), [#987](https://github.com/neuml/txtai/issues/987))
 
-
-
 ---
-
 
 ## [v9.1.0](https://github.com/neuml/txtai/releases/tag/v9.1.0) - 2025-11-04
 
@@ -760,9 +734,7 @@ Bug Fixes
 --------------------------
 - Not possible to load a False ANN setting ([#976](https://github.com/neuml/txtai/issues/976))
 
-
 ---
-
 
 ## [v9.0.1](https://github.com/neuml/txtai/releases/tag/v9.0.1) - 2025-09-15
 
@@ -773,11 +745,7 @@ Bug Fixes
 - Update build script for macOS builds ([#964](https://github.com/neuml/txtai/issues/964))
 - Additional checks for tar file extraction ([#965](https://github.com/neuml/txtai/issues/965))
 
-
-
-
 ---
-
 
 ## [v9.0.0](https://github.com/neuml/txtai/releases/tag/v9.0.0) - 2025-08-28
 
@@ -834,9 +802,7 @@ Bug Fixes
 - Workaround build issue with latest version of Chonkie ([#962](https://github.com/neuml/txtai/issues/962))
 - Update tests with exponential http backoff to work around constant HF Hub 429 errors ([#963](https://github.com/neuml/txtai/issues/963))
 
-
 ---
-
 
 ## [v8.6.0](https://github.com/neuml/txtai/releases/tag/v8.6.0) - 2025-06-10
 
@@ -858,10 +824,7 @@ Bug Fixes
 - Max Length parameter is ignored in LLM and Summary pipelines with latest version of Transformers ([#912](https://github.com/neuml/txtai/issues/912))
 - Fix issue with latest version of smolagents ([#913](https://github.com/neuml/txtai/issues/913))
 
-
-
 ---
-
 
 ## [v8.5.0](https://github.com/neuml/txtai/releases/tag/v8.5.0) - 2025-04-14
 
@@ -887,11 +850,7 @@ Bug Fixes
 - Add test vision model compatible with Transformers 4.50 ([#891](https://github.com/neuml/txtai/issues/891))
 - Fix bug introduced with Pillow 11.2 ([#895](https://github.com/neuml/txtai/issues/895))
 
-
-
-
 ---
-
 
 ## [v8.4.0](https://github.com/neuml/txtai/releases/tag/v8.4.0) - 2025-03-11
 
@@ -919,9 +878,7 @@ Bug Fixes
 --------------------------
 - Fix bug with latest version of Transformers and model registry ([#878](https://github.com/neuml/txtai/issues/878))
 
-
 ---
-
 
 ## [v8.3.1](https://github.com/neuml/txtai/releases/tag/v8.3.1) - 2025-02-12
 
@@ -931,9 +888,7 @@ Bug Fixes
 --------------------------
 - Ensure staticvectors is installed before calling method ([#876](https://github.com/neuml/txtai/issues/876))
 
-
 ---
-
 
 ## [v8.3.0](https://github.com/neuml/txtai/releases/tag/v8.3.0) - 2025-02-11
 
@@ -967,13 +922,12 @@ Bug Fixes
 - Incorrect Endpoint Description in Swagger UI (FastAPI) ([#860](https://github.com/neuml/txtai/issues/860))
 - Handle empty token list with word vectorization ([#861](https://github.com/neuml/txtai/issues/861))
 
-
-## Contributors (3)
+Contributors (3)
+--------------------------
 
 [@bhavnicksm](https://github.com/bhavnicksm) [@hexgrad](https://github.com/hexgrad) [@urchade](https://github.com/urchade)
 
 ---
-
 
 ## [v8.2.0](https://github.com/neuml/txtai/releases/tag/v8.2.0) - 2025-01-09
 
@@ -997,13 +951,12 @@ Improvements
 - Ensure generated datetimes are in UTC ([#840](https://github.com/neuml/txtai/issues/840))
 - Update RAG notebooks to add clarifying notes on LLM inference ([#847](https://github.com/neuml/txtai/issues/847))
 
-
-## Contributors (1)
+Contributors (1)
+--------------------------
 
 [@igorlima](https://github.com/igorlima)
 
 ---
-
 
 ## [v8.1.0](https://github.com/neuml/txtai/releases/tag/v8.1.0) - 2024-12-10
 
@@ -1040,12 +993,12 @@ Bug Fixes
 - Fix resource issues with embeddings indexing components backed by databases ([#831](https://github.com/neuml/txtai/issues/831))
 - Fix bug with NetworkX.hasedge method ([#834](https://github.com/neuml/txtai/issues/834))
 
-## Contributors (2)
+Contributors (2)
+--------------------------
 
 [@eltociear](https://github.com/eltociear) [@yukiman76](https://github.com/yukiman76)
 
 ---
-
 
 ## [v8.0.0](https://github.com/neuml/txtai/releases/tag/v8.0.0) - 2024-11-18
 
@@ -1076,10 +1029,7 @@ Bug Fixes
 --------------------------
 - ImportError: cannot import name 'DuckDuckGoSearchTool' from 'transformers.agents' ([#807](https://github.com/neuml/txtai/issues/807))
 
-
-
 ---
-
 
 ## [v7.5.1](https://github.com/neuml/txtai/releases/tag/v7.5.1) - 2024-10-25
 
@@ -1089,10 +1039,7 @@ Bug Fixes
 --------------------------
 - Update translation pipeline to use hf_hub_download for language detection ([#803](https://github.com/neuml/txtai/issues/803))
 
-
-
 ---
-
 
 ## [v7.5.0](https://github.com/neuml/txtai/releases/tag/v7.5.0) - 2024-10-14
 
@@ -1121,11 +1068,7 @@ Improvements
 - Require Python >= 3.9 ([#796](https://github.com/neuml/txtai/issues/796))
 - Upgrade pylint and black ([#797](https://github.com/neuml/txtai/issues/797))
 
-
-
-
 ---
-
 
 ## [v7.4.0](https://github.com/neuml/txtai/releases/tag/v7.4.0) - 2024-09-05
 
@@ -1166,13 +1109,12 @@ Bug Fixes
 - Change RAGTask to RagTask ([#763](https://github.com/neuml/txtai/issues/763))
 - Notebook 42 error ([#768](https://github.com/neuml/txtai/issues/768))
 
-
-## Contributors (1)
+Contributors (1)
+--------------------------
 
 [@a0346f102085fe9f](https://github.com/a0346f102085fe9f)
 
 ---
-
 
 ## [v7.3.0](https://github.com/neuml/txtai/releases/tag/v7.3.0) - 2024-07-15
 
@@ -1202,9 +1144,7 @@ Bug Fixes
 - Fix issue with loading non-transformer LLM models in Extractor/RAG pipeline ([#734](https://github.com/neuml/txtai/issues/734))
 - Fix issue with setting quantize=False in HFTrainer pipeline ([#747](https://github.com/neuml/txtai/issues/747))
 
-
 ---
-
 
 ## [v7.2.0](https://github.com/neuml/txtai/releases/tag/v7.2.0) - 2024-05-31
 
@@ -1239,10 +1179,7 @@ Bug Fixes
 - Fix incompatibility with ONNX models and transformers>=4.41.0 ([#720](https://github.com/neuml/txtai/issues/720))
 - Fix incompatibility between latest skl2onnx and txtai ([#729](https://github.com/neuml/txtai/issues/729))
 
-
-
 ---
-
 
 ## [v7.1.0](https://github.com/neuml/txtai/releases/tag/v7.1.0) - 2024-04-19
 
@@ -1270,9 +1207,7 @@ Bug Fixes
 - Fix issue with hardcoded autoawq version in example notebooks ([#686](https://github.com/neuml/txtai/issues/686))
 - API deps missing Pillow ([#690](https://github.com/neuml/txtai/issues/690))
 
-
 ---
-
 
 ## [v7.0.0](https://github.com/neuml/txtai/releases/tag/v7.0.0) - 2024-02-21
 
@@ -1321,12 +1256,12 @@ Bug Fixes
 
 A big thank you goes to Jordan Matelsky ([@j6k4m8](https://github.com/j6k4m8)) for his help in integrating the [GrandCypher](https://github.com/aplbrain/grand-cypher) library into txtai!
 
-## Contributors (2)
+Contributors (2)
+--------------------------
 
 [@babinux](https://github.com/babinux) [@j6k4m8](https://github.com/j6k4m8)
 
 ---
-
 
 ## [v6.3.0](https://github.com/neuml/txtai/releases/tag/v6.3.0) - 2024-01-02
 
@@ -1362,9 +1297,7 @@ Bug Fixes
 - Error in 52_Build_RAG_pipelines_with_txtai.ipynb ([#620](https://github.com/neuml/txtai/issues/620))
 - Add missing skl2onnx dependency ([#622](https://github.com/neuml/txtai/issues/622))
 
-
 ---
-
 
 ## [v6.2.0](https://github.com/neuml/txtai/releases/tag/v6.2.0) - 2023-11-08
 
@@ -1407,11 +1340,7 @@ Bug Fixes
 --------------------------
 - Inconsistency in Embeddings behavior in Applications ([#571](https://github.com/neuml/txtai/issues/571))
 
-
-
-
 ---
-
 
 ## [v6.1.0](https://github.com/neuml/txtai/releases/tag/v6.1.0) - 2023-09-26
 
@@ -1450,10 +1379,7 @@ Bug Fixes
 - Remove deprecated option from quantize_dynamic ([#562](https://github.com/neuml/txtai/issues/562))
 - Dates fail in example ([#563](https://github.com/neuml/txtai/issues/563))
 
-
-
 ---
-
 
 ## [v6.0.0](https://github.com/neuml/txtai/releases/tag/v6.0.0) - 2023-08-10
 
@@ -1512,10 +1438,7 @@ Bug Fixes
 - Incorrect results can be returned by embedding search when Content storage enabled ([#496](https://github.com/neuml/txtai/issues/496))
 - Fix issues with graph.infertopics ([#516](https://github.com/neuml/txtai/issues/516))
 
-
-
 ---
-
 
 ## [v5.5.1](https://github.com/neuml/txtai/releases/tag/v5.5.1) - 2023-04-27
 
@@ -1525,9 +1448,7 @@ Bug Fixes
 --------------------------
 - Wrap DuckDB as conditional import ([#464](https://github.com/neuml/txtai/issues/464))
 
-
 ---
-
 
 ## [v5.5.0](https://github.com/neuml/txtai/releases/tag/v5.5.0) - 2023-04-20
 
@@ -1560,12 +1481,12 @@ Bug Fixes
 - Check for empty queue before attempting to convert inputs to dictionaries ([#456](https://github.com/neuml/txtai/issues/456))
 - Fix issue with latest version of Transformers and TokenDetection.save_pretrained ([#458](https://github.com/neuml/txtai/issues/458))
 
-## Contributors (1)
+Contributors (1)
+--------------------------
 
 [@saucam](https://github.com/saucam)
 
 ---
-
 
 ## [v5.4.0](https://github.com/neuml/txtai/releases/tag/v5.4.0) - 2023-03-06
 
@@ -1605,12 +1526,12 @@ Bug Fixes
 --------------------------
 - Pin onnxruntime for macOS in build script ([#425](https://github.com/neuml/txtai/issues/425))
 
-## Contributors (2)
+Contributors (2)
+--------------------------
 
 [@hsm207](https://github.com/hsm207) [@saucam](https://github.com/saucam)
 
 ---
-
 
 ## [v5.3.0](https://github.com/neuml/txtai/releases/tag/v5.3.0) - 2023-02-06
 
@@ -1644,13 +1565,12 @@ Bug Fixes
 --------------------------
 - Fix issue with ORDER BY case sensitivity ([#405](https://github.com/neuml/txtai/issues/405))
 
-
-## Contributors (1)
+Contributors (1)
+--------------------------
 
 [@hsm207](https://github.com/hsm207)
 
 ---
-
 
 ## [v5.2.0](https://github.com/neuml/txtai/releases/tag/v5.2.0) - 2022-12-20
 
@@ -1687,12 +1607,12 @@ Bug Fixes
 - Fix issue with similar and bracket SQL expressions embedded in functions ([#382](https://github.com/neuml/txtai/issues/382))
 - Fix bug with embeddings functions and application config bug ([#400](https://github.com/neuml/txtai/issues/400))
 
-## Contributors (1)
+Contributors (1)
+--------------------------
 
 [@adin786](https://github.com/adin786)
 
 ---
-
 
 ## [v5.1.0](https://github.com/neuml/txtai/releases/tag/v5.1.0) - 2022-10-18
 
@@ -1726,9 +1646,7 @@ Bug Fixes
 - Use tags field in application.add ([#359](https://github.com/neuml/txtai/issues/359))
 - Fix issue with Application autosequencing ([#367](https://github.com/neuml/txtai/issues/367))
 
-
 ---
-
 
 ## [v5.0.0](https://github.com/neuml/txtai/releases/tag/v5.0.0) - 2022-09-27
 
@@ -1765,7 +1683,8 @@ Bug Fixes
 - Fix docker command "--it". Thank you to [@lipusz](https://github.com/lipusz)! ([#346](https://github.com/neuml/txtai/issues/346))
 - Error loading compressed indexes in console bug ([#347](https://github.com/neuml/txtai/issues/347))
 
-## Contributors (1)
+Contributors (1)
+--------------------------
 
 [@lipusz](https://github.com/lipusz)
 
@@ -1814,17 +1733,12 @@ Bug Fixes
 - txtai load testing ([#305](https://github.com/neuml/txtai/issues/305))
 - Add cloud config to application.upsert method ([#306](https://github.com/neuml/txtai/issues/306))
 
-
-
-
-
-
-## Contributors (1)
+Contributors (1)
+--------------------------
 
 [@csnelsonchu](https://github.com/csnelsonchu)
 
 ---
-
 
 ## [v4.5.0](https://github.com/neuml/txtai/releases/tag/v4.5.0) - 2022-05-17
 
@@ -1846,9 +1760,7 @@ Bug Fixes
 --------------------------
 - Fix summary pipeline issue with transformers>=4.19.0 ([#278](https://github.com/neuml/txtai/issues/278))
 
-
 ---
-
 
 ## [v4.4.0](https://github.com/neuml/txtai/releases/tag/v4.4.0) - 2022-04-20
 
@@ -1875,10 +1787,7 @@ Bug Fixes
 - Unit tests failing with transformers==4.18.0 ([#258](https://github.com/neuml/txtai/issues/258))
 - Update precommit to use latest version of psf black ([#259](https://github.com/neuml/txtai/issues/259))
 
-
-
 ---
-
 
 ## [v4.3.1](https://github.com/neuml/txtai/releases/tag/v4.3.1) - 2022-03-11
 
@@ -1888,9 +1797,7 @@ Bug Fixes
 --------------------------
 -  Fix word embeddings regression with batch transformation ([#245](https://github.com/neuml/txtai/issues/245))
 
-
 ---
-
 
 ## [v4.3.0](https://github.com/neuml/txtai/releases/tag/v4.3.0) - 2022-03-10
 
@@ -1917,9 +1824,7 @@ Bug Fixes
 - Ensure limit always set in embeddings search/batchsearch ([#234](https://github.com/neuml/txtai/issues/234))
 - Fix issue with parsing multiline SQL statements bug ([#242](https://github.com/neuml/txtai/issues/242))
 
-
 ---
-
 
 ## [v4.2.1](https://github.com/neuml/txtai/releases/tag/v4.2.1) - 2022-02-28
 
@@ -1929,9 +1834,7 @@ Bug Fixes
 --------------------------
 -  Fixed mislabeled API config definition ([#231](https://github.com/neuml/txtai/issues/231)) 
 
-
 ---
-
 
 ## [v4.2.0](https://github.com/neuml/txtai/releases/tag/v4.2.0) - 2022-02-24
 
@@ -1956,16 +1859,7 @@ Bug Fixes
 - Embeddings index returning malformed JSON errors in certain situations ([#222](https://github.com/neuml/txtai/issues/222))
 - Check for empty documents input before indexing ([#224](https://github.com/neuml/txtai/issues/224))
 
-
-
-
-
-
-
-
-
 ---
-
 
 ## [v4.1.0](https://github.com/neuml/txtai/releases/tag/v4.1.0) - 2022-02-03
 
@@ -2000,9 +1894,7 @@ Bug Fixes
 - Fix issue when workflow task generates no output ([#214](https://github.com/neuml/txtai/issues/214))
 - Add lock to API search methods ([#217](https://github.com/neuml/txtai/issues/217))
 
-
 ---
-
 
 ## [v4.0.0](https://github.com/neuml/txtai/releases/tag/v4.0.0) - 2022-01-11
 
@@ -2061,18 +1953,7 @@ Bug Fixes
 - Change pickle calls to use protocol supporting lowest Python version ([#182](https://github.com/neuml/txtai/issues/182))
 - HFOnnx expects ORT provider bug ([#195](https://github.com/neuml/txtai/issues/195))
 
-
-
-
-
-
-
-
-
-
-
 ---
-
 
 ## [v3.7.0](https://github.com/neuml/txtai/releases/tag/v3.7.0) - 2021-11-23
 
@@ -2103,13 +1984,12 @@ Bug Fixes
 - Fix bug with importing service task when workflow extra not installed ([#146](https://github.com/neuml/txtai/issues/146))
 - Fix inconsistencies with url based tasks ([#151](https://github.com/neuml/txtai/issues/151))
 
-
-## Contributors (1)
+Contributors (1)
+--------------------------
 
 [@0206pdh](https://github.com/0206pdh)
 
 ---
-
 
 ## [v3.6.0](https://github.com/neuml/txtai/releases/tag/v3.6.0) - 2021-11-08
 
@@ -2132,9 +2012,7 @@ Bug Fixes
 --------------------------
 - No issues this release
 
-
 ---
-
 
 ## [v3.5.0](https://github.com/neuml/txtai/releases/tag/v3.5.0) - 2021-10-18
 
@@ -2156,9 +2034,7 @@ Bug Fixes
 - Pass model configuration to ONNX Models ([#121](https://github.com/neuml/txtai/issues/121))
 - Fix incorrect import in Notebooks ([#122](https://github.com/neuml/txtai/issues/122))
 
-
 ---
-
 
 ## [v3.4.0](https://github.com/neuml/txtai/releases/tag/v3.4.0) - 2021-10-07
 
@@ -2178,9 +2054,7 @@ Bug Fixes
 - Update labels pipeline to filter text classification output ([#116](https://github.com/neuml/txtai/issues/116))
 - Fix issues with Transformers 4.11.2 ([#118](https://github.com/neuml/txtai/issues/118))
 
-
 ---
-
 
 ## [v3.3.0](https://github.com/neuml/txtai/releases/tag/v3.3.0) - 2021-09-10
 
@@ -2202,9 +2076,7 @@ Bug Fixes
 --------------------------
 - Fix issues with latest Transformers version ([#110](https://github.com/neuml/txtai/issues/110))
 
-
 ---
-
 
 ## [v3.2.0](https://github.com/neuml/txtai/releases/tag/v3.2.0) - 2021-08-17
 
@@ -2231,11 +2103,7 @@ Bug Fixes
 --------------------------
 - Clear workflow batch during processing bug ([#90](https://github.com/neuml/txtai/issues/90))
 
-
-
-
 ---
-
 
 ## [v3.1.0](https://github.com/neuml/txtai/releases/tag/v3.1.0) - 2021-05-22
 
@@ -2246,9 +2114,7 @@ This release adds the following new features:
 - Switch default backend on Windows to Hnswlib ([#88](https://github.com/neuml/txtai/issues/88))
 - Add notebook covering distributed embedding clusters ([#89](https://github.com/neuml/txtai/issues/89))
 
-
 ---
-
 
 ## [v3.0.0](https://github.com/neuml/txtai/releases/tag/v3.0.0) - 2021-05-04
 
@@ -2299,26 +2165,7 @@ Bug Fixes
 - [Python 3.9, Mac OS] Code hangs while building embedding index ([#62](https://github.com/neuml/txtai/issues/62))
 - embeddings.index Truncation RuntimeError: The size of tensor a (889) must match the size of tensor b (512) at non-singleton dimension 1 ([#74](https://github.com/neuml/txtai/issues/74))
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 ---
-
 
 ## [v2.0.0](https://github.com/neuml/txtai/releases/tag/v2.0.0) - 2021-01-13
 
@@ -2347,9 +2194,7 @@ Bug Fixes
 --------------------------
 - Fix language support issues ([#39](https://github.com/neuml/txtai/issues/39), [#43](https://github.com/neuml/txtai/issues/43))
 
-
 ---
-
 
 ## [v1.5.0](https://github.com/neuml/txtai/releases/tag/v1.5.0) - 2020-11-21
 
@@ -2358,9 +2203,7 @@ This release adds the following enhancements and bug fixes:
 -  Refresh example notebooks and add notebook on labeling ([#40](https://github.com/neuml/txtai/issues/40))
 -  Enhance API to fully support all txtai functionality ([#41](https://github.com/neuml/txtai/issues/41))
 
-
 ---
-
 
 ## [v1.4.0](https://github.com/neuml/txtai/releases/tag/v1.4.0) - 2020-11-03
 
@@ -2370,10 +2213,7 @@ This release adds the following enhancements and bug fixes:
 - Upgrade to Faiss 1.6.4 ([#36](https://github.com/neuml/txtai/issues/36))
 - Migrate build to GitHub Actions ([#38](https://github.com/neuml/txtai/issues/38))
 
-
-
 ---
-
 
 ## [v1.3.0](https://github.com/neuml/txtai/releases/tag/v1.3.0) - 2020-10-11
 
@@ -2384,9 +2224,7 @@ This release adds the following enhancements and bug fixes:
 - Added text labeling interface using zero shot classifier ([#30](https://github.com/neuml/txtai/issues/30)) 
 - Update macOS version in Travis CI script
 
-
 ---
-
 
 ## [v1.2.1](https://github.com/neuml/txtai/releases/tag/v1.2.1) - 2020-09-11
 
@@ -2394,9 +2232,7 @@ This release adds the following enhancements and bug fixes:
 
 - Upgrade to transformers 3.1.0/sentence-transformers v0.3.6 ([#25](https://github.com/neuml/txtai/issues/25))
 
-
 ---
-
 
 ## [v1.2.0](https://github.com/neuml/txtai/releases/tag/v1.2.0) - 2020-09-10
 
@@ -2408,9 +2244,7 @@ This release adds the following enhancements and bug fixes:
 - Add batch indexing for transformer indices ([#23](https://github.com/neuml/txtai/issues/23))
 - Add option to store word vectors with embeddings model ([#24](https://github.com/neuml/txtai/issues/24))
 
-
 ---
-
 
 ## [v1.1.0](https://github.com/neuml/txtai/releases/tag/v1.1.0) - 2020-08-18
 
@@ -2421,14 +2255,10 @@ This release adds the following enhancements and bug fixes:
 - Support string ids ([#6](https://github.com/neuml/txtai/issues/6))
 - Enable flag to enable/disable Faiss SQ8 quantization ([#10](https://github.com/neuml/txtai/issues/10))
 
-
 ---
-
 
 ## [v1.0.0](https://github.com/neuml/txtai/releases/tag/v1.0.0) - 2020-08-11
 
 Initial release of txtai
 
-
 ---
-
