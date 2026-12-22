@@ -75,6 +75,10 @@ class PGVector(ANN):
         self.database.execute(delete(self.table).where(self.table.c["indexid"].in_([int(x) for x in ids])))
 
     def search(self, queries, limit):
+        # PostgreSQL rejects a negative LIMIT, return no results for nonpositive limits
+        if limit <= 0:
+            return [[] for _ in range(queries.shape[0])]
+
         # HNSW index scans return at most hnsw.ef_search rows, set it for this transaction
         self.sqldialect(text("SELECT set_config('hnsw.ef_search', :efsearch, true)"), {"efsearch": str(self.efsearch(limit))})
 
