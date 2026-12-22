@@ -52,8 +52,11 @@ class TestDuckDB(Common.TestRDBMS):
         Test SQL errors that abort the transaction
         """
 
+        index = os.path.join(tempfile.gettempdir(), f"embeddings.{self.backend}.aborted")
+
         embeddings = Embeddings(keyword=True, content=self.backend)
         embeddings.index([(0, "apple pie", None), (1, "banana bread", None)])
+        embeddings.save(index)
 
         # All errors abort the transaction
         with self.assertRaises(SQLError) as context:
@@ -69,8 +72,11 @@ class TestDuckDB(Common.TestRDBMS):
         Test that a SQL error without an active transaction doesn't roll back anything
         """
 
+        index = os.path.join(tempfile.gettempdir(), f"embeddings.{self.backend}.notransaction")
+
         embeddings = Embeddings(keyword=True, content=self.backend)
         embeddings.index([(0, "apple pie", None), (1, "banana bread", None)])
+        embeddings.save(index)
 
         # End the active transaction, a failed statement outside of a transaction doesn't abort anything
         embeddings.database.connection.commit()
@@ -111,21 +117,26 @@ class TestDuckDB(Common.TestRDBMS):
 
     def testAbortedUnsaved(self):
         """
-        Test that an instance can be used again after a SQL error when the index was never saved
+        Test that a SQL error keeps all data when the index was never saved
         """
 
         embeddings = Embeddings(keyword=True, content=self.backend)
         embeddings.index([(0, "apple pie", None), (1, "banana bread", None)])
 
-        # Nothing was committed, so the rollback also removes the tables
-        with self.assertRaises(SQLError):
+        with self.assertRaises(SQLError) as context:
             embeddings.search("select id from txtai where text = :x", parameters={"x": 1})
 
-        # Tables are recreated and the instance accepts new changes
-        self.assertEqual(embeddings.search("select id from txtai order by id"), [])
+        # Nothing is lost
+        self.assertNotIn("Unsaved changes are lost", str(context.exception))
+        self.assertEqual(embeddings.search("select id from txtai order by id"), [{"id": "0"}, {"id": "1"}])
 
+        # Instance accepts new changes, which are also kept
         embeddings.upsert([(3, "date cake", None)])
-        self.assertEqual(embeddings.search("select id from txtai order by id"), [{"id": "3"}])
+        with self.assertRaises(SQLError):
+            embeddings.search("select nocolumn(id) from txtai")
+
+        self.assertEqual(embeddings.search("select id from txtai order by id"), [{"id": "0"}, {"id": "1"}, {"id": "3"}])
+        self.assertEqual(embeddings.search("date", 1)[0]["id"], "3")
 
         embeddings.close()
 

@@ -51,6 +51,11 @@ class DuckDB(Embedded):
             self.connection.begin()
 
     def execute(self, function, *args):
+        # An index that was never saved is in a temporary database. Commit it, so that a failed query can't roll it back.
+        if not self.path:
+            self.connection.commit()
+            self.connection.begin()
+
         try:
             # Call parent method with DuckDB compatible arguments
             return super().execute(function, *self.formatargs(args))
@@ -58,7 +63,11 @@ class DuckDB(Embedded):
             # Reset the transaction
             self.reset()
 
-            # Runtime errors abort the transaction. DuckDB has no savepoints, so it can't be recovered without a rollback.
+            # Nothing is lost when the index was never saved
+            if not self.path:
+                raise
+
+            # Errors abort the transaction. DuckDB has no savepoints, so it can't be recovered without a rollback.
             raise SQLError(f"{e}\n\n{DuckDB.FAILURE}") from None
 
     def reset(self):
@@ -77,11 +86,6 @@ class DuckDB(Embedded):
 
         # Re-initialize session, temporary tables are rolled back with the transaction that created them
         self.session(connection=self.connection)
-
-        # Recreate tables - covers rollback with a temporary database
-        if not self.connection.execute("SELECT 1 FROM duckdb_tables() WHERE NOT temporary").fetchone():
-            self.createtables()
-            self.createindexes()
 
     def insertdocument(self, uid, data, tags, entry):
         # Delete existing document
