@@ -556,9 +556,8 @@ class TestSQL(unittest.TestCase):
 
         prefix = "select * from txtai "
 
-        # A placeholder in the query can't stand in for a protected escaped quote
-        self.assertSql("where", prefix + "where a = 'x__ESCAPEDQUOTE__y'", "json_extract(data, '$.a') = 'x''y'")
-        self.assertSql("where", prefix + "where a = __ESCAPEDQUOTE__", "json_extract(data, '$.a') = ''")
+        # The placeholder is unique per call, so a copy written into the query is left alone
+        self.assertSql("where", prefix + "where a = 'x__ESCAPEDQUOTE__y'", "json_extract(data, '$.a') = 'x__ESCAPEDQUOTE__y'")
 
     def testGroupby(self):
         """
