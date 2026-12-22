@@ -94,6 +94,8 @@ embeddings.index([{"id": "0", "text": "...", "relationships": [
 ]}])
 ```
 
+Manual relationships are only resolved when a record is indexed or upserted. Upserting a record fully replaces it, which drops edges other records declared to it. Re-specify those relationships by upserting the records that declared them. Relationships to ids that are added in a later upsert are not created, re-specify them in the same way.
+
 Additionally, graphs can be used for topic modeling. Dimensionality reduction with UMAP combined with HDBSCAN is a popular topic modeling method found in a number of libraries. txtai takes a different approach using community detection algorithms to build topic clusters.
 
 This approach has the advantage of only having to vectorize data once. It also has the advantage of better topic precision given there isn't a dimensionality reduction operation (UMAP). Semantic graph examples are shown below.
