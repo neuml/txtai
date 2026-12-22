@@ -456,7 +456,6 @@ class Embeddings:
         """
 
         # Nothing to score without queries, and no matches without data
-        queries, data = list(queries), list(data)
         if not queries or not data:
             return [[] for _ in queries]
 
