@@ -156,7 +156,7 @@ class SQL:
         tokens = shlex(StringIO(query), punctuation_chars="=!<>|")
         tokens.wordchars = tokens.wordchars.translate(str.maketrans("", "", "-*/")) + ":@#"
         tokens.commenters = ""
-        tokens = list(tokens)
+        tokens = self.joinbrackets(query, list(tokens))
 
         # Restore escaped quotes
         tokens = [token.replace(placeholder, "''") for token in tokens]
@@ -178,6 +178,36 @@ class SQL:
                 positions[t] = x
 
         return (tokens, positions)
+
+    def joinbrackets(self, query, tokens):
+        """
+        Rejoins tokens inside a [bracket] expression that aren't separated by whitespace in the query. A bracket
+        expression is a column name, which is read as-is. For example, [content-type] is not content - type.
+
+        Args:
+            query: input query
+            tokens: query tokens
+
+        Returns:
+            tokens
+        """
+
+        results, depth, end, inside = [], 0, 0, False
+        for token in tokens:
+            # Locate token in query, a token starting where the last one ended has no whitespace before it
+            start = query.find(token, end)
+
+            # Join adjacent tokens within brackets, brackets always remain separate tokens
+            if inside and token not in ("[", "]") and start == end:
+                results[-1] += token
+            else:
+                results.append(token)
+
+            depth += (token == "[") - (token == "]")
+            inside = depth > 0 and token not in ("[", "]")
+            end = start + len(token)
+
+        return results
 
     def parse(self, tokens, positions, name, offset=1, alias=False, aliases=None, similar=None):
         """

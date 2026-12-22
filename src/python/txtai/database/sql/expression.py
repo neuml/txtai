@@ -191,7 +191,9 @@ class Expression:
                     raise SQLError("Empty expression in SQL clause")
 
                 # Strip leading/trailing brackets from alias name that doesn't have operators
-                if not any(Token.isoperator(t) for t in alias) and alias[0] in ("[", "(") and alias[-1] in ("]", ")"):
+                # A single bracketed name can have operator characters, i.e. [content-type]
+                name = alias[0] == "[" and alias[-1] == "]" and len(alias.split()) == 1
+                if (name or not any(Token.isoperator(t) for t in alias)) and alias[0] in ("[", "(") and alias[-1] in ("]", ")"):
                     alias = alias[1:-1]
 
                 # Strip leading distinct keyword

@@ -426,6 +426,22 @@ class TestSQL(unittest.TestCase):
         # Test single quote escaping in bracket expressions
         self.assertSql("select", "select [field'] from txtai", "json_extract(data, '$.field''') as \"field'\"")
 
+        # Characters that are also operators are part of a bracketed name
+        for name in ["content-type", "a+b", "a/b", "a*b", "a%b", "a=b", "meta.last-name", "a[0].c-d"]:
+            self.assertSql("select", f"select [{name}] from txtai", f"json_extract(data, '$.{name}') as \"{name}\"")
+            self.assertSql("where", f"select * from txtai where [{name}] = 1", f"json_extract(data, '$.{name}') = 1")
+
+        self.assertSql("where", "select * from txtai where a = [b-c]", "json_extract(data, '$.a') = json_extract(data, '$.b-c')")
+        self.assertSql("where", "select * from txtai where [a - b]-[c-d] > 1", "json_extract(data, '$.a - b') - json_extract(data, '$.c-d') > 1")
+        # Spaces around nested brackets
+        self.assertSql("where", "select * from txtai where [a[0 ]] = 1", "json_extract(data, '$.a[0]') = 1")
+        self.assertSql("where", "select * from txtai where [a [0]] = 1", "json_extract(data, '$.a[0]') = 1")
+
+        # Expressions without brackets keep their name
+        self.assertSql("select", "select ('a-b') from txtai", "('a-b')")
+
+        self.assertSql("select", "select [a]-[b] from txtai", "json_extract(data, '$.a') - json_extract(data, '$.b') as \"[a] - [b]\"")
+
         self.assertSql("where", "select * from txtai where [a b] < 1 or a > 1", "json_extract(data, '$.a b') < 1 or json_extract(data, '$.a') > 1")
         self.assertSql("where", "select [a[0].c[0]] a from txtai where a < 1", "a < 1")
         self.assertSql("where", "select * from txtai where [true] = 1", "json_extract(data, '$.true') = 1")
