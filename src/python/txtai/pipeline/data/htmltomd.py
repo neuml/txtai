@@ -417,7 +417,7 @@ class HTMLToMarkdown(Pipeline):
     def iscontainer(self, node, children):
         """
         Analyzes a node and it's children to determine if this is a container element. A container
-        element is defined as being a div, body, article or not having any string elements as children.
+        element is defined as being a div, body, article, main or not having any string elements as children.
 
         Args:
             node: input node
@@ -427,7 +427,7 @@ class HTMLToMarkdown(Pipeline):
             True if this is a container element, False otherwise
         """
 
-        return children and (node.name in ("div", "body", "article") or not any(isinstance(x, NavigableString) for x in children))
+        return children and (node.name in ("div", "body", "article", "main") or not any(isinstance(x, NavigableString) for x in children))
 
     def children(self, node):
         """

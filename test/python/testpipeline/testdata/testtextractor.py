@@ -276,6 +276,18 @@ class TestTextractor(unittest.TestCase):
         )
         self.assertEqual(textractor(html), "Test\n\n- Test1")
 
+    def testHTMLArticleLooseText(self):
+        """
+        Test article sections that mix text placed directly in the section with paragraphs
+        """
+
+        textractor = Textractor()
+
+        for section in ["article", "main"]:
+            with self.subTest(section=section):
+                html = f"<html><body><{section}><h1>Title</h1>Updated today<p>Test</p><ul><li>Test1</li></ul></{section}></body></html>"
+                self.assertEqual(textractor(html), "# Title\nTest\n\n- Test1")
+
     def testHTMLArticleSpan(self):
         """
         Test article paragraphs with text wrapped in inline elements
