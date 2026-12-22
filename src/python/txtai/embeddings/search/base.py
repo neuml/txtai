@@ -404,17 +404,17 @@ class Search:
         # Parse queries
         queries = [self.graph.parse(query) for query in queries]
 
-        # Override limit with query limit, if applicable
-        limit = max(limit, self.limit(queries))
+        # The largest query limit only sets the number of index candidates; each query keeps its own LIMIT or the limit parameter
+        candidates = max(limit, self.limit(queries))
 
         # Bulk index scan. The graph query drops SKIP rows, so add them to the number of candidates.
         # Graph nodes are keyed by index ids, so results must not be resolved to ids.
         search = Search(self.embeddings, indexids=True).search
-        scan = Scan(search, limit + self.offset(queries), weights, index)(queries, None)
+        scan = Scan(search, candidates + self.offset(queries), weights, index)(queries, None)
 
         # Combine index search results with database search results
         for x, query in enumerate(queries):
             # Add search results to query
             query["results"] = [r for y, r in scan if x == y]
 
-        return self.graph.batchsearch(queries, limit, self.indexids)
+        return [self.graph.search(query, max(limit, self.limit([query])), self.indexids) for query in queries]
