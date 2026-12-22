@@ -448,8 +448,8 @@ class Graph:
             ids: node ids to delete
         """
 
-        # Topics with nodes removed
-        updates = set()
+        # Nodes to remove from each topic
+        removed = {}
 
         for node in ids:
             # Remove existing node, if it exists
@@ -457,23 +457,24 @@ class Graph:
                 # Delete from topics
                 topic = self.attribute(node, "topic")
                 if topic and self.topics:
-                    # Delete id from topic
-                    self.topics[topic].remove(node)
-                    updates.add(topic)
-
-                    # Also delete topic, if it's empty
-                    if not self.topics[topic]:
-                        # Categories are stored by topic position
-                        if self.categories:
-                            self.categories.pop(list(self.topics).index(topic))
-
-                        self.topics.pop(topic)
+                    removed.setdefault(topic, set()).add(node)
 
                 # Delete node
                 self.removenode(node)
 
-        # Topic ranks are topic positions, update nodes that moved up
-        for topic in updates:
+        # Filter each changed topic once, removing ids one at a time is quadratic
+        for topic, nodes in removed.items():
+            self.topics[topic] = [node for node in self.topics[topic] if node not in nodes]
+
+            # Delete topic, if it's empty
+            if not self.topics[topic]:
+                # Categories are stored by topic position
+                if self.categories:
+                    self.categories.pop(list(self.topics).index(topic))
+
+                self.topics.pop(topic)
+
+            # Topic ranks are topic positions, update nodes that moved up
             for r, node in enumerate(self.topics.get(topic, [])):
                 if self.attribute(node, "topicrank") != r:
                     self.addattribute(node, "topicrank", r)
