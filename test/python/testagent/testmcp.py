@@ -8,7 +8,6 @@ import time
 import unittest
 
 from threading import Thread
-from types import SimpleNamespace
 from unittest.mock import patch
 
 from typing import Literal, Optional
@@ -133,7 +132,7 @@ class TestMCP(unittest.TestCase):
         second = MCPToolSchema(name="second", description="Second tool", inputSchema={"type": "object", "properties": {}})
         third = MCPToolSchema(name="third", description="Third tool", inputSchema={"type": "object", "properties": {}})
 
-        # MCP 2.x style: params=PaginatedRequestParams(cursor=...) and next_cursor / nextCursor
+        # Supported mcp versions take params=PaginatedRequestParams(cursor=...)
         class SessionV2:
             """
             Mock MCP 2.x session returning paginated tool lists.
@@ -161,32 +160,6 @@ class TestMCP(unittest.TestCase):
 
         self.assertEqual([tool.name for tool in tools], ["first", "second", "third"])
         self.assertEqual(session.cursors, [None, "page2", "page3"])
-
-        # MCP 1.x style: cursor=... and nextCursor, plus repeated cursor guard
-        class SessionV1:
-            """
-            Mock MCP 1.x session returning paginated tool lists with a repeated cursor.
-            """
-
-            def __init__(self):
-                self.cursors = []
-
-            async def list_tools(self, cursor=None):
-                """
-                Return paginated tools using MCP 1.x cursor style.
-                """
-
-                self.cursors.append(cursor)
-                if cursor is None:
-                    return SimpleNamespace(tools=[first], nextCursor="page2")
-                return SimpleNamespace(tools=[second], nextCursor="page2")
-
-        session = SessionV1()
-        with patch.object(MCPTool, "run", side_effect=lambda url, transport, action, headers=None: asyncio.run(action(session))):
-            tools = MCPTool.load("http://127.0.0.1/mcp")
-
-        self.assertEqual([tool.name for tool in tools], ["first", "second"])
-        self.assertEqual(session.cursors, [None, "page2"])
 
     def testToolsMCPStructured(self):
         """

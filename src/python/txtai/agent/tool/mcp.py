@@ -3,7 +3,6 @@ MCP imports
 """
 
 import asyncio
-import inspect
 import os
 
 from concurrent.futures import ThreadPoolExecutor
@@ -124,16 +123,9 @@ class MCPTool(Tool):
         """
 
         tools, cursor, seen = [], None, set()
-        useparams = "params" in inspect.signature(session.list_tools).parameters
 
         while True:
-            if cursor is None:
-                page = await session.list_tools()
-            elif useparams:
-                page = await session.list_tools(params=PaginatedRequestParams(cursor=cursor))
-            else:
-                page = await session.list_tools(cursor=cursor)
-
+            page = await session.list_tools(params=PaginatedRequestParams(cursor=cursor))
             tools.extend(page.tools)
 
             cursor = getattr(page, "nextCursor", None) or getattr(page, "next_cursor", None)
