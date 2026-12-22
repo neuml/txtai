@@ -161,6 +161,19 @@ class TestGraph(unittest.TestCase):
         # Scored nodes still rank ahead of unmatched ones
         self.assertEqual(members[-1], "unmatched")
 
+    def testCopyAttributesReserved(self):
+        """
+        Test copied attributes don't replace the node id and data fields
+        """
+
+        graph = GraphFactory.create({"copyattributes": True})
+        graph.insert([("a", {"text": "red apple", "id": "other", "data": {"x": 1}, "info": 2}, None)])
+
+        node = graph.node(0)
+        self.assertEqual(node["id"], "a")
+        self.assertEqual(node["data"], "red apple")
+        self.assertEqual(node["info"], 2)
+
     def testCustomBackend(self):
         """
         Test resolving a custom backend
