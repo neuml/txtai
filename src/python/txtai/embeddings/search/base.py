@@ -192,6 +192,10 @@ class Search:
         # Search approximate nearest neighbor index
         results = self.ann.search(embeddings, limit)
 
+        # Remove deleted rows from dissimilar results
+        for x in negate:
+            results[x] = self.live(embeddings[[x]], results[x], limit)
+
         # Dissimilar scores are 1 - similarity
         results = [[(i, 1 + score) for i, score in r] if queries[x][1] else r for x, r in enumerate(results)]
 
@@ -199,6 +203,33 @@ class Search:
         results = [[(i, score) for i, score in r if score > 0] for r in results]
 
         return self.resolve(results)
+
+    def live(self, embeddings, results, limit):
+        """
+        Removes deleted rows from dissimilar results. Some backends keep deleted rows in the index with a score of 0,
+        which ranks above all rows similar to the query when the query vector is negated.
+
+        Args:
+            embeddings: negated query vector
+            results: dissimilar results for query vector
+            limit: maximum results
+
+        Returns:
+            list of (id, score)
+        """
+
+        # Rows with a score of 0 are either deleted or unrelated to the query
+        if all(score != 0 for _, score in results):
+            return results
+
+        # Search again with enough candidates to replace the deleted rows
+        results = self.ann.search(embeddings, limit + self.ann.config["offset"] - self.ann.count())[0]
+
+        # Keep rows that still have an id
+        if self.database:
+            return self.database.search("", [results], limit, indexids=True)
+
+        return [(i, score) for i, score in results if self.ids[i] is not None][:limit]
 
     def negate(self, query):
         """
