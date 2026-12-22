@@ -158,9 +158,10 @@ class Search:
         if not self.indexes or index not in self.indexes:
             raise IndexNotFoundError(f"Index '{index}' not found")
 
-        # Run subindex search
-        results = self.indexes[index].batchsearch(queries, limit, weights)
-        return self.resolve(results)
+        # Run subindex search. Index-only searches (graph indexing) must also search the query as-is in the subindex.
+        search = Search(self.indexes[index])
+        search.indexonly = self.indexonly
+        return self.resolve(search(queries, limit, weights))
 
     def dense(self, queries, limit):
         """

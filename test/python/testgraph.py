@@ -363,6 +363,31 @@ class TestGraph(unittest.TestCase):
         )
         self.assertEqual(list(results.scan())[0], 3)
 
+    def testDissimilarSubindex(self):
+        """
+        Test graph indexing searches document text that starts with a hyphen as-is with a subindex
+        """
+
+        data = ["cold weather in the north", "-40 degrees in the cold north", "warm weather in the south"]
+
+        for config in [{"keyword": True}, {"path": "sentence-transformers/nli-mpnet-base-v2"}]:
+            with self.subTest(config=config):
+                # Expected edges from a top-level index
+                embeddings = Embeddings({"defaults": False, "graph": {}, **config})
+                embeddings.index(data)
+                expected = embeddings.graph.edges(1)
+                self.assertTrue(expected)
+
+                # Same edges must be created with a subindex, for both index and upsert
+                embeddings = Embeddings({"defaults": False, "content": True, "graph": {"approximate": False}, "indexes": {"index1": config}})
+                embeddings.index(data)
+                self.assertEqual(embeddings.graph.edges(1).keys(), expected.keys())
+                for uid, edge in embeddings.graph.edges(1).items():
+                    self.assertAlmostEqual(edge["weight"], expected[uid]["weight"], places=4)
+
+                embeddings.upsert([(3, "-10 degrees in the north", None)])
+                self.assertTrue(embeddings.graph.hasedge(3, 1))
+
     def testEdges(self):
         """
         Test edges
