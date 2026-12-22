@@ -195,6 +195,24 @@ class TestRAG(unittest.TestCase):
         self.assertIn("well done", results[1])
         self.assertNotIn("well-known fact", results[1])
 
+    def testQueryTokensSearch(self):
+        """
+        Test a leading prohibited query token with an embeddings search for context
+        """
+
+        embeddings = Embeddings(keyword=True, content=True)
+        embeddings.index(self.data)
+
+        rag = RAG(embeddings, lambda prompts: prompts, template="{context}", output="flatten")
+
+        # A leading prohibited token is not a dissimilar search
+        result = rag("-Braves final score")
+        self.assertIn("final score", result)
+        self.assertNotIn("Braves", result)
+        self.assertEqual(result, rag("final score -Braves"))
+
+        embeddings.close()
+
     def testSearch(self):
         """
         Test qa extraction with an embeddings search for context
