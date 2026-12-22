@@ -132,8 +132,8 @@ class NetworkX(Graph):
                         # Path group
                         nodes.update([node for node in value if node is not None and not isinstance(node, dict)])
                     elif isinstance(value, dict):
-                        # Nodes by id attribute
-                        nodes.update(uid for uid, attr in self.scan(data=True) if attr["id"] == value["id"])
+                        # Nodes by id attribute, relationships have no id
+                        nodes.update(uid for uid, attr in self.scan(data=True) if attr["id"] == value.get("id"))
                     elif value is not None:
                         # Single node id
                         nodes.add(value)
