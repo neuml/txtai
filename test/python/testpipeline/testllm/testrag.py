@@ -210,6 +210,30 @@ class TestRAG(unittest.TestCase):
         answers = rag([(question, question, question, True)])
         self.assertTrue(answers[0][1].startswith("Giants hit 3 HRs"))
 
+    def testSearchNullScore(self):
+        """
+        Test an embeddings search with rows that don't have a score
+        """
+
+        embeddings = Embeddings(keyword=True, content=True)
+        embeddings.index([("a", "alpha", None), ("b", "beta", None)])
+
+        rag = RAG(embeddings, lambda prompts: prompts, output="flatten", template="{context}")
+
+        # Rows only matched by a SQL filter have a null score
+        query = "select id, text, score from txtai where id = 'b'"
+        self.assertEqual(rag(query), "beta")
+
+        # Scored rows are first
+        query = "select id, text, score from txtai where id = 'b' or similar('alpha')"
+        self.assertEqual(rag(query), "alpha beta")
+
+        # A positive minimum score drops rows with a null score
+        rag = RAG(embeddings, lambda prompts: prompts, output="flatten", template="{context}", minscore=0.1)
+        self.assertEqual(rag(query), "alpha")
+
+        embeddings.close()
+
     def testSimilarity(self):
         """
         Test qa extraction using a Similarity pipeline to build context
