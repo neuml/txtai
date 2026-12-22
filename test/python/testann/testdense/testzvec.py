@@ -97,6 +97,15 @@ class TestZvec(DenseTest):
 
             ann.close()
 
+    def testZvecIndexInvalid(self):
+        """
+        Test zvec backend with an unsupported index
+        """
+
+        ann = ANNFactory.create({"backend": "zvec", "dimensions": 8, "zvec": {"index": "unknown"}})
+        with self.assertRaises(ValueError):
+            ann.index(np.random.rand(4, 8).astype(np.float32))
+
     def testZvecNonPositiveLimit(self):
         """
         Test Zvec with zero and negative limits
@@ -112,12 +121,3 @@ class TestZvec(DenseTest):
             with self.subTest(limit=limit):
                 self.assertEqual(model.search(queries[:1], limit), [[]])
                 self.assertEqual(model.search(queries, limit), [[], []])
-
-    def testZvecIndexInvalid(self):
-        """
-        Test zvec backend with an unsupported index
-        """
-
-        ann = ANNFactory.create({"backend": "zvec", "dimensions": 8, "zvec": {"index": "unknown"}})
-        with self.assertRaises(ValueError):
-            ann.index(np.random.rand(4, 8).astype(np.float32))

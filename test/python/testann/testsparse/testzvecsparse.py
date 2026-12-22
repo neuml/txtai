@@ -48,21 +48,6 @@ class TestZvecSparse(SparseTest):
         self.assertEqual(ann.count(), 1)
         self.assertEqual(ann.search(data, 1)[0][0][0], 1)
 
-    def testZvecSparseNonPositiveLimit(self):
-        """
-        Test ZvecSparse with zero and negative limits
-        """
-
-        # Generate data and create ANN
-        queries = self.generate(2, 30522)
-        model = SparseANNFactory.create({"backend": "zvecsparse", "dimensions": 30522})
-        model.index(queries)
-
-        for limit in (0, -1):
-            with self.subTest(limit=limit):
-                self.assertEqual(model.search(queries[:1], limit), [[]])
-                self.assertEqual(model.search(queries, limit), [[], []])
-
     def testZvecSparseDatatype(self):
         """
         Test Sparse zvec backend vector data type setting
@@ -139,6 +124,21 @@ class TestZvecSparse(SparseTest):
 
         # Close ANN
         ann.close()
+
+    def testZvecSparseNonPositiveLimit(self):
+        """
+        Test ZvecSparse with zero and negative limits
+        """
+
+        # Generate data and create ANN
+        queries = self.generate(2, 30522)
+        model = SparseANNFactory.create({"backend": "zvecsparse", "dimensions": 30522})
+        model.index(queries)
+
+        for limit in (0, -1):
+            with self.subTest(limit=limit):
+                self.assertEqual(model.search(queries[:1], limit), [[]])
+                self.assertEqual(model.search(queries, limit), [[], []])
 
     def testZvecSparseScores(self):
         """
