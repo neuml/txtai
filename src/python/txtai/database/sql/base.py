@@ -142,18 +142,17 @@ class SQL:
             (tokenized query, token positions)
         """
 
+        # Escaped quotes are read as adjacent quoted strings by shlex, which splits 'it''s' into 'it' and 's'.
+        # Protect them with a placeholder unique to this call so each string literal stays a single token.
+        placeholder = f"{SQL.ESCAPEDQUOTE}{uuid4().hex}"
+        query = query.replace("''", placeholder)
+
         # Build a simple SQL lexer
         #   - Runs of punctuation chars are grouped, which builds multi-character comparison operators (<=, !=, ||)
         #   - Arithmetic operators are standalone tokens, so a sign never merges with an operator (a=-1 is a, =, -, 1).
         #     shlex adds - * / to wordchars when punctuation_chars is set, remove them.
         #   - Add additional wordchars to prevent splitting on those values
         #   - Disable comments
-
-        # Escaped quotes are read as adjacent quoted strings by shlex, which splits 'it''s' into 'it' and 's'.
-        # Protect them with a placeholder unique to this call so each string literal stays a single token.
-        placeholder = f"{SQL.ESCAPEDQUOTE}{uuid4().hex}"
-        query = query.replace("''", placeholder)
-
         tokens = shlex(StringIO(query), punctuation_chars="=!<>|")
         tokens.wordchars = tokens.wordchars.translate(str.maketrans("", "", "-*/")) + ":@#"
         tokens.commenters = ""
