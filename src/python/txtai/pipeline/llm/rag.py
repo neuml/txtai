@@ -282,8 +282,13 @@ class RAG(Pipeline):
         # Derive target batchsearch method
         batchsearch = self.similarity if callable(self.similarity) else self.similarity.batchsearch
 
+        # Tokenize queries. A leading "-" marks a prohibited token, escape it so embeddings don't run a dissimilar search.
+        queries = [self.tokenize(x) for x in queries]
+        if not callable(self.similarity):
+            queries = [f"\\{x}" if isinstance(x, str) and x.startswith("-") else x for x in queries]
+
         scores, segments, tokenlist = [], [], []
-        for results in batchsearch([self.tokenize(x) for x in queries], self.context):
+        for results in batchsearch(queries, self.context):
             # Assume embeddings content is enabled and results are dictionaries
             scores.append([(result["id"], result["score"]) for result in results])
             segments.append([(result["id"], result["text"]) for result in results])
