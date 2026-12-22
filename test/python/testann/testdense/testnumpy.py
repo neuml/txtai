@@ -3,6 +3,7 @@ NumPy ANN module tests
 """
 
 import os
+import platform
 import tempfile
 
 from unittest.mock import patch
@@ -39,6 +40,33 @@ class TestNumPy(DenseTest):
                     count = ann.count()
                     self.assertIsInstance(count, int)
                     self.assertEqual(count, 2)
+
+    def testArrayDeleteSearch(self):
+        """
+        Test array backends don't return deleted rows, including for a negated query that scores live rows below 0
+        """
+
+        configs = [("numpy", {}), ("numpy", {"quantize": 1}), ("torch", {}), ("torch", {"quantize": 1}), ("ggml", {"ggml": {"gpu": False}})]
+        if platform.system() != "Darwin":
+            configs += [("torch", {"torch": {"quantize": {"type": qtype}}}) for qtype in ("fp4", "nf4", "int8")]
+
+        for backend, config in configs:
+            with self.subTest(backend=backend, config=config):
+                data = np.random.default_rng(0).random((10, 240), dtype=np.float32)
+                self.normalize(data)
+                if config.get("quantize"):
+                    data = (data * 255).astype(np.uint8)
+
+                ann = ANNFactory.create({"backend": backend, "dimensions": data.shape[1], **config})
+                self.addCleanup(ann.close)
+                ann.index(data.copy())
+                ann.delete([3, 4])
+
+                queries = np.concatenate([data[3:4], ~data[3:4] if config.get("quantize") else -data[3:4]])
+                for limit in (3, 10):
+                    for results in ann.search(queries, limit):
+                        self.assertEqual(len(results), min(limit, 8))
+                        self.assertFalse({3, 4} & {uid for uid, _ in results})
 
     def testHammingBlocks(self):
         """
@@ -109,8 +137,8 @@ class TestNumPy(DenseTest):
         ann.delete([0])
         results = ann.search(np.array([data[0]]), 4)[0]
 
-        # Deleted row must score 0 so the caller's score > 0 filter drops it, same as the dot-product path
-        self.assertEqual(dict(results).get(0), 0)
+        # Deleted row is not returned, same as the dot-product path
+        self.assertEqual(sorted(uid for uid, _ in results), [1, 2, 3])
         self.assertEqual(ann.count(), 3)
 
     def testNumPySafetensors(self):

@@ -27,7 +27,7 @@ class NumPy(ANN):
 
         # Array function definitions
         self.all, self.cat, self.dot, self.zeros = np.all, np.concatenate, np.dot, np.zeros
-        self.xor, self.clip = np.bitwise_xor, np.clip
+        self.xor, self.clip, self.where = np.bitwise_xor, np.clip, np.where
 
         # Scalar quantization
         quantize = self.config.get("quantize")
@@ -77,13 +77,13 @@ class NumPy(ANN):
         if self.qbits:
             # Calculate hamming score for integer vectors
             scores = self.hammingscore(queries)
-
-            # Zero out deleted (all-zero) rows. Unlike dot product, hamming scores them nonzero,
-            # so they'd otherwise pass the caller's score > 0 filter and resurface in results.
-            scores[:, self.all(self.backend == 0, axis=1)] = 0
         else:
             # Dot product on normalized vectors is equal to cosine similarity
             scores = self.dot(self.tensor(queries), self.backend.T)
+
+        # Rank deleted rows last. They have a dot product of 0, so there is no need to check when enough rows are above 0.
+        if self.qbits or ((scores > 0).sum(1) < limit).any():
+            scores[:, self.deleted(scores)] = -np.inf
 
         # Get topn ids
         ids = self.topn(scores, limit)
@@ -91,8 +91,8 @@ class NumPy(ANN):
         # Map results to [(id, score)]
         results = []
         for x, score in enumerate(scores):
-            # Add results
-            results.append(list(zip(ids[x].tolist(), score[ids[x]].tolist())))
+            # Add results, deleted rows are not returned
+            results.append([(i, s) for i, s in zip(ids[x].tolist(), score[ids[x]].tolist()) if s != -np.inf])
 
         return results
 
@@ -107,6 +107,25 @@ class NumPy(ANN):
         else:
             with open(path, "wb") as handle:
                 np.save(handle, self.numpy(self.backend), allow_pickle=False)
+
+    def deleted(self, scores):
+        """
+        Gets the ids of deleted (all-zero) rows.
+
+        Args:
+            scores: scores array of shape (queries, rows)
+
+        Returns:
+            deleted row ids
+        """
+
+        # Hamming scores deleted rows nonzero, check all rows
+        if self.qbits:
+            return self.where(self.all(self.backend == 0, axis=1))[0]
+
+        # Deleted rows always have a dot product of 0, only check those rows
+        ids = self.where((scores == 0).any(0))[0]
+        return ids[self.all(self.backend[ids] == 0, axis=1)]
 
     def topn(self, scores, limit):
         """
