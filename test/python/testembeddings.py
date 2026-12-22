@@ -293,6 +293,19 @@ class TestEmbeddings(unittest.TestCase):
         embeddings.upsert([])
         self.assertIsNotNone(embeddings.ann)
 
+    def testEmptyBatch(self):
+        """
+        Test batch search and similarity calls with no queries or no data
+        """
+
+        embeddings = Embeddings({"path": "sentence-transformers/all-MiniLM-L6-v2"})
+        embeddings.index([(0, "this is a test", None), (1, "another document", None)])
+
+        self.assertEqual(embeddings.batchsearch([]), [])
+        self.assertEqual(embeddings.batchsimilarity([], ["test"]), [])
+        self.assertEqual(embeddings.batchsimilarity(["test"], []), [[]])
+        self.assertEqual(embeddings.similarity("test", []), [])
+
     def testEmptySave(self):
         """
         Test saving an empty index

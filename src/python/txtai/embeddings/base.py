@@ -455,6 +455,11 @@ class Embeddings:
             list of (id, score) per query
         """
 
+        # Nothing to score without queries, and no matches without data
+        queries, data = list(queries), list(data)
+        if not queries or not data:
+            return [[] for _ in queries]
+
         # Convert queries to embedding vectors
         queries = self.batchtransform(((None, query, None) for query in queries), "query")
         data = self.batchtransform(((None, row, None) for row in data), "data")
