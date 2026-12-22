@@ -97,6 +97,8 @@ llm = LLM("ollama/inkling-2-mini", method="litellm")
 llm = LLM("openai/gpt-4o", method="openai")
 llm = LLM("inkling-2-mini", method="openai",
           base_url="http://localhost:11434/v1", api_key="ollama")
+llm = LLM("default", method="openai",
+          base_url="http://localhost:8000/v1", api_key="rapid-mlx")
 
 # LiteRT-LM
 llm = LLM(
