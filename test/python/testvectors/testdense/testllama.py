@@ -4,10 +4,12 @@ Llama module tests
 
 import os
 import unittest
+from unittest.mock import patch
 
 import numpy as np
 
 from txtai.vectors import VectorsFactory
+from txtai.vectors.dense.llama import LlamaCpp
 
 
 class TestLlamaCpp(unittest.TestCase):
@@ -22,6 +24,26 @@ class TestLlamaCpp(unittest.TestCase):
         """
 
         cls.model = VectorsFactory.create({"path": "nomic-ai/nomic-embed-text-v1.5-GGUF/nomic-embed-text-v1.5.Q2_K.gguf"}, None)
+
+    @patch("txtai.vectors.dense.llama.llama", create=True)
+    @patch("txtai.vectors.dense.llama.LLAMA_CPP", True)
+    def testConfigNotModified(self, llama):
+        """
+        Test the embeddings configuration isn't updated with llama.cpp default parameters
+        """
+
+        config = {"path": __file__, "maxlength": 512, "vectors": {"n_batch": 256}}
+        LlamaCpp(config, None, None)
+
+        # Defaults are passed to llama.cpp
+        _, kwargs = llama.Llama.call_args
+        self.assertEqual(kwargs["n_batch"], 256)
+        self.assertEqual(kwargs["n_ctx"], 512)
+        self.assertIn("n_gpu_layers", kwargs)
+        self.assertFalse(kwargs["verbose"])
+
+        # Defaults are not persisted to the configuration
+        self.assertEqual(config["vectors"], {"n_batch": 256})
 
     def testIndex(self):
         """
