@@ -3,12 +3,12 @@ SQL module
 """
 
 from io import StringIO
+from re import sub
 from shlex import shlex
 from uuid import uuid4
 
 from .error import SQLError
 from .expression import Expression
-from .token import Token
 
 
 class SQL:
@@ -153,20 +153,22 @@ class SQL:
         placeholder = f"{SQL.ESCAPEDQUOTE}{uuid4().hex}"
         query = query.replace("''", placeholder)
 
+        # Exponent signs are punctuation to shlex, which splits 1e-3 into 1e, -, 3.
+        # Protect the sign with a placeholder unique to this call so a number with an exponent stays a single token.
+        exponent = uuid4().hex
+        query = sub(
+            r"(?<![A-Za-z0-9_])((?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)[eE])([+-])(?=[0-9])",
+            lambda m: f"{m.group(1)}{exponent}{'P' if m.group(2) == '+' else 'M'}",
+            query,
+        )
+
         tokens = shlex(StringIO(query), punctuation_chars="=!<>|")
         tokens.wordchars = tokens.wordchars.translate(str.maketrans("", "", "-*/")) + ":@#"
         tokens.commenters = ""
         tokens = list(tokens)
 
-        # Restore escaped quotes
-        tokens = [token.replace(placeholder, "''") for token in tokens]
-
-        # Rejoin signed exponents split on punctuation (1e-3 is tokenized as 1e, -, 3)
-        x = 0
-        while x < len(tokens) - 2:
-            if tokens[x][-1] in "eE" and tokens[x + 1] in ("+", "-") and Token.NUMERIC.fullmatch("".join(tokens[x : x + 3])):
-                tokens[x : x + 3] = ["".join(tokens[x : x + 3])]
-            x += 1
+        # Restore escaped quotes and exponent signs
+        tokens = [token.replace(placeholder, "''").replace(f"{exponent}P", "+").replace(f"{exponent}M", "-") for token in tokens]
 
         # Identify sql clause token positions
         positions = {}
