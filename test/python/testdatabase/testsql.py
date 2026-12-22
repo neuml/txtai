@@ -770,6 +770,23 @@ class TestSQL(unittest.TestCase):
         self.assertSql("groupby", "SELECT * FROM TXTAI WHERE a = 1 GROUP BY id", "s.id")
         self.assertSql("orderby", "SELECT * FROM TXTAI WHERE a = 1 ORDER BY id", "s.id")
 
+    def testExponent(self):
+        """
+        Test numbers with signed exponents stay a single token
+        """
+
+        prefix = "select * from txtai "
+
+        self.assertSql("where", prefix + "where a > 1e-3", "json_extract(data, '$.a') > 1e-3")
+        self.assertSql("where", prefix + "where a > 1E+3 and b < 2e-3", "json_extract(data, '$.a') > 1E+3 and json_extract(data, '$.b') < 2e-3")
+        self.assertSql("where", prefix + "where a in (1e-3,2e-4)", "json_extract(data, '$.a') in (1e-3, 2e-4)")
+        self.assertSql("where", prefix + "where a=-1e-3", "json_extract(data, '$.a') = - 1e-3")
+        self.assertSql("select", "select a*1e-3 as x from txtai", "json_extract(data, '$.a') * 1e-3 as x")
+        self.assertSql("orderby", prefix + "order by a*1e-3", "json_extract(data, '$.a') * 1e-3")
+
+        # A sign that isn't part of the number is left alone
+        self.assertSql("where", prefix + "where a > 1e - 3", "json_extract(data, '$.a') > json_extract(data, '$.1e') - 3")
+
     def testWhereBasic(self):
         """
         Test basic where clauses
