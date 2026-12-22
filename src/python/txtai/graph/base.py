@@ -430,7 +430,7 @@ class Graph:
                     document = " ".join(document)
 
                 # Create node
-                nodes.append((index, {**{"id": uid, "data": document}, **attributes}))
+                nodes.append((index, {**attributes, "id": uid, "data": document}))
 
                 # Add relationships
                 self.addrelations(index, relations)
