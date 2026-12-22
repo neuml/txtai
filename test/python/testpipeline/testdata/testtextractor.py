@@ -251,7 +251,7 @@ class TestTextractor(unittest.TestCase):
             "<html><body><article><p>Functions</p><dl><dt><span>json.</span><span>dump</span>(<em>obj</em>)</dt>"
             "<dd><p>Serialize obj</p></dd></dl><dl><dt>Term</dt><dd>Definition</dd></dl></article></body></html>"
         )
-        self.assertEqual(textractor(html), "Functions\n\njson.dump(*obj* )\n\nSerialize obj\n\nTerm\n\nDefinition")
+        self.assertEqual(textractor(html), "Functions\n\njson.dump(*obj*)\n\nSerialize obj\n\nTerm\n\nDefinition")
 
     def testHTMLArticleListSpan(self):
         """
@@ -511,7 +511,7 @@ class TestTextractor(unittest.TestCase):
         text = textractor(Utils.PATH + "/article.pdf")
 
         # Check length of text is as expected
-        self.assertEqual(len(text), 2472)
+        self.assertEqual(len(text), 2468)
 
     def testTable(self):
         """
@@ -548,7 +548,7 @@ class TestTextractor(unittest.TestCase):
 
         path, text = textractor(Utils.PATH + "/article.pdf")
         self.assertEqual(path, Utils.PATH + "/article.pdf")
-        self.assertEqual(len(text), 2472)
+        self.assertEqual(len(text), 2468)
 
     def testURL(self):
         """

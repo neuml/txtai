@@ -200,17 +200,19 @@ class HTMLToMarkdown(Pipeline):
             if text.strip():
                 # Leading whitespace separates this text from the previous word, keep it outside of the formatting
                 space = " " if text[0].isspace() and texts and not texts[-1][-1:].isspace() else ""
+                # Trailing whitespace separates this text from the next word, keep it outside of the formatting
+                trailing = " " if text[-1].isspace() else ""
 
                 if target.name in ("b", "strong"):
-                    text = f"{space}**{text.strip()}** "
+                    text = f"{space}**{text.strip()}**{trailing}"
                 elif target.name in ("i", "em"):
-                    text = f"{space}*{text.strip()}* "
+                    text = f"{space}*{text.strip()}*{trailing}"
                 elif target.name == "code":
-                    text = f"{space}`{text.strip()}` "
+                    text = f"{space}`{text.strip()}`{trailing}"
                 elif target.name == "a":
                     # Links without a target are added as plain text
                     href = target.get("href")
-                    text = f"{space}[{text.strip()}]({href}) " if href else f"{space}{text.strip()} "
+                    text = f"{space}[{text.strip()}]({href}){trailing}" if href else f"{space}{text.strip()}{trailing}"
 
             texts.append(text)
 
