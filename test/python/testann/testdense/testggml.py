@@ -48,11 +48,27 @@ class TestGGML(DenseTest):
         ann.delete([0])
         self.assertEqual(ann.count(), 99)
 
+        # Deleting negative or out of range ids is a no-op and must not affect live rows
+        query = data[99:100]
+        score = dict(ann.search(query, 100)[0])[99]
+        self.assertGreater(score, 0)
+        ann.delete([-1, -101, 100])
+        self.assertEqual(ann.count(), 99)
+        self.assertEqual(ann.backend.deletes, [0])
+        self.assertAlmostEqual(dict(ann.search(query, 100)[0])[99], score, places=5)
+
         # Save updated index with deletes and reload
         index = os.path.join(tempfile.gettempdir(), "ggml.deletes")
         ann.save(index)
         ann.load(index)
         self.assertEqual(ann.count(), 99)
+        self.assertEqual(ann.backend.deletes, [0])
+
+        # Valid ids are still deleted when mixed with negative or out of range ids
+        ann.delete([1, -2, 100])
+        self.assertEqual(ann.count(), 98)
+        self.assertEqual(ann.backend.deletes, [0, 1])
+        self.assertAlmostEqual(dict(ann.search(query, 100)[0])[99], score, places=5)
 
     def testGGMLEmpty(self):
         """
