@@ -8,6 +8,7 @@ import os
 import tempfile
 import unittest
 
+from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import patch
 
 from txtai.embeddings import Embeddings, IndexNotFoundError
@@ -184,6 +185,26 @@ class Common:
             # Run search
             result = embeddings.search("lottery", 1)[0]
             self.assertEqual(result["text"], self.data[4])
+
+        def testConcurrent(self):
+            """
+            Test concurrent reads
+            """
+
+            embeddings = Embeddings({"keyword": True, "content": self.backend})
+            embeddings.index(self.data)
+
+            def read(uid):
+                # Similarity results are loaded into temporary tables shared by all reads
+                text = self.data[uid % len(self.data)]
+                return (embeddings.search(text, 1)[0]["text"], embeddings.count(), embeddings.database.ids([0])[0][1])
+
+            with ThreadPoolExecutor(8) as executor:
+                results = list(executor.map(read, range(500)))
+
+            self.assertEqual(results, [(self.data[uid % len(self.data)], len(self.data), "0") for uid in range(500)])
+
+            embeddings.close()
 
         def testData(self):
             """

@@ -5,6 +5,8 @@ RDBMS module
 import datetime
 import json
 
+from threading import RLock
+
 from .base import Database
 from .schema import Statement
 
@@ -28,6 +30,9 @@ class RDBMS(Database):
         # Database connection
         self.connection = None
         self.cursor = None
+
+        # Read lock - reads share a cursor and temporary tables. Reentrant since SQL functions can run searches.
+        self.lock = RLock()
 
     def load(self, path):
         # Load an existing database. Thread locking must be handled externally.
@@ -132,20 +137,27 @@ class RDBMS(Database):
         if self.cursor is None:
             return []
 
-        # Batch ids and run query
-        self.batch(ids=ids)
-        self.cursor.execute(Statement.SELECT_IDS)
+        with self.lock:
+            # Batch ids and run query
+            self.batch(ids=ids)
+            self.cursor.execute(Statement.SELECT_IDS)
 
-        # Format and return results
-        return self.cursor.fetchall()
+            # Format and return results
+            return self.cursor.fetchall()
 
     def count(self):
         # No connection means the database was never created, so there is nothing to count
         if self.cursor is None:
             return 0
 
-        self.cursor.execute(Statement.COUNT_IDS)
-        return self.cursor.fetchone()[0]
+        with self.lock:
+            self.cursor.execute(Statement.COUNT_IDS)
+            return self.cursor.fetchone()[0]
+
+    def search(self, query, similarity=None, limit=None, parameters=None, indexids=False):
+        # Similarity results are loaded into temporary tables that the query reads, both need to run as a single operation
+        with self.lock:
+            return super().search(query, similarity, limit, parameters, indexids)
 
     def resolve(self, name, alias=None):
         # Standard column names
