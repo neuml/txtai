@@ -51,7 +51,7 @@ class LlamaCpp(Vectors):
         path = path if os.path.exists(path) else Download()(path)
 
         # Additional model arguments. Copy to keep the defaults below out of the embeddings configuration.
-        modelargs = dict(self.config.get("vectors", {}))
+        modelargs = self.config.get("vectors", {}).copy()
 
         # Default n_ctx to maxlength if available. Otherwise default n_ctx=0, which sets n_ctx=n_ctx_train.
         modelargs["n_ctx"] = modelargs.get("n_ctx", self.config.get("maxlength", 0))
