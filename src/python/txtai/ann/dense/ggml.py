@@ -244,12 +244,13 @@ class GGMLTensors:
             ids: ids to delete
         """
 
-        rows = self.rows()
+        rows, deletes = self.rows(), set(self.deletes)
 
         # Set index ids as deleted, ignoring ids outside the array and ids already marked deleted
         for x in ids:
-            if x < rows and x not in self.deletes:
+            if x < rows and x not in deletes:
                 self.deletes.append(x)
+                deletes.add(x)
 
     def search(self, queries):
         """

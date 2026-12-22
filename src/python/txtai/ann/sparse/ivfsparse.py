@@ -137,10 +137,11 @@ class IVFSparse(ANN):
     def delete(self, ids):
         # Set index ids as deleted, ignoring ids that were never indexed and ids already marked deleted
         # Ids are stored as int, the deletes list is serialized with msgpack
-        size = self.size()
+        size, deletes = self.size(), set(self.deletes)
         for x in ids:
-            if x < size and x not in self.deletes:
+            if x < size and x not in deletes:
                 self.deletes.append(int(x))
+                deletes.add(int(x))
 
     def search(self, queries, limit):
         # Negative limits would index and slice from the end of the scores.
