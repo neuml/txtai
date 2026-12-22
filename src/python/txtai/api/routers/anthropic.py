@@ -55,7 +55,8 @@ def create(
 
     # Embeddings search, generation parameters don't apply
     elif model == "embeddings":
-        result = application.get().search(message, 1)[0]["text"]
+        results = application.get().search(message, 1)
+        result = results[0]["text"] if results else ""
 
     # Pipeline
     elif model in application.get().pipelines and model != "llm":

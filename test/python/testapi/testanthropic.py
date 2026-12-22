@@ -9,9 +9,11 @@ import unittest
 
 from unittest.mock import MagicMock, patch
 
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from txtai.api import application
+from txtai.api.routers import anthropic
 
 # API Configuration
 CONFIG = """
@@ -275,3 +277,29 @@ class TestAnthropic(unittest.TestCase):
 
         deltas = [data["delta"] for name, data in self.events(response) if name == "content_block_delta"]
         self.assertEqual(deltas, [{"type": "text_delta", "text": "Hello"}])
+
+
+class TestAnthropicEmptySearch(unittest.TestCase):
+    """
+    Tests for Anthropic-compatible messages with an embeddings index that has no results.
+    """
+
+    def testMessagesSearchEmpty(self):
+        """
+        Test a messages request with an embeddings search that has no results
+        """
+
+        app = FastAPI()
+        app.include_router(anthropic.router)
+
+        mock = MagicMock()
+        mock.agents, mock.pipelines, mock.workflows = {}, {}, {}
+        mock.search.return_value = []
+
+        with patch.object(application, "get", return_value=mock):
+            response = TestClient(app).post(
+                "/v1/messages", json={"messages": [{"role": "user", "content": "feel good story"}], "model": "embeddings"}
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["content"][0]["text"], "")

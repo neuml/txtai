@@ -10,9 +10,11 @@ import unittest
 
 from unittest.mock import MagicMock, patch
 
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from txtai.api import application
+from txtai.api.routers import openai
 
 # pylint: disable=C0411
 from utils import Utils
@@ -341,3 +343,29 @@ class TestOpenAI(unittest.TestCase):
             f.seek(0)
             response = self.client.post("/v1/audio/translations", files={"file": f}, data={"response_format": "text"})
             self.assertEqual(response.text, text)
+
+
+class TestOpenAIEmptySearch(unittest.TestCase):
+    """
+    Tests for OpenAI-compatible chat completions with an embeddings index that has no results.
+    """
+
+    def testChatSearchEmpty(self):
+        """
+        Test a chat completion with an embeddings search that has no results
+        """
+
+        app = FastAPI()
+        app.include_router(openai.router)
+
+        mock = MagicMock()
+        mock.agents, mock.pipelines, mock.workflows = {}, {}, {}
+        mock.search.return_value = []
+
+        with patch.object(application, "get", return_value=mock):
+            response = TestClient(app).post(
+                "/v1/chat/completions", json={"messages": [{"role": "user", "content": "feel good story"}], "model": "embeddings"}
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["choices"][0]["message"]["content"], "")
