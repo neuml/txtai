@@ -152,9 +152,11 @@ class SQL:
         #   - Arithmetic operators are standalone tokens, so a sign never merges with an operator (a=-1 is a, =, -, 1).
         #     shlex adds - * / to wordchars when punctuation_chars is set, remove them.
         #   - Add additional wordchars to prevent splitting on those values
+        #   - Add non-ASCII chars in the query, shlex wordchars are ASCII-only and names are otherwise split at each of those chars
         #   - Disable comments
         tokens = shlex(StringIO(query), punctuation_chars="=!<>|")
         tokens.wordchars = tokens.wordchars.translate(str.maketrans("", "", "-*/")) + ":@#"
+        tokens.wordchars += "".join({char for char in query if not char.isascii() and not char.isspace()})
         tokens.commenters = ""
         tokens = list(tokens)
 
