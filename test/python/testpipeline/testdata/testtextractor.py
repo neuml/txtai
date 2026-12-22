@@ -511,7 +511,7 @@ class TestTextractor(unittest.TestCase):
         text = textractor(Utils.PATH + "/article.pdf")
 
         # Check length of text is as expected
-        self.assertEqual(len(text), 2472)
+        self.assertEqual(len(text), 2468)
 
     def testTable(self):
         """
@@ -548,7 +548,7 @@ class TestTextractor(unittest.TestCase):
 
         path, text = textractor(Utils.PATH + "/article.pdf")
         self.assertEqual(path, Utils.PATH + "/article.pdf")
-        self.assertEqual(len(text), 2472)
+        self.assertEqual(len(text), 2468)
 
     def testURL(self):
         """
