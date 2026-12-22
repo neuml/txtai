@@ -149,10 +149,7 @@ class SQL:
         #   - Add additional wordchars to prevent splitting on those values
         #   - Disable comments
         # Escaped quotes are read as adjacent quoted strings by shlex, which splits 'it''s' into 'it' and 's'.
-        # Protect them with a placeholder so each string literal stays a single token.
-        # Replace any placeholder written into the query first, then use a placeholder unique to this call,
-        # so an escaped quote is the only way to produce one.
-        query = query.replace(SQL.ESCAPEDQUOTE, "''")
+        # Protect them with a placeholder unique to this call so each string literal stays a single token.
         placeholder = f"{SQL.ESCAPEDQUOTE}{uuid4().hex}"
         query = query.replace("''", placeholder)
 
