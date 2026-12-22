@@ -52,6 +52,21 @@ class TestMilvusSparse(SparseTest):
         # Close ANN
         ann.close()
 
+    def testMilvusSparseNonPositiveLimit(self):
+        """
+        Test MilvusSparse with zero and negative limits
+        """
+
+        # Generate data and create ANN
+        queries = self.generate(2, 30522)
+        model = SparseANNFactory.create({"backend": "milvussparse", "dimensions": 30522})
+        model.index(queries)
+
+        for limit in (0, -1):
+            with self.subTest(limit=limit):
+                self.assertEqual(model.search(queries[:1], limit), [[]])
+                self.assertEqual(model.search(queries, limit), [[], []])
+
     def testMilvusSparseEmpty(self):
         """
         Test MilvusSparse with an empty query
