@@ -703,6 +703,11 @@ class TestSQL(unittest.TestCase):
         self.assertSql("similar", prefix + 'where similar("don\'t stop")', [["don't stop"]])
         self.assertSql("similar", prefix + "where similar('say \"hi\"')", [['say "hi"']])
 
+        # Escaped quotes in single-quoted literals are unescaped
+        self.assertSql("similar", prefix + "where similar('don''t stop')", [["don't stop"]])
+        self.assertSql("similar", prefix + "where similar('don''t', 100, 'users'' index')", [["don't", "100", "users' index"]])
+        self.assertSql("similar", prefix + "where similar('a''''b') and similar(\"a''b\")", [["a''b"], ["a''b"]])
+
         self.assertSql("where", prefix + "where coalesce(similar('abc'), similar('abc'))", "coalesce(__SIMILAR__0, __SIMILAR__1)")
         self.assertSql("similar", prefix + "where coalesce(similar('abc'), similar('abc'))", [["abc"], ["abc"]])
 
