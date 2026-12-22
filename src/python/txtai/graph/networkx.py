@@ -125,7 +125,7 @@ class NetworkX(Graph):
 
         # Transform into filtered graph
         if graph:
-            nodes = set()
+            nodes, ids = set(), set()
             for column in results.values():
                 for value in column:
                     if isinstance(value, list):
@@ -133,10 +133,14 @@ class NetworkX(Graph):
                         nodes.update([node for node in value if node is not None and not isinstance(node, dict)])
                     elif isinstance(value, dict):
                         # Nodes by id attribute, relationships have no id
-                        nodes.update(uid for uid, attr in self.scan(data=True) if attr["id"] == value.get("id"))
+                        ids.add(value.get("id"))
                     elif value is not None:
                         # Single node id
                         nodes.add(value)
+
+            # Resolve ids with a single scan of the graph
+            if ids:
+                nodes.update(uid for uid, attr in self.scan(data=True) if attr["id"] in ids)
 
             return self.filter(list(nodes))
 
