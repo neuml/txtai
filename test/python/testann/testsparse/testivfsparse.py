@@ -57,17 +57,14 @@ class TestIVFSparse(SparseTest):
         ann.delete([0])
         self.assertEqual(ann.count(), count - 1)
 
-        # Deleting the same id again or an out of range id is a no-op for the count
+        # Deleting the same id again or an id that was never indexed is a no-op for the count
         ann.delete([0])
         ann.delete([count + 100])
-        ann.delete([-1, -(count + 1)])
         self.assertEqual(ann.count(), count - 1)
-        self.assertEqual(ann.deletes, [0])
 
-        # An id repeated within one call is only counted once; invalid ids are ignored
-        ann.delete([1, 1, -2])
+        # An id repeated within one call is only counted once
+        ann.delete([1, 1])
         self.assertEqual(ann.count(), count - 2)
-        self.assertEqual(ann.deletes, [0, 1])
 
         # Re-validate search results
         results = [x[0] for x in ann.search(append[0], 10)[0]]
@@ -77,7 +74,6 @@ class TestIVFSparse(SparseTest):
         ann.save(path)
         ann.load(path)
         self.assertEqual(ann.count(), count - 2)
-        self.assertEqual(ann.deletes, [0, 1])
 
         # Close ANN
         ann.close()
@@ -148,6 +144,34 @@ class TestIVFSparse(SparseTest):
         self.assertEqual(ann.search(data[:1], 3), [[(1, 0.0), (2, -1.0)]])
         ann.delete([1, 2])
         self.assertEqual(ann.search(data[:1], 3), [[]])
+        ann.close()
+
+    def testIVFSparseDeleteInvalid(self):
+        """
+        Test IVFSparse ignores negative and out of range delete ids
+        """
+
+        data = self.generate(10, 30522)
+        path = os.path.join(tempfile.gettempdir(), "ivfsparse.deletes.invalid")
+        ann = SparseANNFactory.create({"backend": "ivfsparse"})
+        ann.index(data)
+
+        # Negative and out of range ids are ignored
+        ann.delete([-1, -11, 10])
+        self.assertEqual(ann.count(), 10)
+        self.assertEqual(ann.deletes, [])
+
+        # Valid ids are still deleted when mixed with invalid ids
+        ann.delete([1, -2, 10])
+        self.assertEqual(ann.count(), 9)
+        self.assertEqual(ann.deletes, [1])
+
+        # Save and reload preserves only valid deletes
+        ann.save(path)
+        ann.load(path)
+        self.assertEqual(ann.count(), 9)
+        self.assertEqual(ann.deletes, [1])
+
         ann.close()
 
     def testIVFSparseMixedDtypes(self):
