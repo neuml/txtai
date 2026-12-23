@@ -4,10 +4,12 @@ Sparse Vectors module tests
 
 import unittest
 
+from io import BytesIO
 from unittest.mock import patch
 
-from scipy.sparse import csr_matrix, vstack
+from scipy.sparse import csc_matrix, csr_matrix, vstack
 
+from txtai.util import SparseArray
 from txtai.vectors import SparseVectors, SparseVectorsFactory
 
 
@@ -70,6 +72,20 @@ class TestSparseVectors(unittest.TestCase):
 
         self.assertRaises(ValueError, vectors.truncate, None)
         self.assertRaises(ValueError, vectors.quantize, None)
+
+    def testSparseArray(self):
+        """
+        Test that sparse matrix coordinates survive serialization.
+        """
+
+        serializer = SparseArray()
+        for matrix in (csr_matrix, csc_matrix):
+            for values in ([[0, 2], [3, 0]], [[0, 2, 0], [3, 0, 4]]):
+                with self.subTest(matrix=matrix, values=values):
+                    stream = BytesIO()
+                    serializer.save(stream, matrix(values))
+                    stream.seek(0)
+                    self.assertEqual(serializer.load(stream).toarray().tolist(), values)
 
     def testVectors(self):
         """
