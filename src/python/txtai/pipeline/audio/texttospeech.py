@@ -158,11 +158,15 @@ class TextToSpeech(Pipeline):
 
             if x == "\n" or (x.strip().endswith(".") and len([y for y in buffer if y]) > 2):
                 data, buffer = "".join(buffer), []
-                yield self.execute(data, speaker, encoding, **kwargs)
+                audio = self.execute(data, speaker, encoding, **kwargs)
+                if len(audio if encoding else audio[0]):
+                    yield audio
 
         if buffer:
             data = "".join(buffer)
-            yield self.execute(data, speaker, encoding, **kwargs)
+            audio = self.execute(data, speaker, encoding, **kwargs)
+            if len(audio if encoding else audio[0]):
+                yield audio
 
     def execute(self, text, speaker, encoding, **kwargs):
         """
@@ -181,6 +185,10 @@ class TextToSpeech(Pipeline):
 
         # Run pipeline model
         audio, rate = self.pipeline(text, speaker, **kwargs)
+
+        # Return empty result if no audio generated
+        if not len(audio):
+            return b"" if encoding else (audio, self.rate if self.rate else rate)
 
         # Resample, if necessary and return
         audio, rate = (Signal.resample(audio, rate, self.rate), self.rate) if self.rate else (audio, rate)
