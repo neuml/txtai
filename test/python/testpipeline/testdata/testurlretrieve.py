@@ -165,6 +165,11 @@ class TestURLRetrieve(unittest.TestCase):
         with self.assertRaises(IOError):
             urlretrieve("https://[::1]")
 
+        # Verify that validation also runs for urls that are percent-encoded
+        for url in ("http://127.0.0.1:8006/echo/München", "https://user@[::1]/annual report.pdf?q=größe"):
+            with self.assertRaisesRegex(IOError, "Safeopen URL validation failed"):
+                urlretrieve(url)
+
         # Verify that NAT64 addresses with private IPv4 fail
         for ip in ("192.168.1.1", "169.254.169.254"):
             with self.assertRaises(IOError):

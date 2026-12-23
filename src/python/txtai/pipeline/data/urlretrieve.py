@@ -95,7 +95,7 @@ class URLRetrieve(Pipeline):
         parts = urlsplit(url)
         path, query = (quote(x, safe=string.punctuation) for x in (parts.path, parts.query))
 
-        return urlunsplit(parts._replace(path=path, query=query))
+        return urlunsplit((parts.scheme, parts.netloc, path, query, parts.fragment))
 
     def isprivateurl(self, url):
         """
