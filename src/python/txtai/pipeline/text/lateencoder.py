@@ -57,6 +57,10 @@ class LateEncoder(Pipeline):
 
         queries = [query] if isinstance(query, str) else query
 
+        # Nonpositive limits have no matches
+        if limit is not None and limit <= 0:
+            return [] if isinstance(query, str) else [[] for _ in queries]
+
         # Encode text to vectors
         queries = self.encode(queries, "query")
         data = self.encode(texts, "data") if isinstance(texts[0], str) else texts
@@ -133,6 +137,10 @@ class LateEncoder(Pipeline):
         Returns:
             list of (document position, score) per query
         """
+
+        # Nonpositive limits have no matches
+        if limit is not None and limit <= 0:
+            return [[] for _ in range(scores.shape[0])]
 
         # Get top n matching indices and scores
         indices = np.argpartition(-scores, limit if limit and limit < scores.shape[1] else scores.shape[1] - 1)[:, :limit]

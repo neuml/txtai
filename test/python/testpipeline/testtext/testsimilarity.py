@@ -4,6 +4,8 @@ Similarity module tests
 
 import unittest
 
+import numpy as np
+
 from txtai.pipeline import Similarity
 
 
@@ -164,6 +166,13 @@ class TestSimilarity(unittest.TestCase):
             # Limited results must match the top results of the unlimited call, sorted by score descending
             self.assertEqual([uid for uid, _ in results], [uid for uid, _ in similarity(query, self.data)[:3]])
             self.assertEqual(scores, sorted(scores, reverse=True))
+
+        # Nonpositive limits return empty results across single, batch and direct rank calls
+        matrix = np.array([[0.9, 0.2, -0.1], [0.1, 0.8, 0.4]], dtype=np.float32)
+        for limit in [0, -1, -10]:
+            self.assertEqual(similarity(queries[0], self.data, limit=limit), [])
+            self.assertEqual(similarity(queries, self.data, limit=limit), [[], []])
+            self.assertEqual(similarity.lateencoder.rank(matrix, limit), [[], []])
 
     def testLateEncoderPadding(self):
         """

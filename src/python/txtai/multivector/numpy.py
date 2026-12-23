@@ -161,6 +161,10 @@ class NumPy(MultiVector):
             list of (id, score) sorted descending
         """
 
+        # Nonpositive limits have no matches
+        if limit is not None and limit <= 0:
+            return []
+
         # Resolve supplied external ids to nonempty internal slots
         ids = list(ids)
         if not ids:
@@ -226,7 +230,7 @@ class NumPy(MultiVector):
         """
 
         results = [[] for _ in queries]
-        if len(self.tokens) == 0 or not queries:
+        if len(self.tokens) == 0 or not queries or (limit is not None and limit <= 0):
             return results
 
         queries = self.encoder.encode(queries, "query")
