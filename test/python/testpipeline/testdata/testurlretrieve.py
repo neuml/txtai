@@ -39,9 +39,11 @@ class RequestHandler(BaseHTTPRequestHandler):
             self.send_header("Location", redirect)
             self.end_headers()
         else:
-            # Echo back credential headers or return test data
+            # Echo back credential headers, request path or return test data
             if self.path == "/headers":
                 response = f"{self.headers.get('Authorization')}|{self.headers.get('Cookie')}".encode("utf-8")
+            elif self.path.startswith("/echo"):
+                response = self.path.encode("utf-8")
             else:
                 response = "test".encode("utf-8")
 
@@ -77,6 +79,26 @@ class TestURLRetrieve(unittest.TestCase):
         """
 
         cls.httpd.shutdown()
+
+    def testEncode(self):
+        """
+        Test urls with spaces and non-ASCII characters are percent-encoded
+        """
+
+        urlretrieve = URLRetrieve()
+
+        for path, expected in [
+            ("/echo/München", b"/echo/M%C3%BCnchen"),
+            ("/echo/東京?q=größe", b"/echo/%E6%9D%B1%E4%BA%AC?q=gr%C3%B6%C3%9Fe"),
+            ("/echo/annual report.pdf", b"/echo/annual%20report.pdf"),
+            # Already encoded sequences and reserved characters are not changed
+            ("/echo/M%C3%BCnchen%2Fa;b=1/@c+d?x=1&y=a%20b,c+d&z=/?:", b"/echo/M%C3%BCnchen%2Fa;b=1/@c+d?x=1&y=a%20b,c+d&z=/?:"),
+        ]:
+            with self.subTest(path=path):
+                self.assertEqual(urlretrieve(f"http://127.0.0.1:8006{path}"), expected)
+
+        # Host names are not percent-encoded
+        self.assertEqual(urlretrieve.encode("https://user@bücher.example:8443/ä#ö"), "https://user@bücher.example:8443/%C3%A4#ö")
 
     def testRedirect(self):
         """
@@ -142,6 +164,11 @@ class TestURLRetrieve(unittest.TestCase):
 
         with self.assertRaises(IOError):
             urlretrieve("https://[::1]")
+
+        # Verify that validation also runs for urls that are percent-encoded
+        for url in ("http://127.0.0.1:8006/echo/München", "https://user@[::1]/annual report.pdf?q=größe"):
+            with self.assertRaisesRegex(IOError, "Safeopen URL validation failed"):
+                urlretrieve(url)
 
         # Verify that NAT64 addresses with private IPv4 fail
         for ip in ("192.168.1.1", "169.254.169.254"):

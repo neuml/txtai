@@ -5,9 +5,10 @@ URLRetrieve module
 import contextlib
 import ipaddress
 import socket
+import string
 
 from http.client import HTTPConnection, HTTPSConnection
-from urllib.parse import urlparse
+from urllib.parse import quote, urlparse, urlsplit, urlunsplit
 from urllib.request import (
     HTTPDefaultErrorHandler,
     HTTPErrorProcessor,
@@ -75,9 +76,26 @@ class URLRetrieve(Pipeline):
             data
         """
 
-        with contextlib.closing(self.opener.open(Request(url, headers=self.headers), timeout=self.timeout)) as connection:
+        with contextlib.closing(self.opener.open(Request(self.encode(url), headers=self.headers), timeout=self.timeout)) as connection:
             # Read up to readlimit bytes
             return connection.read(self.readlimit)
+
+    def encode(self, url):
+        """
+        Percent-encodes spaces and non-ASCII characters in the path and query of a URL, same as a web browser. These characters
+        can't be sent in a HTTP request. Existing percent-encoded sequences are not changed.
+
+        Args:
+            url: input url
+
+        Returns:
+            encoded url
+        """
+
+        parts = urlsplit(url)
+        path, query = (quote(x, safe=string.punctuation) for x in (parts.path, parts.query))
+
+        return urlunsplit((parts.scheme, parts.netloc, path, query, parts.fragment))
 
     def isprivateurl(self, url):
         """
