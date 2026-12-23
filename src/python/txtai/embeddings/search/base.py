@@ -417,4 +417,4 @@ class Search:
             # Add search results to query
             query["results"] = [r for y, r in scan if x == y]
 
-        return [self.graph.search(query, max(limit, self.limit([query])), self.indexids) for query in queries]
+        return self.graph.batchsearch(queries, limit, self.indexids)
