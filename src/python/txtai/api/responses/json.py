@@ -12,6 +12,8 @@ import fastapi.responses
 
 from PIL.Image import Image
 
+from ...database import ImageEncoder
+
 
 class JSONEncoder(json.JSONEncoder):
     """
@@ -19,11 +21,9 @@ class JSONEncoder(json.JSONEncoder):
     """
 
     def default(self, o):
-        # Convert Image to BytesIO
+        # Convert Image to bytes
         if isinstance(o, Image):
-            buffered = BytesIO()
-            o.save(buffered, format=o.format, quality="keep")
-            o = buffered
+            o = ImageEncoder().encode(o)
 
         # Unpack bytes from BytesIO
         if isinstance(o, BytesIO):
