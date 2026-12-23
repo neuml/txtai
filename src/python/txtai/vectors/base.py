@@ -139,25 +139,33 @@ class Vectors:
         recovery = Recovery(checkpoint, vectorsid, self.loadembeddings) if checkpoint else None
 
         # Convert all documents to embedding arrays, stream embeddings to disk to control memory usage
-        with self.spool(checkpoint, vectorsid) as output, self.checksumspool(checkpoint, vectorsid) as checksums:
-            stream = output.name
-            batch = []
-            for document in documents:
-                batch.append(document)
+        try:
+            with self.spool(checkpoint, vectorsid) as output, self.checksumspool(checkpoint, vectorsid) as checksums:
+                stream = output.name
+                batch = []
+                for document in documents:
+                    batch.append(document)
 
-                if len(batch) == batchsize:
-                    # Convert batch to embeddings
+                    if len(batch) == batchsize:
+                        # Convert batch to embeddings
+                        uids, dimensions = self.batch(batch, output, checksums, recovery)
+                        ids.extend(uids)
+                        batches += 1
+
+                        batch = []
+
+                # Final batch
+                if batch:
                     uids, dimensions = self.batch(batch, output, checksums, recovery)
                     ids.extend(uids)
                     batches += 1
 
-                    batch = []
+        except BaseException:
+            # Remove temporary file (if checkpointing is disabled), checkpoint files are kept to restart indexing
+            if stream and not checkpoint:
+                os.remove(stream)
 
-            # Final batch
-            if batch:
-                uids, dimensions = self.batch(batch, output, checksums, recovery)
-                ids.extend(uids)
-                batches += 1
+            raise
 
         return (ids, dimensions, batches, stream)
 
