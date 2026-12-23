@@ -63,9 +63,6 @@ class RAG(Pipeline):
         # Similarity instance
         self.similarity = similarity
 
-        # Search function, defaults to the similarity instance
-        self.search = None
-
         # Model can be a LLM, Questions or custom pipeline
         self.model = self.load(path, quantize, gpu, model, task, **kwargs)
 
@@ -283,7 +280,7 @@ class RAG(Pipeline):
         """
 
         # Derive target batchsearch method
-        batchsearch = self.search or (self.similarity if callable(self.similarity) else self.similarity.batchsearch)
+        batchsearch = self.similarity if callable(self.similarity) else self.similarity.batchsearch
 
         scores, segments, tokenlist = [], [], []
         for results in batchsearch([self.tokenize(x) for x in queries], self.context):

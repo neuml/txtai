@@ -251,8 +251,8 @@ class Application:
             config = self.config.get(key)
 
             if pipeline and config is not None and config["similarity"] is None:
-                pipeline.similarity = self.embeddings
-                pipeline.search = self.batchsearch
+                # RAG searches with the application lock, extractor needs the embeddings index to also score texts
+                pipeline.similarity = self.batchsearch if key == "rag" else self.embeddings
 
         # Attach embeddings to reranker
         if "reranker" in self.pipelines:
