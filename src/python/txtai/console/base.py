@@ -205,30 +205,13 @@ class Console(Cmd):
             command: command line
         """
 
-        command = self.splitargs(command)
+        # Split into arguments. Backslashes are kept, since they are path separators on Windows.
+        args = shlex.shlex(command, posix=True)
+        args.whitespace_split, args.commenters, args.escape = True, "", ""
+        args = list(args)
+
         if isinstance(self.app, Application):
-            self.console.print(list(self.app.workflow(command[1], command[2:])))
-
-    def splitargs(self, command):
-        """
-        Splits a command line into arguments with shlex.split rules. On Windows, backslashes
-        are kept instead of being treated as escape characters, so that file paths are preserved.
-
-        Args:
-            command: command line
-
-        Returns:
-            list of command arguments
-        """
-
-        if os.name == "nt":
-            lexer = shlex.shlex(command, posix=True)
-            lexer.whitespace_split = True
-            lexer.commenters = ""
-            lexer.escape = ""
-            return list(lexer)
-
-        return shlex.split(command)
+            self.console.print(list(self.app.workflow(args[1], args[2:])))
 
     def isyaml(self, path):
         """

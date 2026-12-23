@@ -8,8 +8,6 @@ import os
 import tempfile
 import unittest
 
-from unittest.mock import patch
-
 from rich.markup import render
 
 from txtai.console import Console
@@ -185,25 +183,17 @@ class TestConsole(unittest.TestCase):
         self.command(f".load {self.apppath}")
         self.assertIn("echo", self.command(".workflow test echo"))
 
-    def testWorkflowWindowsPaths(self):
+    def testWorkflowPaths(self):
         """
-        Test .workflow preserves Windows backslash paths
+        Test .workflow command keeps backslashes in paths
         """
 
         self.command(f".load {self.apppath}")
-        with patch("txtai.console.base.os.name", "nt"):
-            output = self.command(r".workflow test C:\docs\report.txt")
-            self.assertIn(r"C:\\docs\\report.txt", output)
 
-            quoted = self.command(r'.workflow test "C:\my docs\#1\report.txt"')
-            self.assertIn(r"C:\\my docs\\#1\\report.txt", quoted)
-
-            unc = self.command(r".workflow test \\srv\share\report.txt")
-            self.assertIn(r"\\\\srv\\share\\report.txt", unc)
-
-        with patch("txtai.console.base.os.name", "posix"):
-            posix = self.command('.workflow test "/my docs/report.txt"')
-            self.assertIn("/my docs/report.txt", posix)
+        # Unquoted, quoted and network paths
+        self.assertIn(r"C:\\docs\\#1\\report.txt", self.command(r".workflow test C:\docs\#1\report.txt"))
+        self.assertIn(r"C:\\my docs\\report.txt", self.command(r'.workflow test "C:\my docs\report.txt"'))
+        self.assertIn(r"\\\\srv\\share\\report.txt", self.command(r".workflow test \\srv\share\report.txt"))
 
     def command(self, command, console=None):
         """
