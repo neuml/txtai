@@ -245,16 +245,6 @@ class Application:
             # Create new embeddings with config
             self.embeddings = Embeddings(config)
 
-        # Pipelines search the index directly, run those searches with the application lock
-        if self.embeddings:
-            search = self.embeddings.batchsearch
-
-            def batchsearch(*args, **kwargs):
-                with self.lock:
-                    return search(*args, **kwargs)
-
-            self.embeddings.batchsearch = batchsearch
-
         # If an extractor pipeline is defined and the similarity attribute is None, set to embeddings index
         for key in ["extractor", "rag"]:
             pipeline = self.pipelines.get(key)
@@ -262,10 +252,11 @@ class Application:
 
             if pipeline and config is not None and config["similarity"] is None:
                 pipeline.similarity = self.embeddings
+                pipeline.search = self.batchsearch
 
         # Attach embeddings to reranker
         if "reranker" in self.pipelines:
-            self.pipelines["reranker"].embeddings = self.embeddings
+            self.pipelines["reranker"].embeddings = self
 
     def resolvetask(self, task):
         """
