@@ -77,6 +77,18 @@ class TestRAG(unittest.TestCase):
 
         self.assertEqual(self.rag.query(None, None), [])
 
+    def testMinTokens(self):
+        """
+        Test that mintokens counts tokens with and without a tokenizer
+        """
+
+        texts = ["Dodgers", "Red Sox", "Blue Jays beat Red Sox"]
+
+        for tokenizer in (None, str.split):
+            for mintokens, expected in ((None, 3), (1, 3), (2, 2), (3, 1), (6, 0)):
+                rag = RAG(self.embeddings, self.rag.model, tokenizer=tokenizer, minscore=-1.0, mintokens=mintokens)
+                self.assertEqual(len(rag.query(["baseball"], texts)[0]), expected)
+
     def testNoAnswer(self):
         """
         Test qa extraction with no answer

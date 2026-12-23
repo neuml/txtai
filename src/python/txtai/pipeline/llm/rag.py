@@ -223,7 +223,7 @@ class RAG(Pipeline):
                 if (not must or all(token.lower() in text.lower() for token in must)) and (
                     not mnot or all(token.lower() not in text.lower() for token in mnot)
                 ):
-                    if score >= self.minscore and len(tokens[x]) >= self.mintokens:
+                    if score >= self.minscore and (not self.mintokens or self.length(tokens[x]) >= self.mintokens):
                         matches.append(segment[x] + (score,))
 
             # Add query matches sorted by highest score
@@ -303,6 +303,19 @@ class RAG(Pipeline):
         """
 
         return self.tokenizer(text) if self.tokenizer else text
+
+    def length(self, tokens):
+        """
+        Gets the number of tokens. Text is split with the default tokenizer when a tokenizer is not available.
+
+        Args:
+            tokens: list of tokens or text
+
+        Returns:
+            number of tokens
+        """
+
+        return len(Tokenizer()(tokens) if isinstance(tokens, str) else tokens)
 
     def answers(self, questions, contexts, **kwargs):
         """
