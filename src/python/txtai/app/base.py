@@ -22,6 +22,26 @@ logger = logging.getLogger(__name__)
 yaml = Library().yaml()
 
 
+class LockedEmbeddings:
+    """
+    Embeddings wrapper that runs batch searches with the application lock.
+    """
+
+    def __init__(self, embeddings, lock):
+        self.embeddings, self.lock = embeddings, lock
+
+    def __getattr__(self, name):
+        return getattr(self.embeddings, name)
+
+    def batchsearch(self, *args, **kwargs):
+        """
+        Runs Embeddings.batchsearch with the lock held.
+        """
+
+        with self.lock:
+            return self.embeddings.batchsearch(*args, **kwargs)
+
+
 class Application:
     """
     Builds YAML-configured txtai applications.
@@ -245,17 +265,20 @@ class Application:
             # Create new embeddings with config
             self.embeddings = Embeddings(config)
 
+        # Pipeline searches share the application lock
+        embeddings = LockedEmbeddings(self.embeddings, self.lock) if self.embeddings else None
+
         # If an extractor pipeline is defined and the similarity attribute is None, set to embeddings index
         for key in ["extractor", "rag"]:
             pipeline = self.pipelines.get(key)
             config = self.config.get(key)
 
             if pipeline and config is not None and config["similarity"] is None:
-                pipeline.similarity = self.embeddings
+                pipeline.similarity = embeddings
 
         # Attach embeddings to reranker
         if "reranker" in self.pipelines:
-            self.pipelines["reranker"].embeddings = self.embeddings
+            self.pipelines["reranker"].embeddings = embeddings
 
     def resolvetask(self, task):
         """

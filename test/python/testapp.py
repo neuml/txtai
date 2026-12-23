@@ -164,6 +164,34 @@ class TestApp(unittest.TestCase):
         # Check that application instance is not None
         self.assertIsNotNone(app.pipelines["testapp.TestPipeline"].application)
 
+    def testPipelineLock(self):
+        """
+        Test that pipeline searches hold the application lock and LLM calls don't
+        """
+
+        def locked():
+            def available():
+                return app.lock.acquire(blocking=False) and app.lock.release() is None
+
+            # The lock is reentrant, check it from another thread
+            with ThreadPoolExecutor(1) as executor:
+                return not executor.submit(available).result()
+
+        def llm(prompts):
+            calls.append(("llm", locked()))
+            return prompts
+
+        def search(queries, *_, **__):
+            calls.append(("search", locked()))
+            return [[{"id": "0", "text": "alpha", "score": 1.0}] for _ in queries]
+
+        app = Application({"embeddings": {"keyword": True, "content": True}, "rag": {"path": llm}})
+        with patch.object(app.embeddings, "batchsearch", search):
+            calls = []
+            app.pipeline("rag", "alpha")
+
+        self.assertEqual(calls, [("search", True), ("llm", False)])
+
     def testRagReranker(self):
         """
         Test a rag pipeline that uses the reranker pipeline as its similarity instance
