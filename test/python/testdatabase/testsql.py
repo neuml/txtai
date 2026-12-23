@@ -719,6 +719,34 @@ class TestSQL(unittest.TestCase):
         self.assertSql("select", "select id from txtai;\n", "s.id")
         self.assertSql("select", " ; select id from txtai", "s.id")
 
+    def testUnicode(self):
+        """
+        Test names with non-ASCII characters
+        """
+
+        prefix = "select * from txtai "
+
+        # Columns
+        self.assertSql("select", "select größe from txtai", "json_extract(data, '$.größe') as \"größe\"")
+        self.assertSql("select", "select id, 标题 from txtai", "s.id, json_extract(data, '$.标题') as \"标题\"")
+        self.assertSql("select", "select max(größe) from txtai", "max(json_extract(data, '$.größe')) as \"max(größe)\"")
+        self.assertSql(
+            "where", prefix + "where größe >= 5 and 标题 = 'é'", "json_extract(data, '$.größe') >= 5 and json_extract(data, '$.标题') = 'é'"
+        )
+        self.assertSql("orderby", prefix + "order by größe desc", "json_extract(data, '$.größe') desc")
+
+        # Combining marks are part of the name
+        self.assertSql("where", prefix + "where हिन्दी = 1", "json_extract(data, '$.हिन्दी') = 1")
+
+        # Brackets, aliases and bind parameters
+        self.assertSql("select", "select [größe cm] from txtai", "json_extract(data, '$.größe cm') as \"größe cm\"")
+        self.assertSql("select", "select text as título from txtai", "text as título")
+        self.assertSql("orderby", "select text as título from txtai order by título", "título")
+        self.assertSql("where", prefix + "where a = :größe", "json_extract(data, '$.a') = :größe")
+
+        # Unquoted similar parameters
+        self.assertSql("similar", prefix + "where similar(größe, 5)", [["größe", "5"]])
+
     def testUnterminated(self):
         """
         Test unterminated clauses
