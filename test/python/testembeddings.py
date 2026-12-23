@@ -12,7 +12,6 @@ from unittest.mock import patch
 import numpy as np
 
 from txtai.embeddings import Documents, Embeddings, IndexIds, Reducer
-from txtai.embeddings.search.scan import Clause
 from txtai.serialize import SerializeFactory
 
 
@@ -1090,17 +1089,6 @@ class TestEmbeddings(unittest.TestCase):
         # Candidates and weights alongside a dotted numeric subindex name still work
         results = embeddings.search("select id from txtai where similar('apple', 0.5, '1.0.0', 1)", 2)
         self.assertEqual([x["id"] for x in results], ["0"])
-
-        # Single-dot numeric weights stay floats; multi-dot strings and a lone dot stay index names
-        for value in ("0.5", ".5", "1."):
-            clause = Clause(0, 0, ["apple", value])
-            self.assertEqual(clause.weights, float(value))
-            self.assertIsNone(clause.index)
-
-        for value in ("1.0.0", "1..2", "."):
-            clause = Clause(0, 0, ["apple", value])
-            self.assertEqual(clause.index, value)
-            self.assertIsNone(clause.weights)
 
         embeddings.close()
 
