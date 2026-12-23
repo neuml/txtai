@@ -185,8 +185,8 @@ class TestApp(unittest.TestCase):
             calls.append(("search", locked()))
             return [[{"id": "0", "text": "alpha", "score": 1.0}] for _ in queries]
 
-        app = Application({"embeddings": {"keyword": True, "content": True}, "rag": {"path": llm}})
-        with patch.object(app.embeddings, "batchsearch", search):
+        with patch.object(Embeddings, "batchsearch", side_effect=search):
+            app = Application({"embeddings": {"keyword": True, "content": True}, "rag": {"path": llm}})
             calls = []
             app.pipeline("rag", "alpha")
 
