@@ -63,7 +63,11 @@ class PipelineModel(Model):
 
     def parse_tool_calls(self, message):
         """
-        Parses tool calls from a chat message.
+        Parses tool calls from a chat message. This method overrides smolagents Model.parse_tool_calls and its
+        signature must match the smolagents specification.
+
+        smolagents ToolCallingAgent calls this method after model generation when the returned message has no tool calls.
+        Parsing errors raised here are recorded as AgentParsingError and the agent retries with the next step.
 
         Args:
             message: chat message
