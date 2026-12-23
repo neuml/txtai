@@ -64,6 +64,10 @@ class Search:
         limit = limit if limit is not None else 3
         weights = weights if weights is not None else 0.5
 
+        # Return empty results if there are no queries, nothing to encode
+        if not queries:
+            return []
+
         # Return empty results if there is no database and indexes
         if not self.ann and not self.scoring and not self.multivector and not self.indexes and not self.database:
             return [[]] * len(queries)
