@@ -248,7 +248,7 @@ class GGMLTensors:
 
         # Set index ids as deleted, ignoring ids outside the array and ids already marked deleted
         for x in ids:
-            if x < rows and x not in deletes:
+            if 0 <= x < rows and x not in deletes:
                 self.deletes.append(x)
                 deletes.add(x)
 
