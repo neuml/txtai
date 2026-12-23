@@ -160,7 +160,7 @@ class Vectors:
                     ids.extend(uids)
                     batches += 1
 
-        except BaseException:
+        except Exception:
             # Remove temporary file (if checkpointing is disabled), checkpoint files are kept to restart indexing
             if stream and not checkpoint:
                 os.remove(stream)
