@@ -7,6 +7,7 @@ import json
 
 from .base import Database
 from .schema import Statement
+from .sql import Token
 
 
 class RDBMS(Database):
@@ -14,6 +15,9 @@ class RDBMS(Database):
     Base relational database class. A relational database uses SQL to insert, update, delete and select from a
     database instance.
     """
+
+    # Aggregate functions that collapse rows into a single row when there is no GROUP BY clause
+    AGGREGATES = ["avg", "count", "max", "min", "sum", "total"]
 
     def __init__(self, config):
         """
@@ -225,9 +229,9 @@ class RDBMS(Database):
         if orderby is not None:
             query += f" ORDER BY {orderby}"
 
-        # Default ORDER BY if not provided and similarity scores are available. Grouped rows
-        # don't have a single score, so skip it when the query has a GROUP BY clause.
-        if similarity and orderby is None and groupby is None:
+        # Default ORDER BY if not provided and similarity scores are available. Grouped and aggregated
+        # rows don't have a single score, so skip it when the query has a GROUP BY clause or aggregates.
+        if similarity and orderby is None and groupby is None and not self.isaggregate(select):
             query += " ORDER BY score DESC"
 
         # Apply query limit
@@ -267,6 +271,34 @@ class RDBMS(Database):
 
         # Transform results, if necessary
         return [(x["indexid"], x["score"]) for x in results] if indexids else results
+
+    def isaggregate(self, select):
+        """
+        Checks if a select clause calls an aggregate function. Window function calls such as count(*) OVER () are not aggregates.
+
+        Args:
+            select: select clause
+
+        Returns:
+            True if select calls an aggregate function, False otherwise
+        """
+
+        tokens, _ = self.sql.tokenize(select)
+        for x, token in enumerate(tokens):
+            if token.lower() in RDBMS.AGGREGATES and Token.get(tokens, x + 1) == "(":
+                # Find the closing paren of the function call
+                depth, end = 0, x + 1
+                while end < len(tokens):
+                    depth += {"(": 1, ")": -1}.get(tokens[end], 0)
+                    if not depth:
+                        break
+                    end += 1
+
+                # Aggregate unless the call is followed by OVER
+                if str(Token.get(tokens, end + 1)).lower() != "over":
+                    return True
+
+        return False
 
     def initialize(self):
         """
