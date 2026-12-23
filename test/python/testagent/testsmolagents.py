@@ -36,7 +36,9 @@ class TestSmolagents(unittest.TestCase):
         # Generation returns the response text without parsing tool calls
         response = 'Action:\n{"name": "final_answer", "arguments": "Hi"}'
         model.llm = lambda *args, **kwargs: response
-        message = model.generate([ChatMessage(role="user", content=[{"type": "text", "text": "Hello"}])], tools_to_call_from=list(agent.tools.values()))
+        message = model.generate(
+            [ChatMessage(role="user", content=[{"type": "text", "text": "Hello"}])], tools_to_call_from=list(agent.tools.values())
+        )
         self.assertEqual(message.content, response)
         self.assertIsNone(message.tool_calls)
 
