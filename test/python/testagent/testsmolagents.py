@@ -10,7 +10,8 @@ import unittest
 
 from unittest.mock import patch
 
-from smolagents import PythonInterpreterTool
+from smolagents import ChatMessage, PythonInterpreterTool
+from smolagents.utils import AgentParsingError
 
 from txtai.agent import Agent
 from txtai.agent.smolagents import SmolagentsTool
@@ -23,6 +24,40 @@ class TestSmolagents(unittest.TestCase):
     """
     Smolagents agent tests.
     """
+
+    def testModel(self):
+        """
+        Test generating model responses and parsing tool calls
+        """
+
+        agent = Agent(llm="hf-internal-testing/tiny-random-LlamaForCausalLM", max_steps=2)
+        model = agent.process.model
+
+        # Generation returns the response text without parsing tool calls
+        response = 'Action:\n{"name": "final_answer", "arguments": "Hi"}'
+        model.llm = lambda *args, **kwargs: response
+        message = model.generate(
+            [ChatMessage(role="user", content=[{"type": "text", "text": "Hello"}])], tools_to_call_from=list(agent.tools.values())
+        )
+        self.assertEqual(message.content, response)
+        self.assertIsNone(message.tool_calls)
+
+        # Tool calls are parsed separately
+        message = model.parse_tool_calls(message)
+        self.assertEqual(message.tool_calls[0].function.name, "final_answer")
+        self.assertEqual(message.tool_calls[0].function.arguments, "Hi")
+
+        # Plain responses fail parsing
+        with self.assertRaises(ValueError):
+            model.parse_tool_calls(ChatMessage(role="assistant", content="No action provided"))
+
+        # Parsing failures in the agent loop are retryable
+        responses = iter(["No action provided", response])
+        model.llm = lambda *args, **kwargs: next(responses)
+        self.assertEqual(agent("Hello"), "Hi")
+        errors = [step.error for step in agent.process.memory.steps if getattr(step, "error", None)]
+        self.assertEqual(len(errors), 1)
+        self.assertIsInstance(errors[0], AgentParsingError)
 
     def testOptionalSmolagents(self):
         """
