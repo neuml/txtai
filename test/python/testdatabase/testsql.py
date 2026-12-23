@@ -631,6 +631,20 @@ class TestSQL(unittest.TestCase):
         self.assertSql("orderby", prefix + "order by id desc", "s.id desc")
         self.assertSql("orderby", prefix + "order by id asc, text desc", "s.id asc, text desc")
 
+    def testOrderbyNulls(self):
+        """
+        Test order by nulls first/last modifiers
+        """
+
+        self.assertSql("orderby", "select text from txtai order by text nulls last", "text nulls last")
+        self.assertSql("orderby", "select text from txtai order by text nulls first", "text nulls first")
+        self.assertSql("orderby", "select text from txtai order by text desc nulls last", "text desc nulls last")
+        self.assertSql("orderby", "select text from txtai order by text asc nulls first", "text asc nulls first")
+        self.assertSql("orderby", "select text from txtai order by lower(text) nulls last", "lower(text) nulls last")
+
+        # Nulls modifiers are not column references, the query runs as typed
+        self.db.search("select text from txtai order by text nulls last")
+
     def testSelectBasic(self):
         """
         Test basic select clauses
