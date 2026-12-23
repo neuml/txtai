@@ -113,25 +113,14 @@ class TestTextToSpeech(unittest.TestCase):
 
     def testStreamingEmpty(self):
         """
-        Test that streaming skips segments with no speakable content
+        Test streaming speech generation with a paragraph break
         """
 
         tts = TextToSpeech()
 
-        # LLM tokens with a paragraph break, a Markdown separator and trailing whitespace
-        tokens = ["Hello", " there", ".", "\n", "\n", "---", "\n", "Second", " line", ".", " "]
-
-        for encoding in [None, "wav"]:
-            chunks = list(tts(iter(tokens), stream=True, encoding=encoding))
-            expected = [tts(text, encoding=encoding) for text in ["Hello there.", "Second line."]]
-
-            self.assertEqual(len(chunks), len(expected))
-            for chunk, result in zip(chunks, expected):
-                if encoding:
-                    self.assertEqual(chunk, result)
-                else:
-                    np.testing.assert_array_equal(chunk[0], result[0])
-                    self.assertEqual(chunk[1], result[1])
+        # Newlines without text generate empty audio
+        chunks = list(tts(iter(["Hello", " there", ".", "\n", "\n", "Second", " line", "."]), stream=True))
+        self.assertEqual([len(speech) > 0 for speech, _ in chunks], [True, False, False, True])
 
     @patch("txtai.pipeline.audio.texttospeech.Kokoro")
     @patch.object(TextToSpeech, "hasfile")

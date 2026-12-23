@@ -158,30 +158,11 @@ class TextToSpeech(Pipeline):
 
             if x == "\n" or (x.strip().endswith(".") and len([y for y in buffer if y]) > 2):
                 data, buffer = "".join(buffer), []
-                yield from self.snippet(data, speaker, encoding, **kwargs)
+                yield self.execute(data, speaker, encoding, **kwargs)
 
         if buffer:
             data = "".join(buffer)
-            yield from self.snippet(data, speaker, encoding, **kwargs)
-
-    def snippet(self, text, speaker, encoding, **kwargs):
-        """
-        Generates a snippet of audio for a streaming segment. Segments without speech, such as
-        blank lines and Markdown separators, are skipped.
-
-        Args:
-            text: segment text
-            speaker: speaker id
-            encoding: audio encoding format
-            kwargs: additional keyword args
-
-        Returns:
-            yields a snippet of audio if the segment has speech
-        """
-
-        audio, rate = self.execute(text, speaker, None, **kwargs)
-        if audio.size > 0:
-            yield self.encode(audio, rate, encoding)
+            yield self.execute(data, speaker, encoding, **kwargs)
 
     def execute(self, text, speaker, encoding, **kwargs):
         """
@@ -203,21 +184,6 @@ class TextToSpeech(Pipeline):
 
         # Resample, if necessary and return
         audio, rate = (Signal.resample(audio, rate, self.rate), self.rate) if self.rate else (audio, rate)
-
-        return self.encode(audio, rate, encoding)
-
-    def encode(self, audio, rate, encoding):
-        """
-        Encodes audio data, if necessary.
-
-        Args:
-            audio: audio data
-            rate: sample rate
-            encoding: audio encoding format
-
-        Returns:
-            (audio, sample rate) or audio bytes depending on encoding parameter
-        """
 
         # Encoding audio data
         if encoding:
