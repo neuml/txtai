@@ -775,6 +775,10 @@ class TestGraph(unittest.TestCase):
         results = embeddings.batchsearch([query.replace("A.id", "A") for query in queries], 2, graph=True)
         self.assertEqual([result.count() for result in results], [5, 2, 2, 1])
 
+        # Direct graph batch search uses the same limit for each query
+        results = embeddings.graph.batchsearch(["MATCH (A) RETURN A.id"] * 2, 4)
+        self.assertEqual([len(result) for result in results], [4, 4])
+
         # Empty batch
         self.assertEqual(embeddings.batchsearch([], 2), [])
 
