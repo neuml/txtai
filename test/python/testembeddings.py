@@ -12,6 +12,7 @@ from unittest.mock import patch
 import numpy as np
 
 from txtai.embeddings import Documents, Embeddings, IndexIds, Reducer
+from txtai.embeddings.search.scan import Clause
 from txtai.serialize import SerializeFactory
 
 
@@ -1071,6 +1072,37 @@ class TestEmbeddings(unittest.TestCase):
 
         results = embeddings.search("select id from txtai where similar('fruit', 1) or similar('vehicle')", 10)
         self.assertEqual(len([x for x in results if "fruit" in data[int(x["id"])]]), 1)
+
+    def testSimilarDottedIndex(self):
+        """
+        Test that dotted numeric subindex names are not parsed as hybrid score weights
+        """
+
+        embeddings = Embeddings({"content": True, "defaults": False, "indexes": {"1.0.0": {"keyword": True}, "2026.12.23": {"keyword": True}}})
+        embeddings.index(["red apple fruit", "blue car vehicle"])
+
+        # Subindex names with multiple dots must resolve as target indexes, not weights
+        for name in ("1.0.0", "2026.12.23"):
+            with self.subTest(index=name):
+                results = embeddings.search(f"select id from txtai where similar('apple', '{name}')", 2)
+                self.assertEqual([x["id"] for x in results], ["0"])
+
+        # Candidates and weights alongside a dotted numeric subindex name still work
+        results = embeddings.search("select id from txtai where similar('apple', 0.5, '1.0.0', 1)", 2)
+        self.assertEqual([x["id"] for x in results], ["0"])
+
+        # Single-dot numeric weights stay floats; multi-dot strings and a lone dot stay index names
+        for value in ("0.5", ".5", "1."):
+            clause = Clause(0, 0, ["apple", value])
+            self.assertEqual(clause.weights, float(value))
+            self.assertIsNone(clause.index)
+
+        for value in ("1.0.0", "1..2", "."):
+            clause = Clause(0, 0, ["apple", value])
+            self.assertEqual(clause.index, value)
+            self.assertIsNone(clause.weights)
+
+        embeddings.close()
 
     def testSimilarity(self):
         """
