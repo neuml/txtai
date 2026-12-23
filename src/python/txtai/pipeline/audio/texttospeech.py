@@ -187,7 +187,7 @@ class TextToSpeech(Pipeline):
         audio, rate = self.pipeline(text, speaker, **kwargs)
 
         # Return empty result if no audio generated
-        if not len(audio):
+        if len(audio) == 0:
             return b"" if encoding else (audio, self.rate if self.rate else rate)
 
         # Resample, if necessary and return
