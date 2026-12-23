@@ -87,6 +87,11 @@ class Expression:
                 # Resolve function expression
                 self.function(iterator, tokens, token, aliases, similar)
 
+            # Check for nulls sort order modifier
+            elif Token.isnulls(tokens, x):
+                # Consume the modifier, it is not a column reference
+                next(iterator, None)
+
             # Check for alias expression
             elif Token.isalias(tokens, x, alias):
                 # Process alias expression
