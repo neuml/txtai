@@ -161,10 +161,6 @@ class NumPy(MultiVector):
             list of (id, score) sorted descending
         """
 
-        # Nonpositive limits have no matches
-        if limit is not None and limit <= 0:
-            return []
-
         # Resolve supplied external ids to nonempty internal slots
         ids = list(ids)
         if not ids:

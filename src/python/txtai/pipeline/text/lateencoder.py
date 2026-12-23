@@ -138,10 +138,6 @@ class LateEncoder(Pipeline):
             list of (document position, score) per query
         """
 
-        # Nonpositive limits have no matches
-        if limit is not None and limit <= 0:
-            return [[] for _ in range(scores.shape[0])]
-
         # Get top n matching indices and scores
         indices = np.argpartition(-scores, limit if limit and limit < scores.shape[1] else scores.shape[1] - 1)[:, :limit]
         scores = np.take_along_axis(scores, indices, axis=1)

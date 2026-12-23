@@ -625,7 +625,6 @@ class TestMultiVector(unittest.TestCase):
         """
 
         documents = [("a", "east"), ("b", "north"), ("c", "west")]
-        ids = [uid for uid, _ in documents]
 
         for content, backend in product([False, True], ("numpy", "torch")):
             with self.subTest(content=content, backend=backend), self.localvectors(content, backend) as embeddings:
@@ -638,7 +637,6 @@ class TestMultiVector(unittest.TestCase):
                     self.assertEqual(embeddings.batchsearch(["east", "north"], limit), [[], []])
                     self.assertEqual(store.search("east", limit), [])
                     self.assertEqual(store.batchsearch(["east", "north"], limit), [[], []])
-                    self.assertEqual(store.score("east", ids, limit), [])
 
                 store.encoder.model.encode.assert_not_called()
 
