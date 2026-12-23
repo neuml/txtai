@@ -38,7 +38,7 @@ class Torch(NumPy):
 
         # Define array functions
         self.all, self.cat, self.dot, self.zeros = torch.all, torch.cat, torch.mm, torch.zeros
-        self.xor, self.clip = torch.bitwise_xor, torch.clip
+        self.xor, self.clip, self.where = torch.bitwise_xor, torch.clip, torch.where
 
         # Quantization parameters
         self.qstate, self.qdeleted = None, 0
@@ -88,6 +88,13 @@ class Torch(NumPy):
 
     def numpy(self, array):
         return array.cpu().numpy()
+
+    def deleted(self, scores):
+        # Rows can't be read from 4-bit data. Use rows with a score of 0 for all queries, when there are deletes.
+        if self.qstate:
+            return self.where((scores == 0).all(0) & (self.qdeleted > 0))[0]
+
+        return super().deleted(scores)
 
     def topn(self, scores, limit):
         # Sort all scores when topk isn't possible

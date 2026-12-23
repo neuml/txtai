@@ -257,6 +257,42 @@ class TestEmbeddings(unittest.TestCase):
         with self.assertRaises(ValueError):
             embeddings.search("-lottery ticket", 1)
 
+    def testDissimilarDelete(self):
+        """
+        Test dissimilar search skips deleted rows
+        """
+
+        # Rows ordered by similarity to the query vector [1, 0]
+        vectors = {"query": [1.0, 0.0], "same": [1.0, 0.0], "close": [0.8, 0.6], "unrelated": [0.0, 1.0], "far": [-0.6, 0.8]}
+        rows = list(vectors)[1:]
+
+        for ann in ["faiss", "ggml", "numpy", "torch"]:
+            for content in [False, True]:
+                with self.subTest(ann=ann, content=content):
+                    embeddings = Embeddings(
+                        {
+                            "method": "external",
+                            "transform": lambda data: np.array([vectors[x] for x in data], dtype=np.float32),
+                            "backend": ann,
+                            "content": content,
+                        }
+                    )
+                    embeddings.index([(x, x, None) for x in rows])
+                    embeddings.delete(["far"])
+
+                    # A row unrelated to the query has the same index score as a deleted row and must be kept
+                    results = [r["id"] if content else r[0] for r in embeddings.search("-query", 2)]
+                    self.assertEqual(results, ["unrelated", "close"])
+
+                    # Deleted rows must not count towards the limit
+                    embeddings.delete(["unrelated"])
+                    results = [r["id"] if content else r[0] for r in embeddings.search("-query", 1)]
+                    self.assertEqual(results, ["close"])
+
+                    if content:
+                        results = embeddings.search("select id from txtai where similar('-query', 1)")
+                        self.assertEqual(results, [{"id": "close"}])
+
     def testDocuments(self):
         """
         Test Documents handles empty queues and closing cleanly
