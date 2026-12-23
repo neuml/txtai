@@ -312,6 +312,79 @@ class TestKeyword(unittest.TestCase):
                                 scoring.close()
                                 fresh.close()
 
+    def testDeleteIdfTagsWeights(self):
+        """
+        Test that deleting documents updates idf, tags and term weights to match a fresh index
+        """
+
+        docs = [(0, "apple banana fruit", "fruit"), (1, "apple cherry", None), (2, "zebra stripes animal", "animal")]
+
+        for method in ["bm25", "tfidf"]:
+            for content in [False, True]:
+                with self.subTest(method=method, content=content):
+                    config = {"method": method, "terms": True, "content": content}
+                    scoring = ScoringFactory.create(dict(config))
+                    fresh = ScoringFactory.create(dict(config))
+                    try:
+                        scoring.index(docs)
+                        scoring.delete([2])
+                        fresh.index(docs[:2])
+
+                        # Terms and tags only present in the deleted document are gone
+                        self.assertEqual(scoring.idf, fresh.idf)
+                        self.assertEqual(scoring.tags, fresh.tags)
+                        self.assertEqual(scoring.weights(["animal", "zebra"]), fresh.weights(["animal", "zebra"]))
+
+                        # Searching a term whose documents are all deleted returns no results
+                        self.assertEqual(scoring.search("zebra"), [])
+
+                        # Deleting all remaining docs clears idf and tag state
+                        scoring.delete([0, 1])
+                        self.assertEqual(scoring.idf, {})
+                        self.assertEqual(scoring.tags, {})
+                    finally:
+                        scoring.close()
+                        fresh.close()
+
+        # Deleting down to only empty documents matches a fresh index of empty documents
+        scoring = ScoringFactory.create({"method": "tfidf", "terms": True})
+        fresh = ScoringFactory.create({"method": "tfidf", "terms": True})
+        try:
+            scoring.index([(0, "apple", "x"), (1, "", "y")])
+            scoring.delete([0])
+            fresh.index([(1, "", "y")])
+
+            self.assertEqual(scoring.idf, fresh.idf)
+            self.assertEqual(scoring.tags, fresh.tags)
+        finally:
+            scoring.close()
+            fresh.close()
+
+    def testTagCountsAcrossIndexCycles(self):
+        """
+        Test that tag counts below the boosting threshold aren't lost across incremental index cycles
+        """
+
+        base = [(uid, f"word{uid % 50} common", "rare" if uid < 4 else None) for uid in range(1000)]
+        extra = [(1000, "word1 common", "rare"), (1001, "word2 common", "rare")]
+
+        scoring = ScoringFactory.create({"method": "tfidf"})
+        fresh = ScoringFactory.create({"method": "tfidf"})
+        try:
+            # 4 of 1000 documents is below the 0.5% threshold, 6 of 1002 is above it
+            scoring.index(base)
+            self.assertEqual(scoring.tags, {})
+
+            scoring.insert(extra)
+            scoring.index()
+            fresh.index(base + extra)
+
+            self.assertEqual(scoring.tags, fresh.tags)
+            self.assertEqual(scoring.weights(["rare", "common"]), fresh.weights(["rare", "common"]))
+        finally:
+            scoring.close()
+            fresh.close()
+
     def testInvalidBM25Parameters(self):
         """
         Test invalid BM25 k1/b parameters raise an error

@@ -547,7 +547,8 @@ class Terms:
                 keep = ~np.isin(uids, self.deletes)
                 uids, freqs = uids[keep], freqs[keep]
 
-            weights = self.score(freqs, self.idf[term], lengths[uids]).astype(np.float32)
+            # A term whose documents are all deleted has no live postings and no idf entry
+            weights = self.score(freqs, self.idf[term], lengths[uids]).astype(np.float32) if len(uids) else np.zeros(0, dtype=np.float32)
 
         return uids, weights
 
