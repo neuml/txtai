@@ -94,7 +94,7 @@ llm = LLM("ollama/inkling-2-mini")
 llm = LLM("ollama/inkling-2-mini", method="litellm")
 
 # OpenAI client
-llm = LLM("openai/gpt-4o", method="openai")
+llm = LLM("openai/gpt-6-luna", method="openai")
 llm = LLM("inkling-2-mini", method="openai",
           base_url="http://localhost:11434/v1", api_key="ollama")
 llm = LLM("default", method="openai",
