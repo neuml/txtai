@@ -253,6 +253,10 @@ class Aggregate(SQL):
 
         # Sort in reverse order
         for clause in query["orderby"][::-1]:
+            # Split off nulls sort order modifier, if any
+            nulls = next((modifier for modifier in Token.NULLS if clause.lower().endswith(f" {modifier}")), None)
+            clause = clause[: -len(nulls)].strip() if nulls else clause
+
             # Order by columns must be selected
             reverse = False
             if clause.lower().endswith(" asc"):
@@ -267,6 +271,11 @@ class Aggregate(SQL):
             # Order by columns must be in select clause. NULLs sort first like in some databases (last when descending).
             if column:
                 results = sorted(results, key=lambda row, column=column: self.sortkey(row[column]), reverse=reverse)
+
+                # Move NULLs to the requested position. Sort is stable, which keeps the order of all other rows.
+                if nulls:
+                    last = nulls == "nulls last"
+                    results = sorted(results, key=lambda row, column=column, last=last: (row[column] is None) == last)
 
         return results
 

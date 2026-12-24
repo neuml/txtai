@@ -293,6 +293,23 @@ class TestSQL(unittest.TestCase):
         self.assertEqual([x["id"] for x in aggregate("select id, price from txtai order by price", results)], ["b", "c", "a"])
         self.assertEqual([x["id"] for x in aggregate("select id, price from txtai order by price desc", results)], ["a", "c", "b"])
 
+    def testAggregateOrderByNulls(self):
+        """
+        Test Aggregate orders with nulls first/last modifiers
+        """
+
+        results = [{"id": "a", "price": 3.0}, {"id": "b", "price": None}, {"id": "c", "price": 1.0}, {"id": "d", "price": 3.0}]
+        for clause, expected in [
+            ("price nulls first", ["b", "c", "a", "d"]),
+            ("price nulls last", ["c", "a", "d", "b"]),
+            ("price asc nulls last", ["c", "a", "d", "b"]),
+            ("price desc nulls first", ["b", "a", "d", "c"]),
+            ("price DESC NULLS LAST", ["a", "d", "c", "b"]),
+            ("price nulls last, id desc", ["c", "d", "a", "b"]),
+        ]:
+            with self.subTest(clause=clause):
+                self.assertEqual([row["id"] for row in Aggregate()(f"select id, price from txtai order by {clause}", results)], expected)
+
     def testAggregateOrderByTypes(self):
         """
         Test mixed SQL types order by storage class while numeric ties stay stable
