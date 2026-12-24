@@ -175,9 +175,13 @@ class TFIDF(Scoring):
 
         return weights
 
-    def search(self, query, limit=3):
+    # pylint: disable=W0221
+    def search(self, query, limit=3, exclude=False):
         # Check if term index available
         if self.terms:
+            # Split out excluded words, if enabled
+            query, excludes = self.exclude(query) if exclude and isinstance(query, str) else (query, None)
+
             # Escape query operators
             query = self.terms.escape(query) if isinstance(query, str) else [self.terms.escape(q) for q in query]
 
@@ -185,7 +189,7 @@ class TFIDF(Scoring):
             query = self.tokenize(query) if isinstance(query, str) else query
 
             # Get topn term query matches
-            scores = self.terms.search(query, limit)
+            scores = self.terms.search(query, limit, excludes)
 
             # Normalize scores, if enabled
             if self.normalizer and scores:
@@ -196,7 +200,7 @@ class TFIDF(Scoring):
 
         return None
 
-    def batchsearch(self, queries, limit=3, threads=True):
+    def batchsearch(self, queries, limit=3, threads=True, exclude=False):
         # Calculate number of threads using a thread per 25k records in index
         threads = math.ceil(self.count() / 25000) if isinstance(threads, bool) and threads else int(threads)
         threads = min(max(threads, 1), os.cpu_count())
@@ -204,7 +208,7 @@ class TFIDF(Scoring):
         # This method is able to run as multiple threads due to a number of regex and numpy method calls that drop the GIL.
         results = []
         with ThreadPool(threads) as pool:
-            for result in pool.starmap(self.search, [(x, limit) for x in queries]):
+            for result in pool.starmap(self.search, [(x, limit, exclude) for x in queries]):
                 results.append(result)
 
         return results
@@ -351,6 +355,30 @@ class TFIDF(Scoring):
                         self.idf.pop(token, None)
 
         self.total = max(0, self.total - len(documents))
+
+    def exclude(self, query):
+        """
+        Splits out excluded words from a query. These are words that start with "-". A backslash escapes the "-".
+
+        Args:
+            query: input query
+
+        Returns:
+            (query, list of tokens per excluded word)
+        """
+
+        # Skip queries without a hyphen
+        if "-" not in query:
+            return query, None
+
+        words, excludes = [], []
+        for word in query.split():
+            if len(word) > 1 and word[0] == "-":
+                excludes.append(self.tokenize(self.terms.escape(word[1:])))
+            else:
+                words.append(word[1:] if word.startswith("\\-") else word)
+
+        return " ".join(words), excludes
 
     def tokenize(self, text):
         """
