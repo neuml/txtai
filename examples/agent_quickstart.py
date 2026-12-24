@@ -53,9 +53,9 @@ tools = [
 # Step 4: Set LLM configuration
 #
 # LLM APIs
-#  model = "gpt-5.1"
-#  model = "claude-opus-4-5-20251101"
-#  model = "gemini/gemini-3-pro-preview"
+#  model = "gpt-6.2-sol"
+#  model = "claude-opus-5-5"
+#  model = "gemini/gemini-4-neon"
 #
 # Local LLMs
 #  model = "ollama/gpt-oss
