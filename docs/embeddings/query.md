@@ -28,7 +28,21 @@ embeddings.search("-feel good story")
 embeddings.search("\\-1 degrees")
 ```
 
-Dissimilar search isn't supported with keyword, hybrid or quantized indexes. Approximate nearest neighbor backends such as `hnsw` and `annoy` are tuned for nearest matches and may need higher search settings (`efsearch`, `searchk`) for good results.
+Dissimilar search isn't supported with hybrid or quantized indexes. Keyword indexes [exclude words](#excluded-words) instead. Approximate nearest neighbor backends such as `hnsw` and `annoy` are tuned for nearest matches and may need higher search settings (`efsearch`, `searchk`) for good results.
+
+### Excluded words
+
+Words that start with `-` are excluded with keyword indexes. Results that contain an excluded word are removed. Hyphens inside a word, such as `well-known`, are searched as-is.
+
+```python
+# Matches apple without lottery
+embeddings.search("apple -lottery")
+
+# Matches apple and lottery
+embeddings.search("apple \\-lottery")
+```
+
+This also applies to numbers. `apple -5` excludes results with `5`, use `\-5` to search for it. A query with only excluded words returns no results.
 
 ## SQL
 
