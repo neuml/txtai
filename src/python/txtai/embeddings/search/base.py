@@ -4,6 +4,8 @@ Search module
 
 import logging
 
+from ...scoring import TFIDF
+
 from .errors import IndexNotFoundError
 from .hybrid import Hybrid
 from .scan import Scan
@@ -109,8 +111,11 @@ class Search:
         if index:
             return self.subindex(queries, limit, weights, index)
 
+        # Keyword indexes exclude words that start with "-". Index-only searches (graph indexing) search the query as-is.
+        exclude = not self.ann and not self.indexonly and isinstance(self.scoring, TFIDF)
+
         # Dissimilar queries are only supported with dense indexes
-        if (self.scoring or not self.ann) and any(self.negate(query)[1] for query in queries):
+        if (self.scoring or not self.ann) and not exclude and any(self.negate(query)[1] for query in queries):
             raise ValueError("Dissimilar queries are only supported with dense indexes")
 
         # Use stored multi-vectors only when no dense or sparse index is available
@@ -121,7 +126,7 @@ class Search:
         # Run against base indexes
         hybrid = self.ann and self.scoring
         dense = self.dense(queries, limit * 10 if hybrid else limit) if self.ann else None
-        sparse = self.sparse(queries, limit * 10 if hybrid else limit) if self.scoring else None
+        sparse = self.sparse(queries, limit * 10 if hybrid else limit, exclude) if self.scoring else None
 
         # Combine scores together
         if hybrid:
@@ -224,20 +229,21 @@ class Search:
 
         return query, False
 
-    def sparse(self, queries, limit):
+    def sparse(self, queries, limit, exclude=False):
         """
         Executes a sparse vector search with a sparse keyword or sparse vector index.
 
         Args:
             queries: list of queries
             limit: maximum results
+            exclude: excludes words that start with "-" when True, only supported with keyword indexes
 
         Returns:
             list of (id, score) per query
         """
 
         # Search sparse index
-        results = self.scoring.batchsearch(queries, limit)
+        results = self.scoring.batchsearch(queries, limit, exclude=True) if exclude else self.scoring.batchsearch(queries, limit)
 
         # Require scores to be greater than 0
         results = [[(i, score) for i, score in r if score > 0] for r in results]
