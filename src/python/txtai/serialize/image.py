@@ -6,7 +6,7 @@ from io import BytesIO
 
 # Conditional import
 try:
-    from PIL import Image
+    from PIL import Image as PILImage
 
     PIL = True
 except ImportError:
@@ -15,7 +15,7 @@ except ImportError:
 from .base import Serialize
 
 
-class ImageSerializer(Serialize):
+class Image(Serialize):
     """
     Image serialization. Images are saved as compressed binary content, using the original image's algorithm.
     """
@@ -25,11 +25,11 @@ class ImageSerializer(Serialize):
         super().__init__()
 
         if not PIL:
-            raise ImportError("ImageSerializer is not available - install pillow to enable")
+            raise ImportError("Image serialization is not available - install pillow to enable")
 
     def loadstream(self, stream):
         # Read image data now, the stream can be closed after this call
-        image = Image.open(stream)
+        image = PILImage.open(stream)
         image.load()
 
         return image
@@ -42,7 +42,7 @@ class ImageSerializer(Serialize):
         data.save(stream, format=fmt, **kwargs)
 
     def loadbytes(self, data):
-        return Image.open(BytesIO(data))
+        return PILImage.open(BytesIO(data))
 
     def savebytes(self, data):
         # Create byte stream

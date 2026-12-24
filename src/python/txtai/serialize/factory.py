@@ -2,7 +2,7 @@
 Factory module
 """
 
-from .image import ImageSerializer
+from .image import Image
 from .messagepack import MessagePack
 from .pickle import Pickle
 
@@ -24,7 +24,7 @@ class SerializeFactory:
 
         # Image serialization
         if method == "image":
-            return ImageSerializer(**kwargs)
+            return Image(**kwargs)
 
         # Pickle serialization
         if method == "pickle":

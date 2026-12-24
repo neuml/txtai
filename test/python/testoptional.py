@@ -425,10 +425,10 @@ class TestOptional(unittest.TestCase):
         Test missing serialization dependencies
         """
 
-        from txtai.serialize import ImageSerializer, MessagePack
+        from txtai.serialize import Image, MessagePack
 
         with self.assertRaises(ImportError):
-            ImageSerializer()
+            Image()
 
         with self.assertRaises(ImportError):
             MessagePack()
