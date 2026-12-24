@@ -19,7 +19,7 @@ class CrossEncoder(Labels):
         super().__init__(path, quantize, gpu, model, False, **kwargs)
 
     # pylint: disable=W0222
-    def __call__(self, query, texts, multilabel=True, workers=0, labels=None):
+    def __call__(self, query, texts, multilabel=True, workers=0, labels=None, **kwargs):
         """
         Computes the similarity between query and list of text. Returns a list of
         (id, score) sorted by highest score, where id is the index in texts.
@@ -38,15 +38,20 @@ class CrossEncoder(Labels):
                     cross-encoders) compare every candidate on the same class, instead of whichever one each
                     candidate happened to score highest on. Each candidate is scored by that label's probability
                     over the model's classes. Defaults to that original top-scored label when None.
+            kwargs: additional keyword args. Text longer than the model max length is truncated by default, disable with truncation=False.
 
         Returns:
             list of (id, score)
         """
 
+        # Truncate text to the model max length by default, keep parameters set on an existing pipeline
+        # pylint: disable=W0212
+        kwargs = {"truncation": True, **self.pipeline._preprocess_params, **kwargs}
+
         scores = []
         for q in [query] if isinstance(query, str) else query:
             # Pass (query, text) pairs to model
-            result = self.pipeline([{"text": q, "text_pair": t} for t in texts], top_k=None, function_to_apply="none", num_workers=workers)
+            result = self.pipeline([{"text": q, "text_pair": t} for t in texts], top_k=None, function_to_apply="none", num_workers=workers, **kwargs)
 
             # Apply score transform function
             scores.append(self.function([self.score(r, labels) for r in result], multilabel))

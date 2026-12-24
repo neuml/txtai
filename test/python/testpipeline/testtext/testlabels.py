@@ -155,6 +155,17 @@ class TestLabels(unittest.TestCase):
             self.assertEqual(labels("This is the best sentence ever", labels=[str(uid)])[0][0], uid)
             self.assertEqual(labels("This is the best sentence ever", labels=[uid])[0][0], uid)
 
+    def testLabelFixedLong(self):
+        """
+        Test labels with a fixed label text classification model and long text
+        """
+
+        labels = Labels(dynamic=False)
+
+        # Text longer than the model max length is truncated
+        index = labels.labels().index("POSITIVE")
+        self.assertEqual(labels("This is the best sentence ever. " * 1000)[0][0], index)
+
     def testLabelFlatten(self):
         """
         Test labels with single text input, flattened to top text labels

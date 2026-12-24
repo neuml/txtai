@@ -37,7 +37,8 @@ class Labels(HFPipeline):
             flatten: returns a list of label names instead of (id, score). If True, only the top label is returned. If a number
                      (including 0.0), all labels with a score greater than or equal to that number are returned. None or False disables.
             workers: number of concurrent workers to use for processing data, defaults to 0
-            kwargs: additional keyword args
+            kwargs: additional keyword args. Text longer than the model max length is truncated by default, text classification
+                    models can disable this with truncation=False.
 
         Returns:
             list of (id, score) or list of labels depending on flatten parameter
@@ -49,6 +50,10 @@ class Labels(HFPipeline):
         else:
             # Set classification function based on inputs
             function = "none" if multilabel is None else "sigmoid" if multilabel or len(self.labels()) == 1 else "softmax"
+
+            # Truncate text to the model max length by default, keep parameters set on an existing pipeline
+            # pylint: disable=W0212
+            kwargs = {"truncation": True, **self.pipeline._preprocess_params, **kwargs}
 
             # Run text classification pipeline
             results = self.pipeline(text, top_k=None, function_to_apply=function, num_workers=workers, **kwargs)
