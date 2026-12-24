@@ -163,6 +163,9 @@ class SQL:
         # Restore escaped quotes
         tokens = [token.replace(placeholder, "''") for token in tokens]
 
+        # Rewrite PostgreSQL style casts (n::int) as cast(n as int), so the column is resolved and the type is left as written
+        tokens = self.rewrite(tokens)
+
         # Rejoin signed exponents split on punctuation (1e-3 is tokenized as 1e, -, 3)
         x = 0
         while x < len(tokens) - 2:
@@ -180,6 +183,98 @@ class SQL:
                 positions[t] = x
 
         return (tokens, positions)
+
+    def rewrite(self, tokens):
+        """
+        Rewrites :: casts as cast(... as ...) expressions.
+
+        Args:
+            tokens: tokenized query
+
+        Returns:
+            tokens with :: casts rewritten
+        """
+
+        result = []
+        x = 0
+        depth = 0
+        while x < len(tokens):
+            token = tokens[x]
+
+            # Bracketed identifiers can contain ::, leave them alone
+            if not token.startswith(("'", '"')):
+                depth = max(depth + token.count("[") - token.count("]"), 0)
+
+            # Check if this token is a :: cast
+            value, typename, x = self.castexpression(tokens, x, result) if depth == 0 else (None, None, x)
+            if typename is None:
+                result.append(token)
+                x += 1
+                continue
+
+            # Type parameters, i.e. decimal(10, 2)
+            params = []
+            if tokens[x + 1 : x + 2] == ["("]:
+                parens = 0
+                y = x + 1
+                while y < len(tokens):
+                    params.append(tokens[y])
+                    parens += (tokens[y] == "(") - (tokens[y] == ")")
+                    if parens == 0:
+                        break
+                    y += 1
+                x = y
+
+            # Chained casts, i.e. n::int::varchar, rewrite each one from the inside out
+            types = typename.split("::")
+            for t in types:
+                value = ["cast", "(", *value, "as", t, *(params if t == types[0] else []), ")"]
+
+            result.extend(value)
+            x += 1
+
+        return result
+
+    def castexpression(self, tokens, x, result):
+        """
+        Checks if the token at x is a :: cast and extracts the value being cast and the type name.
+
+        Args:
+            tokens: tokenized query
+            x: token index
+            result: tokens rewritten so far, the value is removed from here when it is a previous token
+
+        Returns:
+            (value tokens, type name, token index) or (None, None, token index) if not a cast
+        """
+
+        token = tokens[x]
+        if token.startswith(("'", '"')):
+            return (None, None, x)
+
+        # Cast operator as its own token, i.e. 'a'::varchar, (n + 1)::int or n :: int, the value is the previous token
+        if token.startswith("::") and result and result[-1] != "(":
+            value = [result.pop()]
+            if value == [")"]:
+                parens = 1
+                while result and parens:
+                    value.insert(0, result.pop())
+                    parens += (value[0] == ")") - (value[0] == "(")
+
+            if len(token) > 2:
+                return (value, token[2:], x)
+            if x + 1 < len(tokens):
+                return (value, tokens[x + 1], x + 1)
+
+            result.append(value[0])
+            return (None, None, x)
+
+        # Cast operator attached to the value, i.e. n::int
+        if "::" in token and not token.startswith(":") and token.index("::") > 0:
+            value, typename = token.split("::", 1)
+            return ([value], typename, x)
+
+        return (None, None, x)
 
     def parse(self, tokens, positions, name, offset=1, alias=False, aliases=None, similar=None):
         """

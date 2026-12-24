@@ -536,6 +536,24 @@ class TestSQL(unittest.TestCase):
         self.assertSql("select", "select distinct a/1 from txtai", "distinct json_extract(data, '$.a') / 1 as \"a / 1\"")
         self.assertSql("select", "select distinct(a/1) from txtai", "distinct(json_extract(data, '$.a') / 1) as \"distinct(a / 1)\"")
 
+    def testDoubleColonCast(self):
+        """
+        Test :: cast expressions are rewritten as cast(... as ...) and resolve the column
+        """
+
+        self.assertSql("where", "select * from txtai where a::int > 5", "cast(json_extract(data, '$.a') as int) > 5")
+        self.assertSql("where", "select * from txtai where a :: int > 5", "cast(json_extract(data, '$.a') as int) > 5")
+        self.assertSql("where", "select * from txtai where 'a'::text = 'a'", "cast('a' as text) = 'a'")
+        self.assertSql("select", "select a::varchar from txtai", "cast(json_extract(data, '$.a') as varchar) as \"cast(a as varchar)\"")
+        self.assertSql("where", "select * from txtai where a::decimal(10, 2) > 5", "cast(json_extract(data, '$.a') as decimal(10, 2)) > 5")
+        self.assertSql("where", "select * from txtai where (a + 1)::int > 5", "cast((json_extract(data, '$.a') + 1) as int) > 5")
+        self.assertSql("where", "select * from txtai where a::int::varchar = '5'", "cast(cast(json_extract(data, '$.a') as int) as varchar) = '5'")
+        self.assertSql("orderby", "select * from txtai order by a::int desc", "cast(json_extract(data, '$.a') as int) desc")
+        self.assertSql("where", "select * from txtai where id::text = '1'", "cast(s.id as text) = '1'")
+
+        # :: inside string literals is left alone
+        self.assertSql("where", "select * from txtai where 'a::b' = text", "'a::b' = text")
+
     def testEscapedQuote(self):
         """
         Test escaped quotes in string literals
