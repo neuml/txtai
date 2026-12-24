@@ -97,23 +97,26 @@ class Explain:
         # Calculate result per input text element
         for result in texts:
             text = result["text"]
-            tokens = text if isinstance(text, list) else text.split()
 
-            # Create permutations of input text, masking each token to determine importance. Permutations have the same type
-            # as the input text, so the vector model prepares them the same way as the full text (i.e. tokenization).
-            permutations = []
-            for i in range(len(tokens)):
-                data = tokens.copy()
-                data.pop(i)
-                permutations.append(data if isinstance(text, list) else " ".join(data))
+            # Results without text (i.e. objects) don't have tokens to explain
+            if text is not None:
+                tokens = text if isinstance(text, list) else text.split()
 
-            # Calculate similarity for the full text and each input text permutation. The full text similarity is the
-            # baseline, since the result score can come from a different scoring method (i.e. hybrid or keyword scores).
-            scores = dict(self.embeddings.similarity(query, [text] + permutations))
-            baseline = scores.pop(0)
+                # Create permutations of input text, masking each token to determine importance. Permutations have the same type
+                # as the input text, so the vector model prepares them the same way as the full text (i.e. tokenization).
+                permutations = []
+                for i in range(len(tokens)):
+                    data = tokens.copy()
+                    data.pop(i)
+                    permutations.append(data if isinstance(text, list) else " ".join(data))
 
-            # Append tokens to result, signed score delta is the importance
-            result["tokens"] = [(token, baseline - scores[i + 1]) for i, token in enumerate(tokens)]
+                # Calculate similarity for the full text and each input text permutation. The full text similarity is the
+                # baseline, since the result score can come from a different scoring method (i.e. hybrid or keyword scores).
+                scores = dict(self.embeddings.similarity(query, [text] + permutations))
+                baseline = scores.pop(0)
+
+                # Append tokens to result, signed score delta is the importance
+                result["tokens"] = [(token, baseline - scores[i + 1]) for i, token in enumerate(tokens)]
 
             # Add data sorted in index order
             results.append(result)
