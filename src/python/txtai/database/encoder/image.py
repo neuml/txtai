@@ -8,7 +8,7 @@ try:
 except ImportError:
     PIL = None
 
-from ...serialize import ImageSerializer
+from ...serialize import SerializeFactory
 from .base import Encoder
 
 
@@ -26,7 +26,7 @@ class ImageEncoder(Encoder):
             raise ImportError('ImageEncoder is not available - install "database" extra to enable')
 
         # Image serializer
-        self.serializer = ImageSerializer()
+        self.serializer = SerializeFactory.create("image")
 
     def encode(self, obj):
         return self.serializer.savebytes(obj)

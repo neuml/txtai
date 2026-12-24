@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 from PIL import Image
 
-from txtai.serialize import ImageSerializer, Serialize, SerializeFactory
+from txtai.serialize import Serialize, SerializeFactory
 
 
 class TestSerialize(unittest.TestCase):
@@ -23,7 +23,7 @@ class TestSerialize(unittest.TestCase):
         Test image serialization
         """
 
-        serializer = ImageSerializer()
+        serializer = SerializeFactory.create("image")
 
         # Images created in memory don't have a format and are saved as PNG
         image = Image.new("RGB", (8, 8), (10, 20, 30))

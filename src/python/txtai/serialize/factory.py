@@ -2,6 +2,7 @@
 Factory module
 """
 
+from .image import ImageSerializer
 from .messagepack import MessagePack
 from .pickle import Pickle
 
@@ -20,6 +21,10 @@ class SerializeFactory:
             method: serialization method
             kwargs: additional keyword arguments to pass to serialize instance
         """
+
+        # Image serialization
+        if method == "image":
+            return ImageSerializer(**kwargs)
 
         # Pickle serialization
         if method == "pickle":

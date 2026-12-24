@@ -12,7 +12,7 @@ import fastapi.responses
 
 from PIL.Image import Image
 
-from ...serialize import ImageSerializer
+from ...serialize import SerializeFactory
 
 
 class JSONEncoder(json.JSONEncoder):
@@ -23,7 +23,7 @@ class JSONEncoder(json.JSONEncoder):
     def default(self, o):
         # Convert Image to bytes
         if isinstance(o, Image):
-            o = ImageSerializer().savebytes(o)
+            o = SerializeFactory.create("image").savebytes(o)
 
         # Unpack bytes from BytesIO
         if isinstance(o, BytesIO):
