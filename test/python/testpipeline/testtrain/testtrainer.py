@@ -723,6 +723,27 @@ class TestTrainer(unittest.TestCase):
         packed = Texts(tokenizer, None, length * 2 - 1, "pack").process({"text": list(rows)})
         self.assertEqual([len(chunk) for chunk in packed["input_ids"]], [length] * 3)
 
+    def testPackLongRow(self):
+        """
+        Test packing a row longer than maxlength
+        """
+
+        tokenizer = AutoTokenizer.from_pretrained("hf-internal-testing/tiny-random-gpt2")
+
+        rows = ["a b c d " * 10, "e f"]
+        tokens = tokenizer(rows)["input_ids"]
+        maxlength = 16
+
+        packed = Texts(tokenizer, None, maxlength, "pack").process({"text": rows})
+
+        # No chunk is larger than maxlength and no tokens are lost
+        self.assertTrue(all(len(chunk) <= maxlength for chunk in packed["input_ids"]))
+        self.assertEqual(sorted(x for chunk in packed["input_ids"] for x in chunk), sorted(x for row in tokens for x in row))
+
+        # All columns are split the same way
+        for column in packed:
+            self.assertEqual([len(x) for x in packed[column]], [len(x) for x in packed["input_ids"]])
+
     def testPandas(self):
         """
         Test training a model with a pandas DataFrame

@@ -77,7 +77,7 @@ class Texts(Data):
     def pack(self, inputs):
         """
         Packs tokenized text into chunks up to maxlength. This method guarantees that data is never split across
-        multiple chunks.
+        multiple chunks, with the exception of rows longer than maxlength, which can't fit into a single chunk.
 
         This is best with instruction/prompt learning where it's crucial to ensure entire records are preserved.
 
@@ -87,6 +87,9 @@ class Texts(Data):
         Returns:
             Chunks of tokenized text each with a size of maxlength
         """
+
+        # Split rows longer than maxlength, a chunk can't be larger than the model maximum sequence length
+        inputs = {k: [row[x : x + self.maxlength] for row in v for x in range(0, len(row), self.maxlength)] for k, v in inputs.items()}
 
         # Sort lists by length descending
         inputs = {k: sorted(v, key=len, reverse=True) for k, v in inputs.items()}
