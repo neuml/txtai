@@ -26,6 +26,14 @@ Install all dependencies.
 pip install txtai[all]
 ```
 
+### Agent
+
+Agent support. Install this extra to enable the [agent](../agent) module.
+
+```
+pip install txtai[agent]
+```
+
 ### ANN
 
 Additional ANN backends.
