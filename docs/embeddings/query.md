@@ -28,7 +28,7 @@ embeddings.search("-feel good story")
 embeddings.search("\\-1 degrees")
 ```
 
-Dissimilar search isn't supported with hybrid or quantized indexes. Keyword indexes [exclude words](#excluded-words) instead. Approximate nearest neighbor backends such as `hnsw` and `annoy` are tuned for nearest matches and may need higher search settings (`efsearch`, `searchk`) for good results.
+Dissimilar search isn't supported with quantized indexes. Keyword indexes [exclude words](#excluded-words) instead. Approximate nearest neighbor backends such as `hnsw` and `annoy` are tuned for nearest matches and may need higher search settings (`efsearch`, `searchk`) for good results.
 
 ### Excluded words
 
@@ -43,6 +43,8 @@ embeddings.search("apple \\-lottery")
 ```
 
 This also applies to numbers. `apple -5` excludes results with `5`, use `\-5` to search for it. A query with only excluded words returns no results.
+
+With hybrid indexes, the keyword index excludes words and the dense index searches the full query, so results with an excluded word can still be returned. A leading `-` runs a dissimilar search for the full query with the dense index. Put excluded words last, such as `apple -lottery`, to avoid this.
 
 ## SQL
 
