@@ -293,6 +293,21 @@ class Common:
 
             self.assertEqual(result[0]["text"], self.data[1])
 
+        def testEscapedQuoteSimilar(self):
+            """
+            Test similar queries with an escaped quote in a string literal
+            """
+
+            data = ["O'Brien signed the contract", "The Brien town council met"]
+
+            with contextlib.closing(Embeddings(keyword=True, content=self.backend)) as embeddings:
+                embeddings.index(data)
+
+                # An escaped quote searches for the same text as a bind parameter
+                result = embeddings.search("SELECT text FROM txtai WHERE similar('O''Brien')")
+                self.assertEqual(result, embeddings.search("SELECT text FROM txtai WHERE similar(:query)", parameters={"query": "O'Brien"}))
+                self.assertEqual(result, [{"text": data[0]}])
+
         def testExplain(self):
             """
             Test query explain

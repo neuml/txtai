@@ -275,8 +275,9 @@ class Expression:
         while token and token != ")":
             x, token = self.readtoken(iterator)
             if token and token not in ["(", ",", ")"]:
-                # Strip enclosing quotes and accumulate tokens
-                params.append(token[1:-1] if token.startswith(("'", '"')) and token.endswith(token[0]) else token)
+                # Strip enclosing quotes, unescape quotes in single-quoted literals and accumulate tokens
+                param = token[1:-1] if token.startswith(("'", '"')) and token.endswith(token[0]) else token
+                params.append(param.replace("''", "'") if token.startswith("'") else param)
 
             # Clear token from stream
             tokens[x] = None
