@@ -368,7 +368,8 @@ class Search:
             # the similarity score in the order, must see the same candidates on every page.
             if o > qoffset:
                 orderby = query.get("orderby")
-                if (not orderby or orderby.split(",")[0].strip().lower() == "score desc") and "score" not in query.get("aliases", {}):
+                order = orderby.split(",")[0].strip().lower() if orderby else None
+                if order in (None, "score desc", "score desc nulls last") and "score" not in query.get("aliases", {}):
                     qoffset = o
 
         return qoffset
