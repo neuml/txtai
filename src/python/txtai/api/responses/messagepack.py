@@ -10,6 +10,8 @@ import msgpack
 from fastapi import Response
 from PIL.Image import Image
 
+from ...serialize import SerializeFactory
+
 
 class MessagePackResponse(Response):
     """
@@ -40,9 +42,7 @@ class MessagePackEncoder:
     def __call__(self, o):
         # Convert Image to bytes
         if isinstance(o, Image):
-            buffered = BytesIO()
-            o.save(buffered, format=o.format, quality="keep")
-            o = buffered
+            o = SerializeFactory.create("image").savebytes(o)
 
         # Get bytes from BytesIO
         if isinstance(o, BytesIO):
