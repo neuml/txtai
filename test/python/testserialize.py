@@ -3,17 +3,45 @@ Serialize module tests
 """
 
 import os
+import tempfile
 import unittest
 
 from unittest.mock import patch
 
-from txtai.serialize import Serialize, SerializeFactory
+from PIL import Image
+
+from txtai.serialize import ImageSerializer, Serialize, SerializeFactory
 
 
 class TestSerialize(unittest.TestCase):
     """
     Serialize tests.
     """
+
+    def testImage(self):
+        """
+        Test image serialization
+        """
+
+        serializer = ImageSerializer()
+
+        # Images created in memory don't have a format and are saved as PNG
+        image = Image.new("RGB", (8, 8), (10, 20, 30))
+        result = serializer.loadbytes(serializer.savebytes(image))
+        self.assertEqual(result.format, "PNG")
+        self.assertEqual(result.tobytes(), image.tobytes())
+
+        # Other images keep their format
+        with tempfile.TemporaryDirectory() as directory:
+            for fmt in ["JPEG", "WEBP"]:
+                path = os.path.join(directory, "image")
+                image.save(path, format=fmt)
+
+                result = serializer.load(path)
+                self.assertEqual(result.format, fmt)
+
+                serializer.save(result, path)
+                self.assertEqual(serializer.load(path).format, fmt)
 
     def testMessagePack(self):
         """

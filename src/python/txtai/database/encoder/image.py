@@ -2,17 +2,13 @@
 ImageEncoder module
 """
 
-from io import BytesIO
-
 # Conditional import
 try:
-    from PIL import Image
-
-    PIL = True
+    import PIL
 except ImportError:
-    PIL = False
+    PIL = None
 
-from ...util import ImageSerializer
+from ...serialize import ImageSerializer
 from .base import Encoder
 
 
@@ -29,9 +25,12 @@ class ImageEncoder(Encoder):
         if not PIL:
             raise ImportError('ImageEncoder is not available - install "database" extra to enable')
 
+        # Image serializer
+        self.serializer = ImageSerializer()
+
     def encode(self, obj):
-        return ImageSerializer().serialize(obj)
+        return self.serializer.savebytes(obj)
 
     def decode(self, data):
         # Return a PIL image
-        return Image.open(BytesIO(data)) if data else None
+        return self.serializer.loadbytes(data) if data else None
