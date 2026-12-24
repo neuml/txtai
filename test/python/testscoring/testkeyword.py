@@ -312,6 +312,55 @@ class TestKeyword(unittest.TestCase):
                                 scoring.close()
                                 fresh.close()
 
+    def testExclude(self):
+        """
+        Test excluded words
+        """
+
+        data = ["apple pie recipe", "apple lottery winner", "maine lottery ticket", "well-known apple tart -5 degrees", "apple grows well"]
+        tests = [
+            # Single, multiple and only excluded words
+            ("apple -lottery", [0, 3, 4]),
+            ("-LOTTERY apple", [0, 3, 4]),
+            ("apple -lottery -tart", [0, 4]),
+            ("-lottery", []),
+            # Excluded words not in the index or without tokens
+            ("lottery -missing", [1, 2]),
+            ("lottery -!", [1, 2]),
+            ("lottery -*", [1, 2]),
+            # Wildcards and numbers
+            ("apple -lott*", [0, 3, 4]),
+            ("apple -5", [0, 1, 4]),
+            # All parts of a hyphenated word must match
+            ("apple -well-known", [0, 1, 4]),
+            # Escaped, inner and standalone hyphens
+            ("pie \\-lottery", [0, 1, 2]),
+            ("well-known", [3, 4]),
+            ("pie - lottery", [0, 1, 2]),
+        ]
+
+        # Terms in more than 10% of the index are scored separately, test with and without
+        for fillers in [0, 100]:
+            for method in ["bm25", "tfidf"]:
+                with self.subTest(fillers=fillers, method=method):
+                    scoring = ScoringFactory.create({"method": method, "terms": True})
+                    try:
+                        scoring.index([(uid, text, None) for uid, text in enumerate(data + ["other"] * fillers)])
+                        for query, expected in tests:
+                            self.assertEqual(sorted(uid for uid, _ in scoring.search(query, 10, exclude=True)), expected, query)
+
+                        # Excluded documents don't count towards the limit
+                        self.assertEqual(len(scoring.search("apple -lottery", 3, exclude=True)), 3)
+
+                        # Hyphens are ignored by default
+                        self.assertEqual(scoring.search("apple -lottery"), scoring.search("apple lottery"))
+
+                        # Deleted documents
+                        scoring.delete([0])
+                        self.assertEqual(sorted(uid for uid, _ in scoring.search("apple -lottery", exclude=True)), [3, 4])
+                    finally:
+                        scoring.close()
+
     def testInvalidBM25Parameters(self):
         """
         Test invalid BM25 k1/b parameters raise an error

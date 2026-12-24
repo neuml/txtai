@@ -217,7 +217,7 @@ class Terms:
         # Reset term cache size
         self.terms, self.cachesize = {}, 0
 
-    def search(self, terms, limit):
+    def search(self, terms, limit, excludes=None):
         """
         Searches term index a term-at-a-time. Each term frequency sparse array is retrieved
         and used to calculate term match scores.
@@ -232,6 +232,7 @@ class Terms:
         Args:
             terms: query terms
             limit: maximum results
+            excludes: list of excluded words, each a list of terms
 
         Returns:
             list of (id, score)
@@ -247,6 +248,7 @@ class Terms:
         # Apply term expansion
         with self.lock:
             terms = self.expand(terms)
+            excludes = [[self.expand([term]) for term in word] for word in excludes or [] if word]
 
         # Debug logging for terms
         logger.debug(" ".join(["%s"] * len(terms)), *terms)
@@ -266,6 +268,10 @@ class Terms:
                     hasscores = True
                 else:
                     skipped[term] = freq
+
+        # Remove documents with excluded words. Adding common term scores to -inf can't restore them.
+        for word in excludes:
+            scores[functools.reduce(np.intersect1d, [self.matches(terms) for terms in word])] = -np.inf
 
         # Merge in common term scores and return top n matches
         return self.topn(scores, limit, hasscores, skipped)
@@ -519,6 +525,20 @@ class Terms:
                 results.append(term)
 
         return results
+
+    def matches(self, terms):
+        """
+        Finds documents with at least one of the input terms.
+
+        Args:
+            terms: list of terms
+
+        Returns:
+            array of index ids
+        """
+
+        uids = [self.weights(term)[0] for term in terms]
+        return np.concatenate([np.empty(0, dtype=np.int64)] + [x for x in uids if x is not None])
 
     @functools.lru_cache(maxsize=500)
     def weights(self, term):
