@@ -3,6 +3,7 @@ Encoding module tests
 """
 
 import base64
+import json
 import os
 import tempfile
 import unittest
@@ -18,7 +19,7 @@ import PIL
 from fastapi.testclient import TestClient
 
 from txtai.api import application
-from txtai.api.responses import JSONEncoder
+from txtai.api.responses import JSONEncoder, JSONResponse, MessagePackResponse
 
 # pylint: disable=C0411
 from utils import Utils
@@ -69,6 +70,28 @@ class TestEncoding(unittest.TestCase):
         """
 
         cls.client = TestEncoding.start(INDEX % ("True", "image"))
+
+    def testImageFormats(self):
+        """
+        Test encoding WebP and JPEG images along with an image created in memory
+        """
+
+        # Images created in memory don't have a format
+        image = PIL.Image.new("RGB", (8, 8), (10, 20, 30))
+        images = [image]
+
+        for fmt in ["WEBP", "JPEG"]:
+            buffer = BytesIO()
+            image.save(buffer, format=fmt)
+            images.append(PIL.Image.open(buffer))
+
+        # Test JSON encoding
+        results = json.loads(JSONResponse(images).body)
+        self.assertEqual([PIL.Image.open(BytesIO(base64.b64decode(x))).format for x in results], ["PNG", "WEBP", "JPEG"])
+
+        # Test MessagePack encoding
+        results = msgpack.unpackb(MessagePackResponse(images).body)
+        self.assertEqual([PIL.Image.open(BytesIO(x)).format for x in results], ["PNG", "WEBP", "JPEG"])
 
     def testImages(self):
         """
