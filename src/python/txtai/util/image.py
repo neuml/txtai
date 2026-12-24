@@ -5,14 +5,14 @@ Image module
 from io import BytesIO
 
 
-class ImageBytes:
+class ImageSerializer:
     """
-    Converts images to bytes.
+    Serializes images to bytes.
     """
 
-    def encode(self, image):
+    def serialize(self, image):
         """
-        Encodes an image as compressed binary content, using the original image's algorithm.
+        Serializes an image as compressed binary content, using the original image's algorithm.
 
         Args:
             image: input PIL image

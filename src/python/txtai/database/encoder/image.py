@@ -12,7 +12,7 @@ try:
 except ImportError:
     PIL = False
 
-from ...util import ImageBytes
+from ...util import ImageSerializer
 from .base import Encoder
 
 
@@ -30,7 +30,7 @@ class ImageEncoder(Encoder):
             raise ImportError('ImageEncoder is not available - install "database" extra to enable')
 
     def encode(self, obj):
-        return ImageBytes().encode(obj)
+        return ImageSerializer().serialize(obj)
 
     def decode(self, data):
         # Return a PIL image
