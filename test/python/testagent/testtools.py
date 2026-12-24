@@ -353,6 +353,50 @@ class TestTools(unittest.TestCase):
         self.assertIsNotNone(agent)
         self.assertIsInstance(agent.tools["embeddings1"]("test"), list)
 
+    def testToolsGlobBrackets(self):
+        """
+        Test the glob tool finds existing paths that have brackets in the name
+        """
+
+        with tempfile.TemporaryDirectory() as work:
+            directory = os.path.join(work, "[slug]")
+            path = os.path.join(directory, "page.txt")
+
+            os.makedirs(directory)
+            for name in (path, os.path.join(work, "a.txt"), os.path.join(work, "d.txt")):
+                with open(name, "w", encoding="utf-8") as f:
+                    f.write("hello world\n")
+
+            # Existing paths are matched as is
+            tool = ToolFactory.default("glob")
+            self.assertEqual(tool(path), [path])
+            self.assertEqual(tool(directory), [path])
+
+            # Character classes are still supported
+            self.assertEqual(tool(os.path.join(work, "[abc].txt")), [os.path.join(work, "a.txt")])
+
+    def testToolsGrepBrackets(self):
+        """
+        Test the grep tool searches existing paths that have brackets in the name
+        """
+
+        with tempfile.TemporaryDirectory() as work:
+            directory = os.path.join(work, "[slug]")
+            path = os.path.join(directory, "page.txt")
+
+            os.makedirs(directory)
+            for name in (path, os.path.join(work, "a.txt"), os.path.join(work, "d.txt")):
+                with open(name, "w", encoding="utf-8") as f:
+                    f.write("hello world\n")
+
+            # Existing paths are matched as is
+            tool = ToolFactory.default("grep")
+            self.assertEqual(tool("world", path), {path: ["hello world\n"]})
+            self.assertEqual(tool("world", directory), {path: ["hello world\n"]})
+
+            # Character classes are still supported
+            self.assertEqual(tool("world", os.path.join(work, "[abc].txt")), {os.path.join(work, "a.txt"): ["hello world\n"]})
+
     def testToolsGrepUnreadable(self):
         """
         Test the grep tool skips a file it is not allowed to read
