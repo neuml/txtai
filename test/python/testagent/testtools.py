@@ -108,6 +108,26 @@ class TestTools(unittest.TestCase):
         # Subprocess output must be decoded as UTF-8, not left to the locale's default encoding
         self.assertEqual(run.call_args.kwargs.get("encoding"), "utf-8")
 
+    def testToolsBashInvalidEncoding(self):
+        """
+        Test bash tool returns command output that isn't valid UTF-8
+        """
+
+        path = os.path.join(tempfile.gettempdir(), "bashencoding.txt")
+        tool = ToolFactory.default("bash")
+
+        # Command output that ends in the middle of a multi-byte character
+        with open(path, "wb") as output:
+            output.write("café menu".encode("utf-8"))
+
+        self.assertEqual(tool(["head", "-c", "4", path]), "caf\ufffd")
+
+        # File with a different encoding
+        with open(path, "wb") as output:
+            output.write("café menu".encode("latin-1"))
+
+        self.assertEqual(tool(["cat", path]), "caf\ufffd menu")
+
     def testToolsBashStdin(self):
         """
         Test default bash tool doesn't block reading stdin

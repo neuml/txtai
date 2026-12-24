@@ -58,8 +58,16 @@ class BashTool(Tool):
         output = None
         if command and command[0] in self.allowed:
             try:
+                # Output isn't always valid UTF-8 (i.e. `head -c` can split a character), replace the bytes that can't be decoded
                 output = subprocess.run(
-                    command, capture_output=True, text=True, encoding="utf-8", check=False, stdin=subprocess.DEVNULL, timeout=self.timeout
+                    command,
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
+                    check=False,
+                    stdin=subprocess.DEVNULL,
+                    timeout=self.timeout,
                 ).stdout
             except subprocess.TimeoutExpired:
                 output = f"Command timed out after {self.timeout} seconds"
