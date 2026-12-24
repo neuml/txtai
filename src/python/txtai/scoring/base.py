@@ -177,6 +177,16 @@ class Scoring:
 
         return not self.issparse()
 
+    def isexclude(self):
+        """
+        Check if this scoring instance excludes query words that start with "-".
+
+        Returns:
+            True if words are excluded, False otherwise
+        """
+
+        return False
+
     def isnormalized(self):
         """
         Check if this scoring instance returns normalized scores.

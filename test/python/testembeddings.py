@@ -244,20 +244,23 @@ class TestEmbeddings(unittest.TestCase):
         result = embeddings.search("select id from txtai where similar('-lottery ticket') limit 1")[0]
         self.assertEqual(result["id"], "3")
 
-        # Dissimilar search is not supported with hybrid indexes
-        embeddings = Embeddings({"path": "sentence-transformers/nli-mpnet-base-v2", "hybrid": True})
-        embeddings.index([(uid, text, None) for uid, text in enumerate(self.data)])
-        with self.assertRaises(ValueError):
-            embeddings.search("-lottery ticket", 1)
+        # Hybrid search runs a dissimilar search with the dense index and excludes words with the keyword index
+        for normalize in [True, "bayes", False]:
+            config = {"path": "sentence-transformers/nli-mpnet-base-v2", "scoring": {"method": "bm25", "terms": True, "normalize": normalize}}
+            embeddings = Embeddings(config)
+            embeddings.index([(uid, text, None) for uid, text in enumerate(self.data)])
+            self.assertEqual(embeddings.search("-lottery ticket", 1)[0][0], 3)
+            self.assertEqual(embeddings.search("wins -lottery", weights=0), [])
 
-        # Hybrid indexes don't exclude words
-        self.assertEqual(embeddings.search("lottery -ticket", 1, weights=0), embeddings.search("lottery ticket", 1, weights=0))
-
-        # Dissimilar search is not supported with scalar quantization
-        embeddings = Embeddings({"path": "sentence-transformers/nli-mpnet-base-v2", "quantize": 1})
-        embeddings.index([(uid, text, None) for uid, text in enumerate(self.data)])
-        with self.assertRaises(ValueError):
-            embeddings.search("-lottery ticket", 1)
+        # Dissimilar search is not supported with sparse vectors or scalar quantization
+        for config in [
+            {"sparse": "sparse-encoder-testing/splade-bert-tiny-nq"},
+            {"path": "sentence-transformers/nli-mpnet-base-v2", "quantize": 1},
+        ]:
+            embeddings = Embeddings(config)
+            embeddings.index([(uid, text, None) for uid, text in enumerate(self.data)])
+            with self.assertRaises(ValueError):
+                embeddings.search("-lottery ticket", 1)
 
     def testDissimilarDelete(self):
         """
@@ -740,14 +743,16 @@ class TestEmbeddings(unittest.TestCase):
                     embeddings.close()
 
         # Graph indexing searches document text as-is
-        edges = []
-        for text in ["apple -lottery", "apple lottery"]:
-            embeddings = Embeddings({"keyword": True, "graph": {}})
-            embeddings.index(data + [text])
-            edges.append(embeddings.graph.edges(4))
-            embeddings.close()
+        vectors = {"method": "external", "transform": lambda data: np.ones((len(data), 2), dtype=np.float32)}
+        for config in [{"keyword": True}, {**vectors, "hybrid": True}]:
+            edges = []
+            for text in ["-apple -lottery", "apple lottery"]:
+                embeddings = Embeddings({**config, "graph": {}})
+                embeddings.index(data + [text])
+                edges.append(embeddings.graph.edges(4))
+                embeddings.close()
 
-        self.assertEqual(edges[0], edges[1])
+            self.assertEqual(edges[0], edges[1])
 
     def testLimitBindParameter(self):
         """

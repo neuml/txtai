@@ -175,12 +175,11 @@ class TFIDF(Scoring):
 
         return weights
 
-    # pylint: disable=W0221
-    def search(self, query, limit=3, exclude=False):
+    def search(self, query, limit=3):
         # Check if term index available
         if self.terms:
-            # Split out excluded words, if enabled
-            query, excludes = self.exclude(query) if exclude and isinstance(query, str) else (query, None)
+            # Split out excluded words
+            query, excludes = self.exclude(query) if isinstance(query, str) else (query, None)
 
             # Escape query operators
             query = self.terms.escape(query) if isinstance(query, str) else [self.terms.escape(q) for q in query]
@@ -200,7 +199,7 @@ class TFIDF(Scoring):
 
         return None
 
-    def batchsearch(self, queries, limit=3, threads=True, exclude=False):
+    def batchsearch(self, queries, limit=3, threads=True):
         # Calculate number of threads using a thread per 25k records in index
         threads = math.ceil(self.count() / 25000) if isinstance(threads, bool) and threads else int(threads)
         threads = min(max(threads, 1), os.cpu_count())
@@ -208,7 +207,7 @@ class TFIDF(Scoring):
         # This method is able to run as multiple threads due to a number of regex and numpy method calls that drop the GIL.
         results = []
         with ThreadPool(threads) as pool:
-            for result in pool.starmap(self.search, [(x, limit, exclude) for x in queries]):
+            for result in pool.starmap(self.search, [(x, limit) for x in queries]):
                 results.append(result)
 
         return results
@@ -261,6 +260,9 @@ class TFIDF(Scoring):
 
     def issparse(self):
         return self.terms is not None
+
+    def isexclude(self):
+        return True
 
     def isnormalized(self):
         return self.normalize

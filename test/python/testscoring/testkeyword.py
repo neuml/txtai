@@ -347,17 +347,17 @@ class TestKeyword(unittest.TestCase):
                     try:
                         scoring.index([(uid, text, None) for uid, text in enumerate(data + ["other"] * fillers)])
                         for query, expected in tests:
-                            self.assertEqual(sorted(uid for uid, _ in scoring.search(query, 10, exclude=True)), expected, query)
+                            self.assertEqual(sorted(uid for uid, _ in scoring.search(query, 10)), expected, query)
 
                         # Excluded documents don't count towards the limit
-                        self.assertEqual(len(scoring.search("apple -lottery", 3, exclude=True)), 3)
+                        self.assertEqual(len(scoring.search("apple -lottery", 3)), 3)
 
-                        # Hyphens are ignored by default
-                        self.assertEqual(scoring.search("apple -lottery"), scoring.search("apple lottery"))
+                        # Lists of terms are searched as-is
+                        self.assertEqual(scoring.search(["apple", "-lottery"]), scoring.search("apple"))
 
                         # Deleted documents
                         scoring.delete([0])
-                        self.assertEqual(sorted(uid for uid, _ in scoring.search("apple -lottery", exclude=True)), [3, 4])
+                        self.assertEqual(sorted(uid for uid, _ in scoring.search("apple -lottery")), [3, 4])
                     finally:
                         scoring.close()
 
