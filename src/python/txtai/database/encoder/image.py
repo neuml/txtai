@@ -12,6 +12,7 @@ try:
 except ImportError:
     PIL = False
 
+from ...util import imagebytes
 from .base import Encoder
 
 
@@ -29,17 +30,7 @@ class ImageEncoder(Encoder):
             raise ImportError('ImageEncoder is not available - install "database" extra to enable')
 
     def encode(self, obj):
-        # Create byte stream
-        output = BytesIO()
-
-        # Write image to byte stream. Images created or modified in memory don't have a format, use lossless PNG for those.
-        # Only JPEG images with quantization tables support quality="keep".
-        fmt = obj.format if obj.format else "PNG"
-        kwargs = {"quality": "keep"} if fmt == "JPEG" and getattr(obj, "quantization", None) else {}
-        obj.save(output, format=fmt, **kwargs)
-
-        # Return byte array
-        return output.getvalue()
+        return imagebytes(obj)
 
     def decode(self, data):
         # Return a PIL image
