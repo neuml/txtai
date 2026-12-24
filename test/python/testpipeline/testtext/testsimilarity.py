@@ -4,6 +4,8 @@ Similarity module tests
 
 import unittest
 
+from transformers import pipeline
+
 from txtai.pipeline import Similarity
 
 
@@ -101,6 +103,22 @@ class TestSimilarity(unittest.TestCase):
         self.assertEqual(similarity(premise, texts, labels=["LABEL_1"]), expected)
         self.assertEqual(similarity(premise, texts, labels=["1"]), expected)
 
+    def testCrossEncoderLong(self):
+        """
+        Test cross-encoder similarity model with long text
+        """
+
+        similarity = Similarity("cross-encoder/ms-marco-MiniLM-L-2-v2", crossencode=True)
+
+        # Text longer than the model max length is truncated
+        uid = similarity("Who won the lottery?", ["Very long text " * 1000, self.data[4]])[0][0]
+        self.assertEqual(uid, 1)
+
+        # Test that keyword arguments are passed to the model pipeline
+        default = similarity("Who won the lottery?", [self.data[4]])[0][1]
+        short = similarity("Who won the lottery?", [self.data[4]], max_length=10)[0][1]
+        self.assertLess(short, default)
+
     def testCrossEncoderProbability(self):
         """
         Test cross-encoder labels rank candidates by the requested label's probability, not its raw logit
@@ -119,6 +137,20 @@ class TestSimilarity(unittest.TestCase):
         # Raw scores are the entailment probabilities
         result = similarity(premise, texts, multilabel=None, labels=["1"])
         self.assertAlmostEqual(result[0][1], 0.052, places=3)
+
+    def testCrossEncoderTruncation(self):
+        """
+        Test cross-encoder similarity keeps the truncation strategy of an existing pipeline
+        """
+
+        path = "cross-encoder/ms-marco-MiniLM-L-2-v2"
+        similarity = Similarity(model=pipeline("text-classification", model=path, truncation="only_second"), crossencode=True)
+
+        # Query and text are both long, the score depends on which one is truncated
+        query, texts = "Who won the lottery? " * 60, [self.data[4] * 60]
+        score = similarity(query, texts)[0][1]
+        self.assertEqual(score, similarity(query, texts, truncation="only_second")[0][1])
+        self.assertNotEqual(score, similarity(query, texts, truncation=True)[0][1])
 
     def testLateEncoder(self):
         """

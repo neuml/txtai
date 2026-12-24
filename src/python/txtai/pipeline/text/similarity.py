@@ -54,7 +54,7 @@ class Similarity(Labels):
 
         if self.crossencoder:
             # pylint: disable=E1102
-            return self.crossencoder(query, texts, multilabel, labels=labels)
+            return self.crossencoder(query, texts, multilabel, labels=labels, **kwargs)
 
         if self.lateencoder:
             return self.lateencoder(query, texts, **kwargs)
