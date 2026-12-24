@@ -5,25 +5,30 @@ Image module
 from io import BytesIO
 
 
-def imagebytes(image):
+class ImageBytes:
     """
-    Converts an image to compressed binary content, using the original image's algorithm.
-
-    Args:
-        image: input PIL image
-
-    Returns:
-        image as bytes
+    Converts images to bytes.
     """
 
-    # Create byte stream
-    output = BytesIO()
+    def encode(self, image):
+        """
+        Encodes an image as compressed binary content, using the original image's algorithm.
 
-    # Write image to byte stream. Images created or modified in memory don't have a format, use lossless PNG for those.
-    # Only JPEG images with quantization tables support quality="keep".
-    fmt = image.format if image.format else "PNG"
-    kwargs = {"quality": "keep"} if fmt == "JPEG" and getattr(image, "quantization", None) else {}
-    image.save(output, format=fmt, **kwargs)
+        Args:
+            image: input PIL image
 
-    # Return byte array
-    return output.getvalue()
+        Returns:
+            image as bytes
+        """
+
+        # Create byte stream
+        output = BytesIO()
+
+        # Write image to byte stream. Images created or modified in memory don't have a format, use lossless PNG for those.
+        # Only JPEG images with quantization tables support quality="keep".
+        fmt = image.format if image.format else "PNG"
+        kwargs = {"quality": "keep"} if fmt == "JPEG" and getattr(image, "quantization", None) else {}
+        image.save(output, format=fmt, **kwargs)
+
+        # Return byte array
+        return output.getvalue()
