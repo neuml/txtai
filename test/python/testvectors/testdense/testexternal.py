@@ -83,6 +83,21 @@ class TestExternal(unittest.TestCase):
                 embeddings.index([("doc", vector, None)], checkpoint=checkpoint)
                 self.assertEqual(embeddings.search(vector, 1), [("doc", 1.0)])
 
+    def testIndexError(self):
+        """
+        Test the temporary vectors file is removed when indexing fails
+        """
+
+        def documents():
+            yield from [(x, np.random.rand(768).astype(np.float32), None) for x in range(500)]
+            raise IOError("Failed to read documents")
+
+        with tempfile.TemporaryDirectory() as directory, patch("tempfile.tempdir", directory):
+            with self.assertRaises(IOError):
+                self.model.index(documents())
+
+            self.assertEqual(os.listdir(directory), [])
+
     def testMethod(self):
         """
         Test method is derived when transform function passed
