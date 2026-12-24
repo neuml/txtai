@@ -427,6 +427,26 @@ class TestEmbeddings(unittest.TestCase):
         self.assertEqual([token for token, _ in tokens], ["bright", "sky"])
         self.assertTrue(np.allclose([score for _, score in tokens], [1.4, 0.6]))
 
+    def testExplainObjects(self):
+        """
+        Test explain returns results without text unchanged
+        """
+
+        vectors = {"query": [1.0, 0.0], "bright sky": [0.6, 0.8], "sky": [0.0, 1.0], "bright": [0.8, 0.6], b"object": [0.8, 0.6]}
+
+        def transform(data):
+            return [np.array(vectors[x], dtype=np.float32) for x in data]
+
+        with Embeddings({"method": "external", "transform": transform, "content": True, "objects": True}) as embeddings:
+            embeddings.index([{"id": "text", "text": "bright sky"}, {"id": "object", "object": b"object"}])
+
+            # The best match only has an object
+            results = embeddings.explain("query")
+            self.assertEqual([result["id"] for result in results], ["object", "text"])
+
+            self.assertEqual(results[0], embeddings.search("query", 1)[0])
+            self.assertEqual([token for token, _ in results[1]["tokens"]], ["bright", "sky"])
+
     def testExplainTokenize(self):
         """
         Test explain prepares masked text the same way as the full text

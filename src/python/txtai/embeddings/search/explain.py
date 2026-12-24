@@ -97,6 +97,12 @@ class Explain:
         # Calculate result per input text element
         for result in texts:
             text = result["text"]
+
+            # Results without text (i.e. objects) don't have tokens to explain
+            if text is None:
+                results.append(result)
+                continue
+
             tokens = text if isinstance(text, list) else text.split()
 
             # Create permutations of input text, masking each token to determine importance. Permutations have the same type
