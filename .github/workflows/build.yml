@@ -1,7 +1,10 @@
 # GitHub Actions build workflow
 name: build
 
-on: ["push", "pull_request"]
+on:
+  push:
+    branches: [master]
+  pull_request:
 
 jobs:
   build:
