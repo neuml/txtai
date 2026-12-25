@@ -238,6 +238,13 @@ class TestEmbeddings(unittest.TestCase):
             uid = self.embeddings.search(query, 1)[0][0]
             self.assertEqual(uid, self.embeddings.similarity(text, self.data)[0][0])
 
+        # Sparse and multi-vector indexes search an escaped hyphen without the backslash
+        for config in [{"sparse": "sparse-encoder-testing/splade-bert-tiny-nq"}, {"multivector": {"path": "neuml/colbert-bert-tiny"}}]:
+            embeddings = Embeddings(config)
+            embeddings.index([(uid, text, None) for uid, text in enumerate(self.data)])
+            index = embeddings.scoring if embeddings.scoring else embeddings.multivector
+            self.assertEqual(embeddings.search("\\-lottery ticket"), index.batchsearch(["-lottery ticket"], 3)[0])
+
         # Dissimilar search with SQL
         embeddings = Embeddings({"path": "sentence-transformers/nli-mpnet-base-v2", "content": True})
         embeddings.index([(uid, text, None) for uid, text in enumerate(self.data)])

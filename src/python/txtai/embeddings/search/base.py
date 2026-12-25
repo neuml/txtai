@@ -115,7 +115,7 @@ class Search:
 
         # Use stored multi-vectors only when no dense or sparse index is available
         if self.multivector and not self.ann and not self.scoring:
-            results = self.multivector.batchsearch(queries, limit)
+            results = self.multivector.batchsearch([self.negate(query)[0] for query in queries], limit)
             return self.resolve([[(i, score) for i, score in result if score > 0] for result in results])
 
         # Run against base indexes
@@ -162,10 +162,6 @@ class Search:
         if not self.indexes or index not in self.indexes:
             raise IndexNotFoundError(f"Index '{index}' not found")
 
-        # Index-only searches (graph indexing) search the query as-is, escape a leading hyphen for the subindex
-        if self.indexonly:
-            queries = [f"\\{query}" if isinstance(query, str) and query.startswith("-") else query for query in queries]
-
         # Run subindex search
         results = self.indexes[index].batchsearch(queries, limit, weights)
         return self.resolve(results)
@@ -210,8 +206,7 @@ class Search:
 
     def negate(self, query):
         """
-        Parses a leading "-" from a query. A backslash escapes the "-". Index-only searches (graph indexing)
-        search the query as-is.
+        Parses a leading "-" from a query. A backslash escapes the "-".
 
         Args:
             query: input query
@@ -220,7 +215,7 @@ class Search:
             (query, True) for a dissimilar query, (query, False) otherwise
         """
 
-        if isinstance(query, str) and not self.indexonly:
+        if isinstance(query, str):
             if query.startswith("\\-"):
                 return query[1:], False
             if len(query) > 1 and query[0] == "-" and not query[1].isspace():
@@ -240,8 +235,8 @@ class Search:
             list of (id, score) per query
         """
 
-        # Search sparse index
-        results = self.scoring.batchsearch(queries, limit)
+        # Search sparse index, escaped hyphens are searched without the backslash
+        results = self.scoring.batchsearch([self.negate(query)[0] for query in queries], limit)
 
         # Require scores to be greater than 0
         results = [[(i, score) for i, score in r if score > 0] for r in results]
