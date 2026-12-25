@@ -37,8 +37,7 @@ class BM25(TFIDF):
         return np.log(1 + (self.total - freq + 0.5) / (freq + 0.5))
 
     def score(self, freq, idf, length):
-        # No documents indexed (or all deleted), avgdl is 0 and there
-        # is nothing to score against
+        # No documents indexed
         if not self.avgdl:
             return idf * 0
 
