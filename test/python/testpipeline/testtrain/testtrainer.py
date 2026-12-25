@@ -4,6 +4,7 @@ Trainer module tests
 
 # pylint: disable=too-many-public-methods
 
+import copy
 import json
 import os
 import tempfile
@@ -14,11 +15,12 @@ import numpy as np
 import pandas as pd
 import torch
 
-from transformers import AutoTokenizer, AutoModelForSequenceClassification
+from transformers import AutoTokenizer, AutoModelForSequenceClassification, BertConfig, BertForSequenceClassification
 
 from txtai.data import Data, Questions as QuestionsData, Sequences as SequencesData, Texts
 from txtai.models import Lemur, Models, PoolingFactory
 from txtai.pipeline import HFTrainer, Labels, LemurTrainer, Questions, Sequences
+from txtai.pipeline.train.hftrainer import DistillationTrainer, TrainingArguments
 
 
 class TestTrainer(unittest.TestCase):
@@ -226,6 +228,52 @@ class TestTrainer(unittest.TestCase):
 
         labels = Labels((model, tokenizer), dynamic=False)
         self.assertEqual(labels("cat")[0][0], 1)
+
+    def testKDAccumulation(self):
+        """
+        Test knowledge distillation takes the same step with and without gradient accumulation
+        """
+
+        config = BertConfig(
+            vocab_size=20,
+            hidden_size=16,
+            num_hidden_layers=1,
+            num_attention_heads=2,
+            intermediate_size=16,
+            hidden_dropout_prob=0.0,
+            attention_probs_dropout_prob=0.0,
+        )
+        student, teacher = BertForSequenceClassification(config), BertForSequenceClassification(config)
+        data = [{"input_ids": [x + 1, x + 2, x + 3], "labels": x % 2} for x in range(4)]
+
+        weights, losses = [], []
+        for batch, steps in [(4, 1), (2, 2), (1, 4)]:
+            trainer = DistillationTrainer(
+                model=copy.deepcopy(student),
+                args=TrainingArguments(
+                    output_dir="",
+                    save_strategy="no",
+                    report_to="none",
+                    use_cpu=True,
+                    optim="sgd",
+                    learning_rate=1.0,
+                    max_steps=1,
+                    logging_steps=1,
+                    per_device_train_batch_size=batch,
+                    gradient_accumulation_steps=steps,
+                ),
+                train_dataset=data,
+                teacher=teacher,
+                distillation=(1.0, 0.5),
+            )
+            trainer.train()
+
+            weights.append(trainer.model.classifier.weight.detach() - student.classifier.weight.detach())
+            losses.append(float(trainer.state.log_history[0]["loss"]))
+
+        for x in range(1, len(weights)):
+            self.assertTrue(torch.allclose(weights[x], weights[0], rtol=1e-2, atol=1e-8))
+            self.assertAlmostEqual(losses[x], losses[0], places=3)
 
     def testLemurCenterMeanValidation(self):
         """
