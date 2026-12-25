@@ -46,7 +46,7 @@ class Tokenizer(Pipeline):
             text: input text
             lowercase: lower cases all tokens if True, defaults to True
             emoji: tokenize emoji in text if True, defaults to True
-            alphanum: requires 2+ character alphanumeric tokens if True, defaults to True
+            alphanum: requires 2+ character alphanumeric tokens if True, defaults to True, not applied with whitespace, regexp or ngrams
             stopwords: removes provided stop words if a list, tuple, set or frozenset; removes default English stop words if True, defaults to True
             whitespace: tokenize on whitespace if True, defaults to False
             regexp: tokenize using the provided regular expression, defaults to None
@@ -55,6 +55,9 @@ class Tokenizer(Pipeline):
         Returns:
             list of tokens
         """
+
+        # The alphanumeric filter is only the default, a requested segmentation method replaces it
+        alphanum = alphanum and not (whitespace or regexp or ngrams)
 
         # Create a tokenizer with backwards compatible settings
         return Tokenizer(lowercase, emoji, alphanum, stopwords, whitespace, regexp, ngrams)(text)

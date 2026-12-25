@@ -12,6 +12,15 @@ class TestTokenizer(unittest.TestCase):
     Tokenizer tests.
     """
 
+    def testAlphanumOverride(self):
+        """
+        Test a segmentation method passed to the static method replaces the alphanumeric default
+        """
+
+        self.assertEqual(Tokenizer.tokenize("Hello, World! x 42", whitespace=True), ["hello,", "world!", "x", "42"])
+        self.assertEqual(Tokenizer.tokenize("Hello, World! x 42", regexp=r"\w+"), ["hello", "world", "x", "42"])
+        self.assertEqual(Tokenizer.tokenize("NGRAM", ngrams=3), ["ngr", "gra", "ram"])
+
     def testAlphanumTokenize(self):
         """
         Test alphanumeric tokenization
