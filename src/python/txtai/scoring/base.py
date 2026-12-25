@@ -177,6 +177,19 @@ class Scoring:
 
         return not self.issparse()
 
+    def escape(self, query):
+        """
+        Escapes query operators to search a query as-is. Defaults to no operators.
+
+        Args:
+            query: input query
+
+        Returns:
+            query with query operators escaped
+        """
+
+        return query
+
     def isnormalized(self):
         """
         Check if this scoring instance returns normalized scores.
