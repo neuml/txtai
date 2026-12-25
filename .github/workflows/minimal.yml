@@ -1,7 +1,7 @@
 # GitHub Actions minimal build
 name: minimal
 
-on: ["push", "pull_request"]
+on: ["push", "pull_request", "merge_group"]
 
 jobs:
   minimal:
