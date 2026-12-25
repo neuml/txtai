@@ -87,6 +87,10 @@ class Zvec(ANN):
             self.backend.delete([str(uid) for uid in ids])
 
     def search(self, queries, limit):
+        # Nonpositive limits have no matches
+        if limit <= 0:
+            return [[] for _ in queries]
+
         # Lookup search settings
         param = self.queryparam()
 

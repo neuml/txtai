@@ -135,11 +135,11 @@ class IVFSparse(ANN):
         self.metadata()
 
     def delete(self, ids):
-        # Set index ids as deleted, ignoring ids that were never indexed and ids already marked deleted
+        # Set index ids as deleted, ignoring ids outside the array and ids already marked deleted
         # Ids are stored as int, the deletes list is serialized with msgpack
         size, deletes = self.size(), set(self.deletes)
         for x in ids:
-            if x < size and x not in deletes:
+            if 0 <= x < size and x not in deletes:
                 self.deletes.append(int(x))
                 deletes.add(int(x))
 

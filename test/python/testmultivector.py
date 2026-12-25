@@ -619,6 +619,27 @@ class TestMultiVector(unittest.TestCase):
             np.testing.assert_array_equal(store.scales, scales)
             np.testing.assert_array_equal(store.offsets, offsets)
 
+    def testNonPositiveLimit(self):
+        """
+        Test nonpositive limits return empty results without encoding queries
+        """
+
+        documents = [("a", "east"), ("b", "north"), ("c", "west")]
+
+        for content, backend in product([False, True], ("numpy", "torch")):
+            with self.subTest(content=content, backend=backend), self.localvectors(content, backend) as embeddings:
+                embeddings.index(documents)
+                store = embeddings.multivector
+                store.encoder.model.encode.reset_mock()
+
+                for limit in [0, -1, -10]:
+                    self.assertEqual(embeddings.search("east", limit), [])
+                    self.assertEqual(embeddings.batchsearch(["east", "north"], limit), [[], []])
+                    self.assertEqual(store.search("east", limit), [])
+                    self.assertEqual(store.batchsearch(["east", "north"], limit), [[], []])
+
+                store.encoder.model.encode.assert_not_called()
+
     def testNotImplemented(self):
         """
         Test exceptions for non-implemented multi-vector methods
@@ -660,7 +681,7 @@ class TestMultiVector(unittest.TestCase):
                             self.assertResults(self.results(embeddings, rows), single, 1e-6)
                         with patch.object(store, "batchsize", 2), patch.object(store.encoder, "score", wraps=store.encoder.score) as score:
                             actual = embeddings.batchsearch(queries, limit)
-                            self.assertEqual(score.call_count, 3)
+                            self.assertEqual(score.call_count, 3 if limit > 0 else 0)
                             self.assertTrue(all(call.args[1].shape[0] <= 2 for call in score.call_args_list))
                             self.assertResults(store.search(queries[0], limit), expected[0])
                         self.assertEqual(len(actual), len(queries))

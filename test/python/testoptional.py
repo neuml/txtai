@@ -422,10 +422,13 @@ class TestOptional(unittest.TestCase):
 
     def testSerialize(self):
         """
-        Test missing msgpack dependency
+        Test missing serialization dependencies
         """
 
-        from txtai.serialize import MessagePack
+        from txtai.serialize import Image, MessagePack
+
+        with self.assertRaises(ImportError):
+            Image()
 
         with self.assertRaises(ImportError):
             MessagePack()

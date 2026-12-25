@@ -631,6 +631,20 @@ class TestSQL(unittest.TestCase):
         self.assertSql("orderby", prefix + "order by id desc", "s.id desc")
         self.assertSql("orderby", prefix + "order by id asc, text desc", "s.id asc, text desc")
 
+    def testOrderbyNulls(self):
+        """
+        Test order by nulls first/last modifiers
+        """
+
+        self.assertSql("orderby", "select text from txtai order by text nulls last", "text nulls last")
+        self.assertSql("orderby", "select text from txtai order by text nulls first", "text nulls first")
+        self.assertSql("orderby", "select text from txtai order by text desc nulls last", "text desc nulls last")
+        self.assertSql("orderby", "select text from txtai order by text asc nulls first", "text asc nulls first")
+        self.assertSql("orderby", "select text from txtai order by lower(text) nulls last", "lower(text) nulls last")
+
+        # Nulls modifiers are not column references, the query runs as typed
+        self.db.search("select text from txtai order by text nulls last")
+
     def testSelectBasic(self):
         """
         Test basic select clauses
@@ -703,6 +717,11 @@ class TestSQL(unittest.TestCase):
         self.assertSql("similar", prefix + 'where similar("don\'t stop")', [["don't stop"]])
         self.assertSql("similar", prefix + "where similar('say \"hi\"')", [['say "hi"']])
 
+        # Escaped quotes in single-quoted literals are unescaped
+        self.assertSql("similar", prefix + "where similar('don''t stop')", [["don't stop"]])
+        self.assertSql("similar", prefix + "where similar('don''t', 100, 'users'' index')", [["don't", "100", "users' index"]])
+        self.assertSql("similar", prefix + "where similar('a''''b') and similar(\"a''b\")", [["a''b"], ["a''b"]])
+
         self.assertSql("where", prefix + "where coalesce(similar('abc'), similar('abc'))", "coalesce(__SIMILAR__0, __SIMILAR__1)")
         self.assertSql("similar", prefix + "where coalesce(similar('abc'), similar('abc'))", [["abc"], ["abc"]])
 
@@ -718,6 +737,34 @@ class TestSQL(unittest.TestCase):
         self.assertSql("select", "select id from txtai; ", "s.id")
         self.assertSql("select", "select id from txtai;\n", "s.id")
         self.assertSql("select", " ; select id from txtai", "s.id")
+
+    def testUnicode(self):
+        """
+        Test names with non-ASCII characters
+        """
+
+        prefix = "select * from txtai "
+
+        # Columns
+        self.assertSql("select", "select größe from txtai", "json_extract(data, '$.größe') as \"größe\"")
+        self.assertSql("select", "select id, 标题 from txtai", "s.id, json_extract(data, '$.标题') as \"标题\"")
+        self.assertSql("select", "select max(größe) from txtai", "max(json_extract(data, '$.größe')) as \"max(größe)\"")
+        self.assertSql(
+            "where", prefix + "where größe >= 5 and 标题 = 'é'", "json_extract(data, '$.größe') >= 5 and json_extract(data, '$.标题') = 'é'"
+        )
+        self.assertSql("orderby", prefix + "order by größe desc", "json_extract(data, '$.größe') desc")
+
+        # Combining marks are part of the name
+        self.assertSql("where", prefix + "where हिन्दी = 1", "json_extract(data, '$.हिन्दी') = 1")
+
+        # Brackets, aliases and bind parameters
+        self.assertSql("select", "select [größe cm] from txtai", "json_extract(data, '$.größe cm') as \"größe cm\"")
+        self.assertSql("select", "select text as título from txtai", "text as título")
+        self.assertSql("orderby", "select text as título from txtai order by título", "título")
+        self.assertSql("where", prefix + "where a = :größe", "json_extract(data, '$.a') = :größe")
+
+        # Unquoted similar parameters
+        self.assertSql("similar", prefix + "where similar(größe, 5)", [["größe", "5"]])
 
     def testUnterminated(self):
         """

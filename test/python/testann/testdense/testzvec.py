@@ -105,3 +105,19 @@ class TestZvec(DenseTest):
         ann = ANNFactory.create({"backend": "zvec", "dimensions": 8, "zvec": {"index": "unknown"}})
         with self.assertRaises(ValueError):
             ann.index(np.random.rand(4, 8).astype(np.float32))
+
+    def testZvecNonPositiveLimit(self):
+        """
+        Test Zvec with zero and negative limits
+        """
+
+        # Generate query vectors
+        queries = np.random.rand(2, 240).astype(np.float32)
+        self.normalize(queries)
+
+        model = self.backend("zvec", length=100)
+
+        for limit in (0, -1):
+            with self.subTest(limit=limit):
+                self.assertEqual(model.search(queries[:1], limit), [[]])
+                self.assertEqual(model.search(queries, limit), [[], []])

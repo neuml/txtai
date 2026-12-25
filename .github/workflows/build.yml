@@ -66,6 +66,7 @@ jobs:
         env:
           HF_HUB_ETAG_TIMEOUT: 100
           HF_HUB_DOWNLOAD_TIMEOUT: 100
+          TIKA_SERVER_JAR: "https://maven-central.storage-download.googleapis.com/maven2/org/apache/tika/tika-server-standard/3.3.2/tika-server-standard-3.3.2.jar"
           JAVA_TOOL_OPTIONS: "-Xmx1g"
           DOCLING_DEVICE: "cpu"
           DOCLING_INFERENCE_COMPILE_TORCH_MODELS: false

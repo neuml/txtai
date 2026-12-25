@@ -54,6 +54,39 @@ class TestGGML(DenseTest):
         ann.load(index)
         self.assertEqual(ann.count(), 99)
 
+    def testGGMLDeleteInvalid(self):
+        """
+        Test GGML ignores negative and out of range delete ids
+        """
+
+        ann = ANNFactory.create({"backend": "ggml", "ggml": {"gpu": False}})
+
+        # Generate and index dummy data
+        data = np.random.rand(10, 256).astype(np.float32)
+        ann.index(data)
+
+        # Deleting negative or out of range ids is a no-op and must not affect live rows
+        query = data[9:10]
+        score = dict(ann.search(query, 10)[0])[9]
+        self.assertGreater(score, 0)
+        ann.delete([-1, -11, 10])
+        self.assertEqual(ann.count(), 10)
+        self.assertEqual(ann.backend.deletes, [])
+        self.assertAlmostEqual(dict(ann.search(query, 10)[0])[9], score, places=5)
+
+        # Valid ids are still deleted when mixed with negative or out of range ids
+        ann.delete([1, -2, 10])
+        self.assertEqual(ann.count(), 9)
+        self.assertEqual(ann.backend.deletes, [1])
+        self.assertAlmostEqual(dict(ann.search(query, 10)[0])[9], score, places=5)
+
+        # Save and reload preserves only valid deletes
+        index = os.path.join(tempfile.gettempdir(), "ggml.deletes.invalid")
+        ann.save(index)
+        ann.load(index)
+        self.assertEqual(ann.count(), 9)
+        self.assertEqual(ann.backend.deletes, [1])
+
     def testGGMLEmpty(self):
         """
         Test GGML backend with an empty index

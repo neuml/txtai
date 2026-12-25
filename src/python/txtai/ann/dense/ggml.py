@@ -75,8 +75,8 @@ class GGML(ANN):
         # Map results to [(id, score)]
         results = []
         for x, score in enumerate(scores):
-            # Add results
-            results.append(list(zip(ids[x].tolist(), score[ids[x]].tolist())))
+            # Add results, deleted rows are not returned
+            results.append([(i, s) for i, s in zip(ids[x].tolist(), score[ids[x]].tolist()) if s != -np.inf])
 
         return results
 
@@ -248,7 +248,7 @@ class GGMLTensors:
 
         # Set index ids as deleted, ignoring ids outside the array and ids already marked deleted
         for x in ids:
-            if x < rows and x not in deletes:
+            if 0 <= x < rows and x not in deletes:
                 self.deletes.append(x)
                 deletes.add(x)
 
@@ -284,8 +284,8 @@ class GGMLTensors:
             results = np.zeros((batch.shape[0], size), dtype=np.float32)
             ggml.ggml_backend_tensor_get(self.output, ctypes.cast(results.ctypes.data, ctypes.c_void_p), 0, results.nbytes)
 
-            # Clear deleted rows and add results
-            results[:, self.deletes] = 0
+            # Rank deleted rows last and add results
+            results[:, self.deletes] = -np.inf
             batches.append(results)
 
         # Combine batches and return as single result

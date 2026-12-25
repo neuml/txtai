@@ -146,6 +146,34 @@ class TestIVFSparse(SparseTest):
         self.assertEqual(ann.search(data[:1], 3), [[]])
         ann.close()
 
+    def testIVFSparseDeleteInvalid(self):
+        """
+        Test IVFSparse ignores negative and out of range delete ids
+        """
+
+        data = self.generate(10, 30522)
+        path = os.path.join(tempfile.gettempdir(), "ivfsparse.deletes.invalid")
+        ann = SparseANNFactory.create({"backend": "ivfsparse"})
+        ann.index(data)
+
+        # Negative and out of range ids are ignored
+        ann.delete([-1, -11, 10])
+        self.assertEqual(ann.count(), 10)
+        self.assertEqual(ann.deletes, [])
+
+        # Valid ids are still deleted when mixed with invalid ids
+        ann.delete([1, -2, 10])
+        self.assertEqual(ann.count(), 9)
+        self.assertEqual(ann.deletes, [1])
+
+        # Save and reload preserves only valid deletes
+        ann.save(path)
+        ann.load(path)
+        self.assertEqual(ann.count(), 9)
+        self.assertEqual(ann.deletes, [1])
+
+        ann.close()
+
     def testIVFSparseMixedDtypes(self):
         """
         Test float32 and float64 queries after appending float64 rows

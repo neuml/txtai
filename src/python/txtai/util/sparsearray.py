@@ -60,6 +60,9 @@ class SparseArray:
             array: sparse array
         """
 
+        # The loader interprets indices and indptr as CSR row data.
+        array = array.tocsr()
+
         # Save sparse array to file
         for x in [array.data, array.indices, array.indptr, array.shape]:
             np.save(f, x, allow_pickle=False)

@@ -3,6 +3,7 @@ Encoding module tests
 """
 
 import base64
+import json
 import os
 import tempfile
 import unittest
@@ -18,7 +19,7 @@ import PIL
 from fastapi.testclient import TestClient
 
 from txtai.api import application
-from txtai.api.responses import JSONEncoder
+from txtai.api.responses import JSONEncoder, JSONResponse, MessagePackResponse
 
 # pylint: disable=C0411
 from utils import Utils
@@ -69,6 +70,36 @@ class TestEncoding(unittest.TestCase):
         """
 
         cls.client = TestEncoding.start(INDEX % ("True", "image"))
+
+    def testImageFormats(self):
+        """
+        Test encoding WebP images and images without a format
+        """
+
+        # Convert image to WebP
+        buffer = BytesIO()
+        PIL.Image.new("RGB", (8, 8), (10, 20, 30)).save(buffer, format="WEBP")
+
+        # Recreate model with image encoding and add image
+        self.client = TestEncoding.start(INDEX % ("True", "image"))
+        self.client.post("addimage", data={"uid": "webp"}, files={"data": buffer.getvalue()})
+        self.client.get("index")
+
+        query = urllib.parse.quote_plus("select id, object from txtai limit 1")
+        results = self.client.get(f"search?query={query}").json()
+        self.assertEqual(PIL.Image.open(BytesIO(base64.b64decode(results[0]["object"]))).format, "WEBP")
+
+        # Test with messagepack encoding
+        results = self.client.get(f"search?query={query}", headers={"Accept": "application/msgpack"}).content
+        results = msgpack.unpackb(results)
+        self.assertEqual(PIL.Image.open(BytesIO(results[0]["object"])).format, "WEBP")
+
+        # Images created in memory don't have a format and are encoded as PNG
+        image = PIL.Image.new("RGB", (8, 8), (10, 20, 30))
+        for response in [JSONResponse, MessagePackResponse]:
+            data = response([image]).body
+            data = base64.b64decode(json.loads(data)[0]) if response == JSONResponse else msgpack.unpackb(data)[0]
+            self.assertEqual(PIL.Image.open(BytesIO(data)).format, "PNG")
 
     def testImages(self):
         """

@@ -62,6 +62,10 @@ class TurboVec(ANN):
             self.backend.remove(uid)
 
     def search(self, queries, limit):
+        # Nonpositive limits have no matches
+        if limit <= 0:
+            return [[] for _ in queries]
+
         # Run the query
         scores, ids = self.backend.search(queries=queries, k=limit)
 

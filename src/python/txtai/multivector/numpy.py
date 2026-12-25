@@ -226,7 +226,7 @@ class NumPy(MultiVector):
         """
 
         results = [[] for _ in queries]
-        if len(self.tokens) == 0 or not queries:
+        if len(self.tokens) == 0 or not queries or (limit is not None and limit <= 0):
             return results
 
         queries = self.encoder.encode(queries, "query")

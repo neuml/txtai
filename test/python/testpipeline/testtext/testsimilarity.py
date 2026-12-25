@@ -165,6 +165,11 @@ class TestSimilarity(unittest.TestCase):
             self.assertEqual([uid for uid, _ in results], [uid for uid, _ in similarity(query, self.data)[:3]])
             self.assertEqual(scores, sorted(scores, reverse=True))
 
+        # Nonpositive limits return empty results across single and batch calls
+        for limit in [0, -1, -10]:
+            self.assertEqual(similarity(queries[0], self.data, limit=limit), [])
+            self.assertEqual(similarity(queries, self.data, limit=limit), [[], []])
+
     def testLateEncoderPadding(self):
         """
         Test late-encoder scores don't change with data batch padding

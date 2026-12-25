@@ -776,6 +776,35 @@ class TestGraph(unittest.TestCase):
         )
         self.assertEqual(len(results[0]), 3)
 
+    def testSearchBatchLimit(self):
+        """
+        Test each graph query in a batch keeps its own limit
+        """
+
+        embeddings = Embeddings({"keyword": True, "content": True, "graph": True})
+        embeddings.index([f"{word} pie" for word in ["apple", "banana", "cherry", "date", "elder", "fig"]])
+
+        # The largest query limit must not be applied to the other queries in the batch
+        queries = [
+            "MATCH (A) WHERE SIMILAR(A, 'pie') RETURN A.id LIMIT 5",
+            "MATCH (A) WHERE SIMILAR(A, 'pie') RETURN A.id",
+            "MATCH (A) RETURN A.id",
+            "MATCH (A) RETURN A.id LIMIT 1",
+        ]
+        results = embeddings.batchsearch(queries, 2)
+
+        self.assertEqual([len(result) for result in results], [5, 2, 2, 1])
+        self.assertEqual(results, [embeddings.search(query, 2) for query in queries])
+
+        # Graph results
+        results = embeddings.batchsearch([query.replace("A.id", "A") for query in queries], 2, graph=True)
+        self.assertEqual([result.count() for result in results], [5, 2, 2, 1])
+
+        # Empty batch
+        self.assertEqual(embeddings.batchsearch([], 2), [])
+
+        embeddings.close()
+
     def testSearchGraphPath(self):
         """
         Test path search returning a graph keeps node id 0
