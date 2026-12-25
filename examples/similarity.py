@@ -53,7 +53,7 @@ class Application:
             st.write(data[uid])
 
 
-@st.cache(allow_output_mutation=True)
+@st.cache_resource
 def create():
     """
     Creates and caches a Streamlit application.
