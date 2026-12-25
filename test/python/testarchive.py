@@ -87,6 +87,28 @@ class TestArchive(unittest.TestCase):
             path = os.path.join(archive.path(), "dir", "test")
             self.assertTrue(os.path.exists(path))
 
+    def testEmptyDirectory(self):
+        """
+        Test empty directories are preserved in compressed files
+        """
+
+        for extension in ["tar", "zip"]:
+            with tempfile.TemporaryDirectory() as directory:
+                source = os.path.join(directory, "source")
+                os.makedirs(os.path.join(source, "empty", "nested"))
+                os.makedirs(os.path.join(source, "full"))
+                with open(os.path.join(source, "full", "test"), "w", encoding="utf-8") as f:
+                    f.write("test")
+
+                path = os.path.join(directory, f"empty.{extension}")
+                ArchiveFactory.create(source).save(path)
+
+                output = os.path.join(directory, "output")
+                ArchiveFactory.create(output).load(path)
+
+                self.assertTrue(os.path.isdir(os.path.join(output, "empty", "nested")))
+                self.assertTrue(os.path.isfile(os.path.join(output, "full", "test")))
+
     def testInvalidTarLink(self):
         """
         Test invalid tar file with symlinks
