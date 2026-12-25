@@ -2,7 +2,7 @@
 Graph module
 """
 
-from collections import Counter
+from collections import Counter, deque
 
 from .topics import Topics
 
@@ -759,12 +759,25 @@ class Graph:
         """
         Infers topics for all nodes with an "updated" attribute. This method analyzes the direct node
         neighbors and set the most commonly occurring topic and category for each node.
+
+        A node can be connected to a topic through other nodes without one. When a node gets a topic, its neighbors
+        that still have no topic are checked again.
         """
 
-        # Iterate over nodes missing topic attribute (only occurs for new nodes)
-        for node in self.scan(attribute="updated"):
+        # Iterate over updated nodes
+        nodes = deque(self.scan(attribute="updated"))
+        queued = set(nodes)
+
+        while nodes:
+            node = nodes.popleft()
+            queued.remove(node)
+
             # Remove updated attribute
             self.removeattribute(node, "updated")
+
+            # Skip nodes that got a topic when the last upsert rebuilt all topics
+            if self.attribute(node, "topic"):
+                continue
 
             # Get list of neighboring nodes
             ids = self.edges(node)
@@ -784,6 +797,11 @@ class Graph:
                 category = self.commonattribute([x for x in ids if self.attribute(x, "topic") == topic], "category")
                 if category:
                     self.addattribute(node, "category", category)
+
+                # Check neighbors without a topic again
+                neighbors = [x for x in ids if x not in queued and not self.attribute(x, "topic")]
+                queued.update(neighbors)
+                nodes.extend(neighbors)
 
     def commonattribute(self, ids, attribute):
         """

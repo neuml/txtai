@@ -486,6 +486,40 @@ class TestGraph(unittest.TestCase):
         self.assertEqual(graph.attribute(1, "category"), "c")
         self.assertIsNone(graph.attribute(4, "topic"))
 
+    def testInferTopicsConnected(self):
+        """
+        Test inferring topics for nodes connected to a topic through other nodes without a topic
+        """
+
+        # Node 0 has a topic, nodes 1-5 are only connected to it through node 6, nodes 7-8 are only connected to each other
+        edges = [(6, 0), (5, 6), (4, 5), (3, 4), (2, 3), (2, 6), (1, 2), (7, 8)]
+        for order in [range(2, 9), range(8, 1, -1)]:
+            with self.subTest(order=order):
+                graph = GraphFactory.create({"backend": "networkx"})
+                graph.initialize()
+                graph.topics = {"t": [0]}
+
+                # Existing nodes, node 1 had no connections to a topic when it was added
+                graph.addnode(0, topic="t", topicrank=0, category="c")
+                graph.addnode(1)
+
+                # New nodes
+                for x in order:
+                    graph.addnode(x, updated=True)
+                for x, y in edges:
+                    graph.addedge(x, y)
+
+                graph.infertopics()
+
+                # Test all connected nodes are in the topic once, with matching node attributes
+                self.assertEqual(sorted(graph.topics["t"]), list(range(7)))
+                for rank, x in enumerate(graph.topics["t"]):
+                    self.assertEqual([graph.attribute(x, name) for name in ("topic", "topicrank", "category")], ["t", rank, "c"])
+
+                # Test nodes not connected to a topic
+                self.assertEqual([graph.attribute(x, "topic") for x in (7, 8)], [None, None])
+                self.assertEqual(list(graph.scan(attribute="updated")), [])
+
     @patch.dict(os.environ, {"ALLOW_PICKLE": "True"})
     def testLegacy(self):
         """
@@ -1059,3 +1093,20 @@ class TestGraph(unittest.TestCase):
         self.assertEqual(graph.edgecount(), 2)
         self.assertEqual(sum((len(graph.topics[x]) for x in graph.topics)), 6)
         self.assertEqual(len(graph.categories), 5)
+
+    def testUpsertTopics(self):
+        """
+        Test documents have a single topic when upserting after all documents are replaced
+        """
+
+        # Create an index, replace all documents and add a new one
+        self.embeddings.index([(uid, text, None) for uid, text in enumerate(self.data)])
+        self.embeddings.upsert([(uid, f"{text} today", None) for uid, text in enumerate(self.data)])
+        self.embeddings.upsert([(len(self.data), "Lottery ticket wins huge profits", None)])
+
+        # Validate each document is only in the topic set on its node
+        graph = self.embeddings.graph
+        nodes = [(node, topic, rank) for topic, ids in graph.topics.items() for rank, node in enumerate(ids)]
+        self.assertEqual(len(nodes), len({node for node, _, _ in nodes}))
+        for node, topic, rank in nodes:
+            self.assertEqual((graph.attribute(node, "topic"), graph.attribute(node, "topicrank")), (topic, rank))
