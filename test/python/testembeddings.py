@@ -252,15 +252,17 @@ class TestEmbeddings(unittest.TestCase):
             self.assertEqual(embeddings.search("-lottery ticket", 1)[0][0], 3)
             self.assertEqual(embeddings.search("wins -lottery", weights=0), [])
 
-        # Dissimilar search is not supported with sparse vectors or scalar quantization
-        for config in [
-            {"sparse": "sparse-encoder-testing/splade-bert-tiny-nq"},
-            {"path": "sentence-transformers/nli-mpnet-base-v2", "quantize": 1},
-        ]:
-            embeddings = Embeddings(config)
-            embeddings.index([(uid, text, None) for uid, text in enumerate(self.data)])
-            with self.assertRaises(ValueError):
-                embeddings.search("-lottery ticket", 1)
+        # Sparse vectors search and index graphs with the query as-is
+        embeddings = Embeddings({"sparse": "sparse-encoder-testing/splade-bert-tiny-nq", "graph": {"approximate": False}})
+        embeddings.index([(uid, f"-{text}", None) for uid, text in enumerate(self.data)])
+        results = dict(embeddings.search(f"-{self.data[4]}", 10))
+        self.assertAlmostEqual(embeddings.graph.edges(4)[0]["weight"], results[0], places=4)
+
+        # Dissimilar search is not supported with scalar quantization
+        embeddings = Embeddings({"path": "sentence-transformers/nli-mpnet-base-v2", "quantize": 1})
+        embeddings.index([(uid, text, None) for uid, text in enumerate(self.data)])
+        with self.assertRaises(ValueError):
+            embeddings.search("-lottery ticket", 1)
 
     def testDissimilarDelete(self):
         """

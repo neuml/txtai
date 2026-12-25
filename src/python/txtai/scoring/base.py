@@ -177,15 +177,18 @@ class Scoring:
 
         return not self.issparse()
 
-    def isexclude(self):
+    def escape(self, query):
         """
-        Check if this scoring instance excludes query words that start with "-".
+        Escapes query operators to search a query as-is. Defaults to no operators.
+
+        Args:
+            query: input query
 
         Returns:
-            True if words are excluded, False otherwise
+            query with query operators escaped
         """
 
-        return False
+        return query
 
     def isnormalized(self):
         """
