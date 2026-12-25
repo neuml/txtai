@@ -37,6 +37,10 @@ class BM25(TFIDF):
         return np.log(1 + (self.total - freq + 0.5) / (freq + 0.5))
 
     def score(self, freq, idf, length):
+        # No documents indexed
+        if not self.avgdl:
+            return idf * 0
+
         # Calculate BM25 score
         k = self.k1 * ((1 - self.b) + self.b * length / self.avgdl)
         return idf * (freq * (self.k1 + 1)) / (freq + k)
