@@ -16,7 +16,13 @@ class Zip(Compress):
 
     def pack(self, path, output):
         with ZipFile(output, "w", ZIP_DEFLATED) as zfile:
-            for root, _, files in sorted(os.walk(path)):
+            for root, dirs, files in sorted(os.walk(path)):
+                # Write directory entries so empty directories survive a
+                # pack/unpack round trip, as they do with Tar
+                for d in sorted(dirs):
+                    name = os.path.join(os.path.relpath(root, path), d)
+                    zfile.write(os.path.join(root, d), arcname=name + "/")
+
                 for f in files:
                     # Generate archive name with relative path, if necessary
                     name = os.path.join(os.path.relpath(root, path), f)
