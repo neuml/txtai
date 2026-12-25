@@ -56,6 +56,7 @@ class TestKeyword(unittest.TestCase):
                         self.assertEqual(scoring.batchsearch(queries, 3), expected)
                         self.assertEqual(scoring.batchsearch(queries, 3, threads=1), expected)
                         self.assertEqual(scoring.batchsearch([], 3, threads=4), [])
+                        self.assertEqual(scoring.batchsearch(iter(queries), 3), expected)
 
                         with patch("os.cpu_count", return_value=1):
                             self.assertEqual(scoring.batchsearch(queries, 3, threads=4), expected)
