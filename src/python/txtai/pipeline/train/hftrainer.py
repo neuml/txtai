@@ -425,6 +425,9 @@ class DistillationTrainer(Trainer):
     def __init__(self, *args, teacher=None, distillation=None, **kwargs):
         super().__init__(*args, **kwargs)
 
+        # compute_loss returns a mean loss, the trainer needs to average it across gradient accumulation steps
+        self.model_accepts_loss_kwargs = False
+
         # Move teacher to the same device as the student
         self.teacher = teacher
         self.teacher.eval().to(self.model.device)

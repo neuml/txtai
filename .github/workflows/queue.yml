@@ -1,0 +1,10 @@
+# GitHub Actions merge queue check
+name: queue
+
+on: ["merge_group"]
+
+jobs:
+  queue:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "PR added to merge queue successfully"
