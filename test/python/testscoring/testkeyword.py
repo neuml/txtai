@@ -7,6 +7,7 @@ import sqlite3
 import tempfile
 import unittest
 
+from multiprocessing.pool import ThreadPool
 from unittest.mock import patch
 
 from txtai.scoring import Normalize, ScoringFactory, Scoring
@@ -34,6 +35,39 @@ class TestKeyword(unittest.TestCase):
         ]
 
         cls.data = [(uid, x, None) for uid, x in enumerate(cls.data)]
+
+    def testBatchSearchThreads(self):
+        """
+        Test that single worker batch searches run inline and pooled batch searches return the same results in query order
+        """
+
+        queries = ["bear", "lottery ticket", "iceberg", "wins", "virus cases", "profits"]
+
+        for method in ["bm25", "tfidf", "sif"]:
+            with self.subTest(method=method):
+                scoring = ScoringFactory.create({"method": method, "terms": True})
+                try:
+                    scoring.index(self.data)
+
+                    # A thread pool must not be created for a single query, a single thread or a single cpu
+                    with patch("txtai.scoring.tfidf.ThreadPool", side_effect=AssertionError("unexpected pool")):
+                        expected = [scoring.search(query, 3) for query in queries]
+                        self.assertEqual(scoring.batchsearch(queries[:1], 3, threads=4), expected[:1])
+                        self.assertEqual(scoring.batchsearch(queries, 3), expected)
+                        self.assertEqual(scoring.batchsearch(queries, 3, threads=1), expected)
+                        self.assertEqual(scoring.batchsearch([], 3, threads=4), [])
+                        self.assertEqual(scoring.batchsearch(iter(queries), 3), expected)
+
+                        with patch("os.cpu_count", return_value=1):
+                            self.assertEqual(scoring.batchsearch(queries, 3, threads=4), expected)
+
+                    # Multiple workers use a pool sized to the number of queries, results stay in query order
+                    with patch("os.cpu_count", return_value=4), patch("txtai.scoring.tfidf.ThreadPool", wraps=ThreadPool) as pool:
+                        self.assertEqual(scoring.batchsearch(queries, 3, threads=8), expected)
+                        self.assertEqual(scoring.batchsearch(queries[:2], 3, threads=8), expected[:2])
+                        self.assertEqual([call.args[0] for call in pool.call_args_list], [4, 2])
+                finally:
+                    scoring.close()
 
     def testBM25(self):
         """
