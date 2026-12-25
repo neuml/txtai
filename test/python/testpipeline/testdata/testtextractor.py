@@ -304,6 +304,24 @@ class TestTextractor(unittest.TestCase):
         html = "<html><body><article><p><span>Test1</span></p><p><span>Test2</span></p></article></body></html>"
         self.assertEqual(textractor(html), ["Test1", "Test2"])
 
+    def testHTMLInlineSpacing(self):
+        """
+        Test whitespace between inline elements separates words
+        """
+
+        textractor = Textractor()
+
+        for html, expected in [
+            ("<p>Hello <b>big</b> <i>world</i></p>", "Hello **big** *world*"),
+            ("<p>See <a href='u'>one</a> <a href='v'>two</a></p>", "See [one](u) [two](v)"),
+            ("<p>Test <b>1</b><br><b>2</b></p>", "Test **1**\n**2**"),
+            ("<p>Test <b>1</b><i>2</i></p>", "Test **1***2*"),
+            ("<h2><span>1.</span>\n  <span>Overview</span></h2>", "## 1. Overview"),
+        ]:
+            with self.subTest(html=html):
+                self.assertEqual(textractor(f"<html><body>{html}</body></html>"), expected)
+                self.assertEqual(textractor(f"<html><body><article><p>Test</p>{html}</article></body></html>").split("\n\n")[-1].strip(), expected)
+
     def testHTMLKoreanEncoding(self):
         """
         Test HTML files whose declared encoding fails to decode are detected with charset-normalizer
