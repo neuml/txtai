@@ -15,7 +15,8 @@ import numpy as np
 import pandas as pd
 import torch
 
-from transformers import AutoTokenizer, AutoModelForSequenceClassification, BertConfig, BertForSequenceClassification
+from transformers import AutoTokenizer, AutoModelForSequenceClassification, BertConfig, BertForMaskedLM, BertForSequenceClassification
+from transformers import GPT2Config, GPT2LMHeadModel
 
 from txtai.data import Data, Questions as QuestionsData, Sequences as SequencesData, Texts
 from txtai.models import Lemur, Models, PoolingFactory
@@ -274,6 +275,48 @@ class TestTrainer(unittest.TestCase):
         for x in range(1, len(weights)):
             self.assertTrue(torch.allclose(weights[x], weights[0], rtol=1e-2, atol=1e-8))
             self.assertAlmostEqual(losses[x], losses[0], places=3)
+
+    def testKDTasks(self):
+        """
+        Test knowledge distillation loss for each label type and language models
+        """
+
+        params = {"vocab_size": 20, "hidden_size": 16, "num_hidden_layers": 1, "num_attention_heads": 2, "intermediate_size": 16}
+        gpt = GPT2Config(vocab_size=20, n_embd=16, n_layer=1, n_head=2, n_positions=8)
+
+        ids = torch.tensor([[4, 5, 6, 7], [8, 9, 10, 0]])
+        tokens = torch.where(ids == 0, -100, ids)
+
+        tests = [
+            ("single label", BertForSequenceClassification(BertConfig(num_labels=3, **params)), torch.tensor([0, 2])),
+            ("multi label", BertForSequenceClassification(BertConfig(num_labels=3, **params)), torch.tensor([[1.0, 0.0, 1.0], [0.0, 0.0, 1.0]])),
+            ("regression", BertForSequenceClassification(BertConfig(num_labels=1, **params)), torch.tensor([0.25, 0.75])),
+            ("language-generation", GPT2LMHeadModel(gpt), tokens),
+            ("language-modeling", BertForMaskedLM(BertConfig(**params)), tokens),
+        ]
+
+        args = TrainingArguments(output_dir="", save_strategy="no", report_to="none", use_cpu=True)
+        for name, model, labels in tests:
+            with self.subTest(name=name):
+                model.eval()
+                inputs = {"input_ids": ids, "attention_mask": (ids != 0).long(), "labels": labels}
+
+                # Without teacher influence, loss is the standard model loss
+                trainer = DistillationTrainer(model=model, args=args, teacher=copy.deepcopy(model), distillation=(2.0, 0.0))
+                loss = trainer.compute_loss(model, dict(inputs))
+                self.assertAlmostEqual(loss.item(), model(**inputs).loss.item(), places=5)
+
+                # Student is the same as the teacher, there is nothing to learn
+                trainer = DistillationTrainer(model=model, args=args, teacher=copy.deepcopy(model), distillation=(2.0, 1.0))
+                trainer.compute_loss(model, dict(inputs)).backward()
+                self.assertLess(max(p.grad.abs().max().item() for p in model.parameters() if p.grad is not None), 1e-5)
+
+                # Padding tokens and labels to ignore don't change the distillation loss
+                if labels.ndim > 1 and labels.shape == ids.shape:
+                    logits, tlogits = torch.rand(2, 4, 20), torch.rand(2, 4, 20)
+                    loss = trainer.distill(logits, tlogits, labels)
+                    tlogits[1, 3] = 100 * torch.rand(20)
+                    self.assertEqual(loss.item(), trainer.distill(logits, tlogits, labels).item())
 
     def testLemurCenterMeanValidation(self):
         """

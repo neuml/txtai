@@ -438,8 +438,8 @@ class DistillationTrainer(Trainer):
     # pylint: disable=W0221,W0613
     def compute_loss(self, model, inputs, return_outputs=False, num_items_in_batch=None):
         """
-        Custom loss function. Computes loss as a blend of the standard cross entropy loss in combination
-        with KLDiv loss from the teacher.
+        Custom loss function. Computes loss as a blend of the student model's standard loss in combination
+        with a distillation loss from the teacher.
 
         Args:
             model: student model
@@ -449,28 +449,56 @@ class DistillationTrainer(Trainer):
             computed loss
         """
 
-        # Extract true labels
-        labels = inputs.pop("labels")
-
-        # Forward pass student
+        # Forward pass student, calculates the standard loss for the label type (hard labels)
         outputs = model(**inputs)
-        logits = outputs.get("logits")
 
         # Forward pass teacher
         with torch.no_grad():
-            toutputs = self.teacher(**inputs)
-            tlogits = toutputs.get("logits")
+            toutputs = self.teacher(**{k: v for k, v in inputs.items() if k != "labels"})
 
-        # Calculate Cross Entropy Loss (hard labels)
-        lossce = torch.nn.functional.cross_entropy(logits, labels)
-
-        # Calculate Distillation Loss (soft labels with temperature)
-        # Scale logits by temperature and calculate KL divergence
-        losskd = torch.nn.KLDivLoss(reduction="batchmean")(
-            torch.nn.functional.log_softmax(logits / self.temperature, dim=-1), torch.nn.functional.softmax(tlogits / self.temperature, dim=-1)
-        ) * (self.temperature**2)
+        # Calculate Distillation Loss (soft labels)
+        losskd = self.distill(outputs.get("logits"), toutputs.get("logits"), inputs["labels"])
 
         # Combine losses
-        loss = (1.0 - self.alpha) * lossce + self.alpha * losskd
+        loss = (1.0 - self.alpha) * outputs.get("loss") + self.alpha * losskd
 
         return (loss, outputs) if return_outputs else loss
+
+    def distill(self, logits, tlogits, labels):
+        """
+        Computes the distillation loss between student and teacher outputs.
+
+        Args:
+            logits: student model logits
+            tlogits: teacher model logits
+            labels: true labels
+
+        Returns:
+            distillation loss
+        """
+
+        # Language models have logits for each token, only keep tokens with a label
+        if logits.ndim > 2:
+            mask = labels != -100
+            logits, tlogits = logits[mask], tlogits[mask]
+
+        # The student forward pass sets the problem type using the labels
+        problem = self.model.config.problem_type
+
+        # Regression outputs are values, compare directly
+        if problem == "regression":
+            return torch.nn.functional.mse_loss(logits, tlogits)
+
+        # Scale logits by temperature
+        logits, tlogits = logits / self.temperature, tlogits / self.temperature
+
+        if problem == "multi_label_classification":
+            # Labels are independent, compare each label probability
+            loss = torch.nn.functional.binary_cross_entropy_with_logits(logits, torch.sigmoid(tlogits))
+        else:
+            # Calculate KL divergence
+            loss = torch.nn.KLDivLoss(reduction="batchmean")(
+                torch.nn.functional.log_softmax(logits, dim=-1), torch.nn.functional.softmax(tlogits, dim=-1)
+            )
+
+        return loss * (self.temperature**2)
