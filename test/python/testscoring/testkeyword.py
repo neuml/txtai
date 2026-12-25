@@ -42,20 +42,6 @@ class TestKeyword(unittest.TestCase):
 
         self.runTests("bm25")
 
-    def testBM25EmptyWeights(self):
-        """
-        Test bm25 weights with no documents indexed
-        """
-
-        # Fresh scoring instance, nothing indexed yet
-        scoring = ScoringFactory.create({"method": "bm25", "terms": True})
-        self.assertEqual(scoring.weights(["apple", "banana"]), [0.0, 0.0])
-
-        # Delete all documents, avgdl resets to 0
-        scoring.index([(0, "apple banana", None)])
-        scoring.delete([0])
-        self.assertEqual(scoring.weights(["apple", "banana"]), [0.0, 0.0])
-
     def testBM25CutoffTie(self):
         """
         Test that a common term can break a tie at the candidate cutoff
@@ -74,6 +60,20 @@ class TestKeyword(unittest.TestCase):
                     self.assertEqual([uid for uid, _ in results], ["winner"])
                 finally:
                     scoring.close()
+
+    def testBM25EmptyWeights(self):
+        """
+        Test bm25 weights with no documents indexed
+        """
+
+        # Fresh scoring instance, nothing indexed yet
+        scoring = ScoringFactory.create({"method": "bm25", "terms": True})
+        self.assertEqual(scoring.weights(["apple", "banana"]), [0.0, 0.0])
+
+        # Delete all documents, avgdl resets to 0
+        scoring.index([(0, "apple banana", None)])
+        scoring.delete([0])
+        self.assertEqual(scoring.weights(["apple", "banana"]), [0.0, 0.0])
 
     def testCustom(self):
         """
