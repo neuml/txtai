@@ -3,7 +3,6 @@ Search module
 """
 
 import logging
-import re
 
 from .errors import IndexNotFoundError
 from .hybrid import Hybrid
@@ -109,11 +108,6 @@ class Search:
         # Run against specified subindex
         if index:
             return self.subindex(queries, limit, weights, index)
-
-        # Dense indexes run dissimilar queries and keyword indexes exclude words, other indexes don't support a leading "-"
-        supported = self.scoring.isexclude() if self.scoring else self.ann
-        if not supported and any(self.negate(query)[1] for query in queries):
-            raise ValueError("Dissimilar queries are only supported with dense and keyword indexes")
 
         # Use stored multi-vectors only when no dense or sparse index is available
         if self.multivector and not self.ann and not self.scoring:
@@ -238,9 +232,9 @@ class Search:
             list of (id, score) per query
         """
 
-        # Index-only searches (graph indexing) search the query as-is, escape words that start with "-"
-        if self.indexonly and self.scoring.isexclude():
-            queries = [re.sub(r"(?<!\S)-", r"\\-", query) if isinstance(query, str) else query for query in queries]
+        # Index-only searches (graph indexing) search the query as-is
+        if self.indexonly:
+            queries = [self.scoring.escape(query) for query in queries]
 
         # Search sparse index
         results = self.scoring.batchsearch(queries, limit)

@@ -28,7 +28,7 @@ embeddings.search("-feel good story")
 embeddings.search("\\-1 degrees")
 ```
 
-Dissimilar search isn't supported with quantized indexes. Keyword indexes [exclude words](#excluded-words) instead. Approximate nearest neighbor backends such as `hnsw` and `annoy` are tuned for nearest matches and may need higher search settings (`efsearch`, `searchk`) for good results.
+Dissimilar search isn't supported with quantized indexes. Keyword indexes [exclude words](#excluded-words) instead. Other sparse indexes search a leading `-` as text. Approximate nearest neighbor backends such as `hnsw` and `annoy` are tuned for nearest matches and may need higher search settings (`efsearch`, `searchk`) for good results.
 
 ### Excluded words
 
