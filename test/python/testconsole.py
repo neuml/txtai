@@ -183,6 +183,18 @@ class TestConsole(unittest.TestCase):
         self.command(f".load {self.apppath}")
         self.assertIn("echo", self.command(".workflow test echo"))
 
+    def testWorkflowPaths(self):
+        """
+        Test .workflow command keeps backslashes in paths
+        """
+
+        self.command(f".load {self.apppath}")
+
+        # Unquoted, quoted and network paths
+        self.assertIn(r"C:\\docs\\#1\\report.txt", self.command(r".workflow test C:\docs\#1\report.txt"))
+        self.assertIn(r"C:\\my docs\\report.txt", self.command(r'.workflow test "C:\my docs\report.txt"'))
+        self.assertIn(r"\\\\srv\\share\\report.txt", self.command(r".workflow test \\srv\share\report.txt"))
+
     def command(self, command, console=None):
         """
         Runs a console command.

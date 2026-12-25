@@ -205,9 +205,13 @@ class Console(Cmd):
             command: command line
         """
 
-        command = shlex.split(command)
+        # Split into arguments. Backslashes are kept, since they are path separators on Windows.
+        args = shlex.shlex(command, posix=True)
+        args.whitespace_split, args.commenters, args.escape = True, "", ""
+        args = list(args)
+
         if isinstance(self.app, Application):
-            self.console.print(list(self.app.workflow(command[1], command[2:])))
+            self.console.print(list(self.app.workflow(args[1], args[2:])))
 
     def isyaml(self, path):
         """
