@@ -176,6 +176,27 @@ class TestWordVectors(unittest.TestCase):
         model.index(documents, 5, checkpoint)
         self.assertTrue(os.path.exists(os.path.join(checkpoint, model.vectorsid())))
 
+    @patch("os.cpu_count")
+    def testIndexError(self, cpucount):
+        """
+        Test the temporary vectors file is removed when parallel indexing fails
+        """
+
+        # Mock CPU count
+        cpucount.return_value = 1
+
+        def documents():
+            yield from [(x, "This is a test", None) for x in range(10)]
+            raise IOError("Failed to read documents")
+
+        model = VectorsFactory.create({"path": self.path, "parallel": True}, None)
+
+        with tempfile.TemporaryDirectory() as directory, patch("tempfile.tempdir", directory):
+            with self.assertRaises(IOError):
+                model.index(documents(), 5)
+
+            self.assertEqual(os.listdir(directory), [])
+
     def testIndexSerial(self):
         """
         Test word vector indexing in single process mode
