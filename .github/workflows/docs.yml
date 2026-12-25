@@ -1,7 +1,9 @@
 # GitHub Actions docs build
 name: docs
 
-on: { push: { branches: [master] } }
+on:
+  push:
+    branches: [master]
 
 jobs:
   docs:
