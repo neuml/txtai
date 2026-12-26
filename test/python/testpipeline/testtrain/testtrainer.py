@@ -229,6 +229,11 @@ class TestTrainer(unittest.TestCase):
         labels = Labels((model, tokenizer), dynamic=False)
         self.assertEqual(labels("cat")[0][0], 1)
 
+        # Test language model
+        name = "hf-internal-testing/tiny-random-gpt2"
+        model, _ = trainer(name, self.data, maxlength=16, task="language-generation", teacher=name)
+        self.assertIsNotNone(model)
+
     def testKDAccumulation(self):
         """
         Test knowledge distillation takes the same step with and without gradient accumulation
