@@ -277,7 +277,8 @@ class LiteParse(Backend):
 
         # Iterate over each parsed page
         for page in self.liteparse.parse(path).text.split("\n\n-----\n\n"):
-            output.append(f"<div class='page'>{page}</div>")
+            # Escape Markdown text so that text such as "<tag>" stays text
+            output.append(f"<div class='page'>{escape(page, quote=False)}</div>")
 
         output.append("</body></html>")
 
