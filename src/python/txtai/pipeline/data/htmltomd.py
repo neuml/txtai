@@ -120,8 +120,8 @@ class HTMLToMarkdown(Pipeline):
         # Get node children
         children = self.children(node)
 
-        # Join elements into text
-        if self.iscontainer(node, children):
+        # Join elements into text. Article elements that mix text with paragraphs are split, otherwise the paragraphs are dropped.
+        if self.iscontainer(node, children) or (article and self.issection(node, children)):
             texts = [self.process(node, article) for node in children]
             text = "\n".join(text for text in texts if text or not article)
 
@@ -429,6 +429,22 @@ class HTMLToMarkdown(Pipeline):
 
         return children and (node.name in ("div", "body", "article", "main") or not any(isinstance(x, NavigableString) for x in children))
 
+    def issection(self, node, children):
+        """
+        Checks if node is an article element that mixes text with block elements such as paragraphs, headings and lists.
+        The node isn't valid article text, so it is processed as a container to keep the block elements.
+
+        Args:
+            node: input node
+            children: input node's children
+
+        Returns:
+            True if this is an article element with block element children, False otherwise
+        """
+
+        blocks = ("p", "h1", "h2", "h3", "h4", "h5", "h6", "ul", "ol", "dl", "table", "pre", "blockquote", "div", "section")
+        return children and not self.isarticletext(node) and any(x.name in blocks for x in children)
+
     def children(self, node):
         """
         Gets the node children, if available.
@@ -459,14 +475,8 @@ class HTMLToMarkdown(Pipeline):
             article text
         """
 
-        # List of valid text nodes. Definition list terms and descriptions hold content such as API signatures in Sphinx docs.
-        valid = ("p", "th", "td", "li", "dt", "dd", "a", "b", "strong", "i", "em")
-
-        # Check if this node is valid or it's part of a paragraph, list item, table cell or definition list item
-        valid = node.name in valid or node.find_parent(("p", "li", "th", "td", "dt", "dd")) is not None
-
         # Check if text is valid article text
-        text = text if (valid or self.isheader(node)) and not self.islink(node) else ""
+        text = text if (self.isarticletext(node) or self.isheader(node)) and not self.islink(node) else ""
         if text:
             # Replace non-breaking space plus newline with double newline
             text = text.replace("\xa0\n", "\n\n")
@@ -476,6 +486,23 @@ class HTMLToMarkdown(Pipeline):
                 text = f"{text.strip()}\n\n" if self.paragraphs else f"{text.strip()}\n"
 
         return text
+
+    def isarticletext(self, node):
+        """
+        Checks if node is a valid article text node.
+
+        Args:
+            node: input node
+
+        Returns:
+            True if node is a valid article text node, False otherwise
+        """
+
+        # List of valid text nodes. Definition list terms and descriptions hold content such as API signatures in Sphinx docs.
+        valid = ("p", "th", "td", "li", "dt", "dd", "a", "b", "strong", "i", "em")
+
+        # Check if this node is valid or it's part of a paragraph, list item, table cell or definition list item
+        return node.name in valid or node.find_parent(("p", "li", "th", "td", "dt", "dd")) is not None
 
     def isinline(self, node):
         """

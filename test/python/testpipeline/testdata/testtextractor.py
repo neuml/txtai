@@ -288,6 +288,24 @@ class TestTextractor(unittest.TestCase):
                 html = f"<html><body><{section}><h1>Title</h1>Updated today<p>Test</p><ul><li>Test1</li></ul></{section}></body></html>"
                 self.assertEqual(textractor(html), "# Title\nTest\n\n- Test1")
 
+    def testHTMLArticleLooseTextElement(self):
+        """
+        Test elements in article sections that mix text placed directly in the element with paragraphs
+        """
+
+        textractor = Textractor()
+
+        for section in ["article", "main"]:
+            for element in ["section", "header", "figure"]:
+                with self.subTest(section=section, element=element):
+                    html = (
+                        f"<html><body><{section}><p>Test</p><{element}><h2>Title</h2>Updated today<p>Test1</p>"
+                        f"<ul><li>Test2</li></ul></{element}></{section}></body></html>"
+                    )
+                    # Same output as the element without the text, which is left out as in testHTMLArticleLooseText
+                    self.assertEqual(textractor(html), textractor(html.replace("Updated today", "")))
+                    self.assertEqual(textractor(html), "Test\n\n\n## Title\nTest1\n\n- Test2")
+
     def testHTMLArticleNested(self):
         """
         Test article sections nested in another section are only extracted once
