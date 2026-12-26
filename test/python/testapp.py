@@ -185,12 +185,13 @@ class TestApp(unittest.TestCase):
             calls.append(("search", locked()))
             return [[{"id": "0", "text": "alpha", "score": 1.0}] for _ in queries]
 
-        with patch.object(Embeddings, "batchsearch", side_effect=search):
-            app = Application({"embeddings": {"keyword": True, "content": True}, "rag": {"path": llm}})
+        app = Application({"embeddings": {"keyword": True, "content": True}, "extractor": {"path": llm}, "rag": {"path": llm}})
+        with patch.object(app.embeddings, "batchsearch", search):
             calls = []
             app.pipeline("rag", "alpha")
+            app.extract(["alpha"])
 
-        self.assertEqual(calls, [("search", True), ("llm", False)])
+        self.assertEqual(calls, [("search", True), ("llm", False)] * 2)
 
     def testRagReranker(self):
         """
