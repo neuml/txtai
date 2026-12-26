@@ -2,7 +2,11 @@
 Caption module tests
 """
 
+import os
+import tempfile
 import unittest
+
+from unittest.mock import MagicMock, patch
 
 from PIL import Image
 
@@ -51,3 +55,33 @@ class TestCaption(unittest.TestCase):
         for mode in ["RGBA", "LA", "CMYK"]:
             converted = image.convert(mode)
             self.assertEqual(caption(converted), caption(converted.convert("RGB")))
+
+    def testClose(self):
+        """
+        Test that image paths opened by the pipeline are closed
+        """
+
+        caption = Caption.__new__(Caption)
+        caption.device = "cpu"
+        caption.processor = MagicMock(return_value=MagicMock())
+        caption.model = MagicMock()
+        caption.tokenizer = MagicMock()
+        caption.tokenizer.batch_decode.return_value = ["a caption"]
+
+        opened, original = [], Image.open
+
+        def track(*args, **kwargs):
+            img = original(*args, **kwargs)
+            close = img.close
+            img.close = lambda: (opened.append(img), close())
+            return img
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "image.png")
+            Image.new("RGB", (16, 16), (255, 0, 0)).save(path)
+
+            with patch("txtai.pipeline.image.caption.Image.open", side_effect=track):
+                captions = caption([path, path])
+
+            self.assertEqual(captions, ["a caption", "a caption"])
+            self.assertEqual(len(opened), 2)

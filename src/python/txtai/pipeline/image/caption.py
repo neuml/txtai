@@ -61,22 +61,33 @@ class Caption(HFModel):
         # Convert single element to list
         values = [images] if not isinstance(images, list) else images
 
-        # Open images if file strings
-        values = [Image.open(image) if isinstance(image, str) else image for image in values]
+        # Open images if file strings, tracking opened files so they can be closed
+        opened, resolved = [], []
+        try:
+            for image in values:
+                if isinstance(image, str):
+                    image = Image.open(image)
+                    opened.append(image)
 
-        # Convert images to RGB, image processors expect 3 color channels
-        values = [image.convert("RGB") if isinstance(image, Image.Image) else image for image in values]
+                resolved.append(image)
 
-        # Get and clean captions
-        captions = []
-        for image in values:
-            # Extract pixels
-            pixels = self.processor(images=image, return_tensors="pt").to(self.device).pixel_values
+            # Convert images to RGB, image processors expect 3 color channels
+            resolved = [image.convert("RGB") if isinstance(image, Image.Image) else image for image in resolved]
 
-            # Generate the caption
-            outputs = self.model.generate(pixel_values=pixels, max_new_tokens=256)
-            caption = self.tokenizer.batch_decode(outputs, skip_special_tokens=True)[0].strip()
-            captions.append(caption)
+            # Get and clean captions
+            captions = []
+            for image in resolved:
+                # Extract pixels
+                pixels = self.processor(images=image, return_tensors="pt").to(self.device).pixel_values
+
+                # Generate the caption
+                outputs = self.model.generate(pixel_values=pixels, max_new_tokens=256)
+                caption = self.tokenizer.batch_decode(outputs, skip_special_tokens=True)[0].strip()
+                captions.append(caption)
+        finally:
+            # Close files opened here, caller supplied images are left open
+            for image in opened:
+                image.close()
 
         # Return single element if single element passed in
         return captions[0] if not isinstance(images, list) else captions
