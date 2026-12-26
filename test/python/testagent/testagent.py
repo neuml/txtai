@@ -190,6 +190,21 @@ class TestAgent(unittest.TestCase):
         agent("Goodbye")
         self.assertIn("User: Hello\nAssistant: Hi", messages[-1][-1]["content"])
 
+    def testMemoryStreamChunks(self):
+        """
+        Test that a custom backend's text chunks form one answer in the next prompt
+        """
+
+        agent = Agent(backend="testagent.testagent.CustomProcess", memory=2)
+        with patch.object(agent.process, "run", return_value=iter(["New", " York"])):
+            stream = agent("Where?", stream=True)
+            self.assertEqual(next(stream), "New")
+            self.assertFalse(agent.memory[None])
+            self.assertEqual(list(stream), [" York"])
+
+        self.assertEqual(list(agent.memory[None]), [("Where?", "New York")])
+        self.assertIn("User: Where?\nAssistant: New York", agent("When?"))
+
     def testMethod(self):
         """
         Test agent process methods
