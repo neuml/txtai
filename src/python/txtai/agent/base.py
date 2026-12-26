@@ -121,8 +121,11 @@ If the history is irrelevant, forget it and use other tools to answer the questi
             result = item
             yield item
 
-        # Record one answer only after the stream finishes.
-        answer = "".join(chunks) if chunks else getattr(result, "output", result)
+        # Prefer the final step's output, falling back to streamed text or the raw result.
+        answer = getattr(result, "output", None if chunks else result)
+        if answer is None and chunks:
+            answer = "".join(chunks)
+
         self.memory[session].append((text, answer))
 
     def stream(self, result):

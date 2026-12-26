@@ -208,17 +208,24 @@ class TestAgent(unittest.TestCase):
 
     def testMemoryStreamMixed(self):
         """
-        Test that memory uses the same text as Agent.stream when a final step follows text chunks
+        Test that memory prefers a final step's output without changing streamed text
         """
 
         agent = Agent(backend="testagent.testagent.CustomProcess", memory=2)
-        step = SimpleNamespace(output="Final step")
-        with patch.object(agent.process, "run", return_value=iter(["New", " York", step])):
-            items = list(agent("Where?", stream=True))
+        for step, expected in [
+            (SimpleNamespace(output="New York City"), "New York City"),
+            (SimpleNamespace(output=0), 0),
+            (SimpleNamespace(output=False), False),
+            (SimpleNamespace(output=""), ""),
+            (SimpleNamespace(output=None), "New York"),
+            (SimpleNamespace(), "New York"),
+        ]:
+            with self.subTest(step=step), patch.object(agent.process, "run", return_value=iter(["New", " York", step])):
+                items = list(agent("Where?", stream=True, reset=True))
 
-        self.assertIs(items[-1], step)
-        self.assertEqual(list(agent.stream(items)), ["New", " York"])
-        self.assertEqual(list(agent.memory[None]), [("Where?", "New York")])
+                self.assertIs(items[-1], step)
+                self.assertEqual(list(agent.stream(items)), ["New", " York"])
+                self.assertEqual(list(agent.memory[None]), [("Where?", expected)])
 
     def testMethod(self):
         """
