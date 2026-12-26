@@ -863,6 +863,10 @@ class TestEmbeddings(unittest.TestCase):
         results = embeddings.search("select id from txtai where similar('apple') order by score desc, id limit 3 offset 3")
         self.assertEqual([x["id"] for x in results], ["3", "4", "5"])
 
+        # NULLS LAST after score DESC pages the same way
+        results = embeddings.search("select id from txtai where similar('apple') order by score desc nulls last limit 3 offset 3")
+        self.assertEqual([x["id"] for x in results], ["3", "4", "5"])
+
         # Bind parameter offsets add their bound value to the number of candidates
         results = embeddings.search("select id from txtai where similar('apple') limit 3 offset :n", parameters={"n": 0})
         self.assertEqual([x["id"] for x in results], ["0", "1", "2"])

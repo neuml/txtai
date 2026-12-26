@@ -253,20 +253,18 @@ class Aggregate(SQL):
 
         # Sort in reverse order
         for clause in query["orderby"][::-1]:
-            # Order by columns must be selected
-            reverse = False
-            if clause.lower().endswith(" asc"):
-                clause = clause.rsplit(" ", 1)[0].strip()
-            elif clause.lower().endswith(" desc"):
-                clause = clause.rsplit(" ", 1)[0].strip()
-                reverse = True
+            clause, reverse, last = Token.sortorder(clause)
 
             # Match order by column by column name, by the expression an alias names or by column position
             column = next((column for x, column in enumerate(columns) if self.matches(clause, x, column, expressions)), None)
 
-            # Order by columns must be in select clause. NULLs sort first like in some databases (last when descending).
+            # Order by columns must be in select clause
             if column:
-                results = sorted(results, key=lambda row, column=column: self.sortkey(row[column]), reverse=reverse)
+                # Compare NULLs before values. Descending sorts reverse this comparison.
+                nulls = last != reverse
+                results = sorted(
+                    results, key=lambda row, column=column, nulls=nulls: ((row[column] is None) == nulls, self.sortkey(row[column])), reverse=reverse
+                )
 
         return results
 
