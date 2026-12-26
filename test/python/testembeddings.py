@@ -1367,6 +1367,33 @@ class TestEmbeddings(unittest.TestCase):
 
         self.assertEqual(uid, 0)
 
+    def testUpsertError(self):
+        """
+        Test upsert after a prior upsert failed to vectorize its data
+        """
+
+        def transform(texts):
+            if "error" in texts:
+                raise ValueError("Error transforming data")
+
+            return np.array([[1.0, 0.0] if "cat" in text else [0.0, 1.0] for text in texts], dtype=np.float32)
+
+        # Test with a new and an existing index
+        for data in [], [(0, "the cat sat", None)]:
+            embeddings = Embeddings({"method": "external", "transform": transform, "keyword": True, "content": True})
+            embeddings.upsert(data)
+
+            # Error leaves the existing data unchanged
+            with self.assertRaises(ValueError):
+                embeddings.upsert([(0, "error", None)])
+
+            self.assertEqual(embeddings.search("select id, text from txtai"), [{"id": str(uid), "text": text} for uid, text, _ in data])
+
+            # New data can still be added
+            embeddings.upsert([(1, "a dog barked", None)])
+            self.assertEqual(embeddings.count(), len(data) + 1)
+            self.assertEqual(embeddings.search("dog barked", 1)[0]["id"], "1")
+
     @patch("os.cpu_count")
     def testWords(self, cpucount):
         """
