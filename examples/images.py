@@ -82,7 +82,7 @@ class Application:
             st.image(Image.open(index))
 
 
-@st.cache(allow_output_mutation=True)
+@st.cache_resource
 def create(directory):
     """
     Creates and caches a Streamlit application.

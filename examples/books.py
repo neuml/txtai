@@ -111,27 +111,13 @@ class Application:
         # Build SQLite DB
         self.database()
 
-    @st.cache(allow_output_mutation=True)
-    def load(self):
-        """
-        Loads and caches embeddings index.
-
-        Returns:
-            embeddings index
-        """
-
-        embeddings = Embeddings()
-        embeddings.load(self.dbpath)
-
-        return embeddings
-
     def run(self):
         """
         Runs a Streamlit application.
         """
 
         # Build embeddings index
-        embeddings = self.load()
+        embeddings = load(self.dbpath)
 
         db = sqlite3.connect(os.path.join(self.dbpath, "books.sqlite"))
         cur = db.cursor()
@@ -171,14 +157,31 @@ class Application:
         db.close()
 
 
+@st.cache_resource
+def load(path):
+    """
+    Loads and caches embeddings index.
+
+    Args:
+        path: path to embeddings index
+
+    Returns:
+        embeddings index
+    """
+
+    embeddings = Embeddings()
+    embeddings.load(path)
+
+    return embeddings
+
+
 if __name__ == "__main__":
     os.environ["TOKENIZERS_PARALLELISM"] = "false"
 
     # Application is used both to index and search
     app = Application(sys.argv[1])
 
-    # pylint: disable=W0212
-    if st._is_running_with_streamlit:
+    if st.runtime.exists():
         # Run application using existing index/db
         app.run()
     else:
