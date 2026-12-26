@@ -112,12 +112,10 @@ class Tabular(Pipeline):
         """
 
         df = pd.read_csv(path)
-        if self.idcolumn is not None and self.idcolumn in df.columns:
-            ids = df[self.idcolumn]
-            if pd.api.types.is_float_dtype(ids) and ids.hasnans:
-                # A missing value makes pandas read integers as floats. Infer the type from the IDs that are present.
-                df = pd.read_csv(path, dtype={self.idcolumn: str})
-                df[self.idcolumn] = pd.to_numeric(df[self.idcolumn].dropna()).astype(object).reindex(df.index)
+        if df.dtypes.get(self.idcolumn) == float:
+            # A missing ID makes pandas read integers as floats. Infer the type from the IDs that are present.
+            ids = pd.read_csv(path, dtype=str)[self.idcolumn].dropna()
+            df[self.idcolumn] = pd.to_numeric(ids).astype(object)
 
         return df
 
