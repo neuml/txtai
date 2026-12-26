@@ -8,6 +8,7 @@ import tempfile
 import traceback
 import unittest
 
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from smolagents import CodeAgent, ToolCallingAgent
@@ -189,6 +190,42 @@ class TestAgent(unittest.TestCase):
         # Streamed answers are added to future prompts
         agent("Goodbye")
         self.assertIn("User: Hello\nAssistant: Hi", messages[-1][-1]["content"])
+
+    def testMemoryStreamChunks(self):
+        """
+        Test that a custom backend's text chunks form one answer in the next prompt
+        """
+
+        agent = Agent(backend="testagent.testagent.CustomProcess", memory=2)
+        with patch.object(agent.process, "run", return_value=iter(["New", " York"])):
+            stream = agent("Where?", stream=True)
+            self.assertEqual(next(stream), "New")
+            self.assertFalse(agent.memory[None])
+            self.assertEqual(list(stream), [" York"])
+
+        self.assertEqual(list(agent.memory[None]), [("Where?", "New York")])
+        self.assertIn("User: Where?\nAssistant: New York", agent("When?"))
+
+    def testMemoryStreamMixed(self):
+        """
+        Test that memory prefers a final step's output without changing streamed text
+        """
+
+        agent = Agent(backend="testagent.testagent.CustomProcess", memory=2)
+        for step, expected in [
+            (SimpleNamespace(output="New York City"), "New York City"),
+            (SimpleNamespace(output=0), 0),
+            (SimpleNamespace(output=False), False),
+            (SimpleNamespace(output=""), ""),
+            (SimpleNamespace(output=None), "New York"),
+            (SimpleNamespace(), "New York"),
+        ]:
+            with self.subTest(step=step), patch.object(agent.process, "run", return_value=iter(["New", " York", step])):
+                items = list(agent("Where?", stream=True, reset=True))
+
+                self.assertIs(items[-1], step)
+                self.assertEqual(list(agent.stream(items)), ["New", " York"])
+                self.assertEqual(list(agent.memory[None]), [("Where?", expected)])
 
     def testMethod(self):
         """
