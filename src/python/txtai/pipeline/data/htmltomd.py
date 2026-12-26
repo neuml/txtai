@@ -189,15 +189,17 @@ class HTMLToMarkdown(Pipeline):
         """
 
         # Get node children if available, otherwise use node as item
-        items = self.children(node)
-        items = items if items else [node]
+        items = node.contents if self.children(node) else [node]
 
         # Apply emphasis and link formatting
-        texts = []
+        texts, separator = [], ""
         for x in items:
             target, text = x if x.name else node, x.text
 
-            if text.strip():
+            if not text.strip():
+                # Whitespace between two elements separates words, add it before the next element with text
+                separator = ("\n" if "\n" in text else " ") if text else separator
+            else:
                 # Leading whitespace separates this text from the previous word, keep it outside of the formatting
                 space = " " if text[0].isspace() and texts and not texts[-1][-1:].isspace() else ""
                 # Trailing whitespace separates this text from the next word, keep it outside of the formatting
@@ -214,7 +216,12 @@ class HTMLToMarkdown(Pipeline):
                     href = target.get("href")
                     text = f"{space}[{text.strip()}]({href}){trailing}" if href else f"{space}{text.strip()}{trailing}"
 
-            texts.append(text)
+                # Separate from the previous word, unless there is already whitespace
+                if separator and texts and not texts[-1][-1].isspace() and not text[0].isspace():
+                    texts.append(separator)
+
+                texts.append(text)
+                separator = ""
 
         # Join text elements
         text = "".join(texts)
@@ -246,8 +253,8 @@ class HTMLToMarkdown(Pipeline):
         # Add section break or newline, if necessary
         level = f"\f{level}" if self.sections else f"\n{level}"
 
-        # Return formatted header. Remove leading whitespace as it was added before level in step above.
-        return f"{level} {text.lstrip()}" if text.strip() else ""
+        # Return formatted header. Headings must stay on a single line.
+        return f"{level} {' '.join(text.split())}" if text.strip() else ""
 
     def block(self, node, article):
         """
