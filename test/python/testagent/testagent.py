@@ -8,6 +8,7 @@ import tempfile
 import traceback
 import unittest
 
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from smolagents import CodeAgent, ToolCallingAgent
@@ -204,6 +205,20 @@ class TestAgent(unittest.TestCase):
 
         self.assertEqual(list(agent.memory[None]), [("Where?", "New York")])
         self.assertIn("User: Where?\nAssistant: New York", agent("When?"))
+
+    def testMemoryStreamMixed(self):
+        """
+        Test that memory uses the same text as Agent.stream when a final step follows text chunks
+        """
+
+        agent = Agent(backend="testagent.testagent.CustomProcess", memory=2)
+        step = SimpleNamespace(output="Final step")
+        with patch.object(agent.process, "run", return_value=iter(["New", " York", step])):
+            items = list(agent("Where?", stream=True))
+
+        self.assertIs(items[-1], step)
+        self.assertEqual(list(agent.stream(items)), ["New", " York"])
+        self.assertEqual(list(agent.memory[None]), [("Where?", "New York")])
 
     def testMethod(self):
         """
