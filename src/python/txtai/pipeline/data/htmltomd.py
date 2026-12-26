@@ -27,6 +27,12 @@ class HTMLToMarkdown(Pipeline):
     This pipeline searches for the best node that has relevant text, often found with an article, main or body tag.
     """
 
+    # Block elements that are placed on separate lines from the text around them
+    BLOCKS = (
+        "address article blockquote dd details div dl dt fieldset figcaption figure form h1 h2 h3 h4 h5 h6 "
+        "hr li main nav ol p pre section summary table ul"
+    ).split()
+
     def __init__(self, paragraphs=False, sections=False):
         """
         Create a new Extract instance.
@@ -193,8 +199,14 @@ class HTMLToMarkdown(Pipeline):
         items = items if items else [node]
 
         # Apply emphasis and link formatting
-        texts = []
+        lines, texts = [], []
         for x in items:
+            # Block elements start on a new line, even when mixed with text. Headings are kept on a single line.
+            if x is not node and x.name in HTMLToMarkdown.BLOCKS and not self.isheader(node):
+                lines.extend(("".join(texts).strip(), self.process(x, article).strip("\n")))
+                texts = []
+                continue
+
             target, text = x if x.name else node, x.text
 
             if text.strip():
@@ -218,6 +230,7 @@ class HTMLToMarkdown(Pipeline):
 
         # Join text elements
         text = "".join(texts)
+        text = "\n".join(line for line in (*lines, text.strip()) if line) if lines else text
 
         # Article text processing
         text = self.articletext(node, text) if article else text
