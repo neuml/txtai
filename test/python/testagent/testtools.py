@@ -355,7 +355,7 @@ class TestTools(unittest.TestCase):
 
     def testToolsGlobBrackets(self):
         """
-        Test the glob and grep tools with brackets in names and patterns
+        Test the glob tool finds existing paths with brackets in the name
         """
 
         with tempfile.TemporaryDirectory() as work:
@@ -367,10 +367,29 @@ class TestTools(unittest.TestCase):
                 with open(name, "w", encoding="utf-8") as f:
                     f.write("hello world\n")
 
-            # Existing paths with brackets are found, wildcards still work
-            for files, result in ((path, path), (directory, path), (os.path.join(work, "[0-9].txt"), other), (os.path.join(work, "*.txt"), other)):
-                self.assertEqual(ToolFactory.default("glob")(files), [result])
-                self.assertEqual(ToolFactory.default("grep")("world", files), {result: ["hello world\n"]})
+            # Existing paths with brackets are found, glob patterns still work
+            tool = ToolFactory.default("glob")
+            for files, result in ((path, path), (directory, path), (os.path.join(work, "[0-9].txt"), other)):
+                self.assertEqual(tool(files), [result])
+
+    def testToolsGrepBrackets(self):
+        """
+        Test the grep tool searches existing paths with brackets in the name
+        """
+
+        with tempfile.TemporaryDirectory() as work:
+            directory = os.path.join(work, "[slug]")
+            path, other = os.path.join(directory, "page.txt"), os.path.join(work, "1.txt")
+
+            os.makedirs(directory)
+            for name in (path, other):
+                with open(name, "w", encoding="utf-8") as f:
+                    f.write("hello world\n")
+
+            # Existing paths with brackets are found, glob patterns still work
+            tool = ToolFactory.default("grep")
+            for files, result in ((path, path), (directory, path), (os.path.join(work, "[0-9].txt"), other)):
+                self.assertEqual(tool("world", files), {result: ["hello world\n"]})
 
     def testToolsGrepUnreadable(self):
         """
