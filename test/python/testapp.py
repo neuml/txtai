@@ -44,6 +44,28 @@ class TestApp(unittest.TestCase):
         app.index()
         self.assertEqual(app.search("hello")[0]["text"], "hello world")
 
+    def testAddError(self):
+        """
+        Test adding documents after an index and an upsert error
+        """
+
+        def error(documents):
+            raise ValueError(f"Error processing {len(list(documents))} documents")
+
+        for action in ["index", "upsert"]:
+            app = Application({"writable": True, "embeddings": {"keyword": True, "content": True}})
+            app.add([{"id": 0, "text": "hello world"}])
+
+            # Documents stay queued when an action fails
+            with patch.object(Embeddings, action, side_effect=error), self.assertRaises(ValueError):
+                getattr(app, action)()
+
+            # Add more documents and run again
+            app.add([{"id": 1, "text": "hello again"}])
+            getattr(app, action)()
+
+            self.assertEqual({row["text"] for row in app.search("hello")}, {"hello world", "hello again"})
+
     def testBuiltinFunction(self):
         """
         Test zero-argument builtin SQL functions with direct and application configuration
