@@ -363,17 +363,16 @@ class TestTools(unittest.TestCase):
             path = os.path.join(directory, "page.txt")
 
             os.makedirs(directory)
-            for name in (path, os.path.join(work, "a.txt"), os.path.join(work, "[abc].txt")):
+            for name in (path, os.path.join(work, "a.txt"), os.path.join(work, "d.txt")):
                 with open(name, "w", encoding="utf-8") as f:
                     f.write("hello world\n")
 
-            # Brackets are part of the name if the pattern has no matches
+            # Existing paths are matched as is
             tool = ToolFactory.default("glob")
             self.assertEqual(tool(path), [path])
             self.assertEqual(tool(directory), [path])
-            self.assertEqual(tool(os.path.join(directory, "*.txt")), [path])
 
-            # Glob patterns with matches don't change
+            # Character classes are still supported
             self.assertEqual(tool(os.path.join(work, "[abc].txt")), [os.path.join(work, "a.txt")])
 
     def testToolsGrepBrackets(self):
@@ -386,17 +385,16 @@ class TestTools(unittest.TestCase):
             path = os.path.join(directory, "page.txt")
 
             os.makedirs(directory)
-            for name in (path, os.path.join(work, "a.txt"), os.path.join(work, "[abc].txt")):
+            for name in (path, os.path.join(work, "a.txt"), os.path.join(work, "d.txt")):
                 with open(name, "w", encoding="utf-8") as f:
                     f.write("hello world\n")
 
-            # Brackets are part of the name if the pattern has no matches
+            # Existing paths are matched as is
             tool = ToolFactory.default("grep")
             self.assertEqual(tool("world", path), {path: ["hello world\n"]})
             self.assertEqual(tool("world", directory), {path: ["hello world\n"]})
-            self.assertEqual(tool("world", os.path.join(directory, "*.txt")), {path: ["hello world\n"]})
 
-            # Glob patterns with matches don't change
+            # Character classes are still supported
             self.assertEqual(tool("world", os.path.join(work, "[abc].txt")), {os.path.join(work, "a.txt"): ["hello world\n"]})
 
     def testToolsGrepUnreadable(self):

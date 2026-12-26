@@ -42,8 +42,9 @@ class GlobTool(Tool):
             list of matching files
         """
 
-        # Format file pattern
-        files = os.path.join(files, "*") if os.path.isdir(files) else files
+        # Escape existing paths since names can have glob characters (i.e. [id].vue). Everything else is a glob pattern.
+        if os.path.exists(files):
+            files = os.path.join(g.escape(files), "*") if os.path.isdir(files) else g.escape(files)
 
-        # Find matching files. If there are none, brackets are part of the name (i.e. [id].vue).
-        return g.glob(files, recursive=True) or g.glob(files.replace("[", "[[]"), recursive=True)
+        # Iterate over each found file
+        return g.glob(files, recursive=True)
