@@ -373,6 +373,44 @@ class TestTools(unittest.TestCase):
         self.assertIsNotNone(agent)
         self.assertIsInstance(agent.tools["embeddings1"]("test"), list)
 
+    def testToolsGlobBrackets(self):
+        """
+        Test the glob tool finds existing paths with brackets in the name
+        """
+
+        with tempfile.TemporaryDirectory() as work:
+            directory = os.path.join(work, "[slug]")
+            path, other = os.path.join(directory, "page.txt"), os.path.join(work, "1.txt")
+
+            os.makedirs(directory)
+            for name in (path, other):
+                with open(name, "w", encoding="utf-8") as f:
+                    f.write("hello world\n")
+
+            # Existing paths with brackets are found, glob patterns still work
+            tool = ToolFactory.default("glob")
+            for files, result in ((path, path), (directory, path), (os.path.join(work, "[0-9].txt"), other)):
+                self.assertEqual(tool(files), [result])
+
+    def testToolsGrepBrackets(self):
+        """
+        Test the grep tool searches existing paths with brackets in the name
+        """
+
+        with tempfile.TemporaryDirectory() as work:
+            directory = os.path.join(work, "[slug]")
+            path, other = os.path.join(directory, "page.txt"), os.path.join(work, "1.txt")
+
+            os.makedirs(directory)
+            for name in (path, other):
+                with open(name, "w", encoding="utf-8") as f:
+                    f.write("hello world\n")
+
+            # Existing paths with brackets are found, glob patterns still work
+            tool = ToolFactory.default("grep")
+            for files, result in ((path, path), (directory, path), (os.path.join(work, "[0-9].txt"), other)):
+                self.assertEqual(tool("world", files), {result: ["hello world\n"]})
+
     def testToolsGrepUnreadable(self):
         """
         Test the grep tool skips a file it is not allowed to read
