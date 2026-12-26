@@ -332,6 +332,29 @@ class TestTextractor(unittest.TestCase):
         html = "<html><body><article><p><span>Test1</span></p><p><span>Test2</span></p></article></body></html>"
         self.assertEqual(textractor(html), ["Test1", "Test2"])
 
+    def testHTMLBlocks(self):
+        """
+        Test block elements mixed with text
+        """
+
+        # Text before and after a block element is on a separate line
+        self.assertMarkdown("<ul><li>Test1<div>Test2</div></li><li>Test3</li></ul>", "- Test1\nTest2\n- Test3")
+        self.assertMarkdown("<ul><li><p>Test1</p>Test2 <b>Test3</b></li></ul>", "- Test1\nTest2 **Test3**")
+        self.assertMarkdown("<details><summary>Test1</summary>Test2</details>", "Test1\nTest2")
+
+        # Block elements keep their formatting
+        self.assertMarkdown("<ul><li>Test1<pre>Test2\nTest3</pre>Test4</li></ul>", "- Test1\n```\nTest2\nTest3\n```\nTest4")
+        self.assertMarkdown("<section>Test1<h2>Test2</h2>Test3<ul><li>Test4</li></ul></section>", "Test1\n## Test2\nTest3\n- Test4")
+
+        # Text of block elements in headings is kept
+        self.assertMarkdown("<main><h2>Test1 <div>Test2</div></h2><p>Test3</p></main>", "## Test1 Test2\nTest3")
+
+        # Table cells stay on a single line
+        self.assertMarkdown(
+            "<table><tr><th>Header1</th><th>Header2</th></tr><tr><td>Test1<div>Test2</div></td><td>Test3</td></tr></table>",
+            "|Header1|Header2|\n|---|---|\n|Test1 Test2|Test3|",
+        )
+
     def testHTMLKoreanEncoding(self):
         """
         Test HTML files whose declared encoding fails to decode are detected with charset-normalizer
