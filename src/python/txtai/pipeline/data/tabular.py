@@ -77,8 +77,7 @@ class Tabular(Pipeline):
                 path, exists = self.safeopen.valid(item)
 
                 if extension == "csv" and exists:
-                    df = pd.read_csv(path)
-                    results.append(self.process(df))
+                    results.append(self.process(self.fromcsv(path)))
                 else:
                     raise ValueError(f"Invalid local file path or file not found: {item}")
 
@@ -100,6 +99,27 @@ class Tabular(Pipeline):
             results.extend(rows)
 
         return results[0] if not isinstance(data, list) else results
+
+    def fromcsv(self, path):
+        """
+        Builds a dataframe from a CSV file without rounding IDs when a value is missing.
+
+        Args:
+            path: path to CSV file
+
+        Returns:
+            DataFrame
+        """
+
+        df = pd.read_csv(path)
+        if self.idcolumn is not None and self.idcolumn in df.columns:
+            ids = df[self.idcolumn]
+            if pd.api.types.is_float_dtype(ids) and ids.hasnans:
+                # A missing value makes pandas read integers as floats. Infer the type from the IDs that are present.
+                df = pd.read_csv(path, dtype={self.idcolumn: str})
+                df[self.idcolumn] = pd.to_numeric(df[self.idcolumn].dropna()).astype(object).reindex(df.index)
+
+        return df
 
     def fromrecords(self, records):
         """

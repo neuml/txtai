@@ -3,6 +3,7 @@ Tabular module tests
 """
 
 import os
+import tempfile
 import unittest
 
 import numpy as np
@@ -84,6 +85,33 @@ class TestTabular(unittest.TestCase):
 
         self.assertEqual(uid, 0)
         self.assertEqual(text, "The first sentence")
+
+    def testCSVMissingID(self):
+        """
+        A missing ID in a CSV file must not turn the other IDs into floats
+        """
+
+        def write(directory, rows):
+            path = os.path.join(directory, "rows.csv")
+            with open(path, "w", encoding="utf-8") as f:
+                f.write("\n".join(["id,text,count"] + rows))
+            return path
+
+        tabular = Tabular("id", ["text"], True)
+        with tempfile.TemporaryDirectory() as directory:
+            # Integer IDs, a missing ID falls back to the row index
+            rows = tabular(write(directory, [f"{2**53},a,1", f"{2**53 + 1},b,", ",c,3"]))
+            self.assertEqual([row[0] for row in rows[::2]], [2**53, 2**53 + 1, 2])
+            self.assertTrue(all(isinstance(row[0], int) for row in rows))
+            self.assertEqual(rows[3][1], {"id": 2**53 + 1, "text": "b", "count": None})
+            self.assertIsNone(rows[5][1]["id"])
+
+            # Decimal IDs and a column without any IDs
+            rows = tabular(write(directory, ["1.5,a,1", ",b,2"]))
+            self.assertEqual([row[0] for row in rows[::2]], [1.5, 1])
+
+            rows = tabular(write(directory, [",a,1", ",b,2"]))
+            self.assertEqual([row[0] for row in rows[::2]], [0, 1])
 
     def testDict(self):
         """
