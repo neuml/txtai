@@ -27,6 +27,10 @@ class SIF(TFIDF):
         return {token: self.wordfreq[token] for token in tokens}
 
     def score(self, freq, idf, length):
+        # No documents indexed
+        if not self.tokens:
+            return idf * 0
+
         # Set freq to word frequencies across entire index when freq and idf shape don't match
         if isinstance(freq, np.ndarray) and freq.shape != np.array(idf).shape:
             freq.fill(freq.sum())
