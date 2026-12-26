@@ -8,8 +8,6 @@ from .errors import IndexNotFoundError
 from .hybrid import Hybrid
 from .scan import Scan
 
-from ...database.sql import Token
-
 # Logging configuration
 logger = logging.getLogger(__name__)
 
@@ -370,8 +368,8 @@ class Search:
             # the similarity score in the order, must see the same candidates on every page.
             if o > qoffset:
                 orderby = query.get("orderby")
-                order = Token.sortorder(orderby.split(",")[0].lower()) if orderby else None
-                if order in (None, ("score", True, True)) and "score" not in query.get("aliases", {}):
+                order = orderby.split(",")[0].strip().lower() if orderby else None
+                if order in (None, "score desc", "score desc nulls last") and "score" not in query.get("aliases", {}):
                     qoffset = o
 
         return qoffset
