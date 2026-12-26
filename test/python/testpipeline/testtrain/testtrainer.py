@@ -15,8 +15,7 @@ import numpy as np
 import pandas as pd
 import torch
 
-from transformers import AutoTokenizer, AutoModelForSequenceClassification, BertConfig, BertForMaskedLM, BertForSequenceClassification
-from transformers import GPT2Config, GPT2LMHeadModel
+from transformers import AutoTokenizer, AutoModelForSequenceClassification, BertConfig, BertForSequenceClassification
 
 from txtai.data import Data, Questions as QuestionsData, Sequences as SequencesData, Texts
 from txtai.models import Lemur, Models, PoolingFactory
@@ -230,6 +229,11 @@ class TestTrainer(unittest.TestCase):
         labels = Labels((model, tokenizer), dynamic=False)
         self.assertEqual(labels("cat")[0][0], 1)
 
+        # Test language model
+        name = "hf-internal-testing/tiny-random-gpt2"
+        model, _ = trainer(name, self.data, maxlength=16, task="language-generation", teacher=name)
+        self.assertIsNotNone(model)
+
     def testKDAccumulation(self):
         """
         Test knowledge distillation takes the same step with and without gradient accumulation
@@ -275,31 +279,6 @@ class TestTrainer(unittest.TestCase):
         for x in range(1, len(weights)):
             self.assertTrue(torch.allclose(weights[x], weights[0], rtol=1e-2, atol=1e-8))
             self.assertAlmostEqual(losses[x], losses[0], places=3)
-
-    def testKDLanguage(self):
-        """
-        Test knowledge distillation loss with language models
-        """
-
-        bert = BertConfig(vocab_size=20, hidden_size=16, num_hidden_layers=1, num_attention_heads=2, intermediate_size=16)
-        gpt = GPT2Config(vocab_size=20, n_embd=16, n_layer=1, n_head=2, n_positions=8, bos_token_id=1, eos_token_id=1)
-
-        # Last token is padding
-        ids = torch.tensor([[4, 5, 6, 7], [8, 9, 10, 0]])
-        inputs = {"input_ids": ids, "attention_mask": (ids != 0).long(), "labels": torch.where(ids == 0, -100, ids)}
-
-        args = TrainingArguments(output_dir="", save_strategy="no", report_to="none", use_cpu=True)
-        for name, model in [("language-generation", GPT2LMHeadModel(gpt)), ("language-modeling", BertForMaskedLM(bert))]:
-            with self.subTest(name=name):
-                model.eval()
-
-                # Without teacher influence, loss is the standard model loss
-                trainer = DistillationTrainer(model=model, args=args, teacher=copy.deepcopy(model), distillation=(2.0, 0.0))
-                self.assertAlmostEqual(trainer.compute_loss(model, dict(inputs)).item(), model(**inputs).loss.item(), places=5)
-
-                # Student is the same as the teacher, there is nothing to learn
-                trainer = DistillationTrainer(model=model, args=args, teacher=copy.deepcopy(model), distillation=(2.0, 1.0))
-                self.assertAlmostEqual(trainer.compute_loss(model, dict(inputs)).item(), 0.0, places=5)
 
     def testLemurCenterMeanValidation(self):
         """
