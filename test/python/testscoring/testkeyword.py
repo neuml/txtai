@@ -503,6 +503,20 @@ class TestKeyword(unittest.TestCase):
 
         self.runTests("sif")
 
+    def testSIFEmptyWeights(self):
+        """
+        Test sif weights with no documents indexed
+        """
+
+        # Fresh scoring instance, nothing indexed yet
+        scoring = ScoringFactory.create({"method": "sif", "terms": True})
+        self.assertEqual(scoring.weights(["apple", "banana"]), [0.0, 0.0])
+
+        # Delete all documents, tokens resets to 0
+        scoring.index([(0, "apple banana", None)])
+        scoring.delete([0])
+        self.assertEqual(scoring.weights(["apple", "banana"]), [0.0, 0.0])
+
     def testTermsEmpty(self):
         """
         Test searching a terms index with nothing indexed
