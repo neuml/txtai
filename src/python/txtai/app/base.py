@@ -502,23 +502,24 @@ class Application:
 
         with self.lock:
             if self.embeddings and self.documents:
-                # Reset index
-                self.indexes(False)
+                try:
+                    # Reset index
+                    self.indexes(False)
 
-                # Build scoring index if term weighting is enabled
-                if self.embeddings.isweighted():
-                    self.embeddings.score(self.documents)
+                    # Build scoring index if term weighting is enabled
+                    if self.embeddings.isweighted():
+                        self.embeddings.score(self.documents)
 
-                # Build embeddings index
-                self.embeddings.index(self.documents)
+                    # Build embeddings index
+                    self.embeddings.index(self.documents)
 
-                # Save index if path available, otherwise this is an memory-only index
-                if self.config.get("path"):
-                    self.embeddings.save(self.config["path"], self.config.get("cloud"))
-
-                # Reset document stream
-                self.documents.close()
-                self.documents = None
+                    # Save index if path available, otherwise this is an memory-only index
+                    if self.config.get("path"):
+                        self.embeddings.save(self.config["path"], self.config.get("cloud"))
+                finally:
+                    # Reset document stream, also after an error
+                    self.documents.close()
+                    self.documents = None
 
     def upsert(self):
         """
@@ -531,16 +532,17 @@ class Application:
 
         with self.lock:
             if self.embeddings and self.documents:
-                # Run upsert
-                self.embeddings.upsert(self.documents)
+                try:
+                    # Run upsert
+                    self.embeddings.upsert(self.documents)
 
-                # Save index if path available, otherwise this is an memory-only index
-                if self.config.get("path"):
-                    self.embeddings.save(self.config["path"], self.config.get("cloud"))
-
-                # Reset document stream
-                self.documents.close()
-                self.documents = None
+                    # Save index if path available, otherwise this is an memory-only index
+                    if self.config.get("path"):
+                        self.embeddings.save(self.config["path"], self.config.get("cloud"))
+                finally:
+                    # Reset document stream, also after an error
+                    self.documents.close()
+                    self.documents = None
 
     def delete(self, ids):
         """

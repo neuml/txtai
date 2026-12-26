@@ -56,15 +56,17 @@ class TestApp(unittest.TestCase):
             app = Application({"writable": True, "embeddings": {"keyword": True, "content": True}})
             app.add([{"id": 0, "text": "hello world"}])
 
-            # Documents stay queued when an action fails
+            # Queued documents are dropped when an action fails
             with patch.object(Embeddings, action, side_effect=error), self.assertRaises(ValueError):
                 getattr(app, action)()
 
-            # Add more documents and run again
+            self.assertIsNone(app.documents)
+
+            # The next add starts with an empty queue
             app.add([{"id": 1, "text": "hello again"}])
             getattr(app, action)()
 
-            self.assertEqual({row["text"] for row in app.search("hello")}, {"hello world", "hello again"})
+            self.assertEqual([row["text"] for row in app.search("hello")], ["hello again"])
 
     def testBuiltinFunction(self):
         """

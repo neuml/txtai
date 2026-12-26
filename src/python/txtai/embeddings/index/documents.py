@@ -66,10 +66,6 @@ class Documents:
         if not self.documents:
             self.documents = tempfile.NamedTemporaryFile(mode="wb", suffix=".docs", delete=False)
 
-        # Reading documents closes the file, open it again to add to the queued batches
-        elif self.documents.closed:
-            self.documents = open(self.documents.name, "ab")
-
         # Add batch
         self.serializer.savestream(documents, self.documents)
         self.batch += 1
