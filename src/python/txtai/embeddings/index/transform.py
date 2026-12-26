@@ -58,6 +58,9 @@ class Transform:
         # List of deleted ids with this action
         self.deletes = set()
 
+        # Last batch of documents, loaded once all documents are vectorized
+        self.final = None
+
     def __call__(self, documents, buffer):
         """
         Processes an iterable collection of documents, handles any iterable including generators.
@@ -98,7 +101,13 @@ class Transform:
         dtype = np.uint8 if self.qbits else np.float32
 
         # Transform documents into vectors
-        return self.model.vectors(self.stream(documents), self.batch, self.checkpoint, buffer, dtype)
+        results = self.model.vectors(self.stream(documents), self.batch, self.checkpoint, buffer, dtype)
+
+        # Load final batch. If vectorizing it fails, the data stores aren't changed and can still be updated.
+        if self.final:
+            self.load(*self.final)
+
+        return results
 
     def ids(self, documents):
         """
@@ -115,6 +124,10 @@ class Transform:
         ids = []
         for uid, _, _ in self.stream(documents):
             ids.append(uid)
+
+        # Load final batch
+        if self.final:
+            self.load(*self.final)
 
         # Save offset when dense indexing is disabled
         self.config["offset"] = self.offset
@@ -166,7 +179,7 @@ class Transform:
 
         # Final batch
         if batch:
-            self.load(batch, offset)
+            self.final = (batch, offset)
 
     def load(self, batch, offset):
         """
