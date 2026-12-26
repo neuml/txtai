@@ -28,25 +28,10 @@ class HTMLToMarkdown(Pipeline):
     """
 
     # Block elements that are placed on separate lines from the text around them
-    BLOCKS = ["address", "article", "blockquote", "dd", "details", "div", "dl", "dt", "fieldset", "figcaption", "figure", "form"] + [
-        "h1",
-        "h2",
-        "h3",
-        "h4",
-        "h5",
-        "h6",
-        "hr",
-        "li",
-        "main",
-        "nav",
-        "ol",
-        "p",
-        "pre",
-        "section",
-        "summary",
-        "table",
-        "ul",
-    ]
+    BLOCKS = (
+        "address article blockquote dd details div dl dt fieldset figcaption figure form h1 h2 h3 h4 h5 h6 "
+        "hr li main nav ol p pre section summary table ul"
+    ).split()
 
     def __init__(self, paragraphs=False, sections=False):
         """
