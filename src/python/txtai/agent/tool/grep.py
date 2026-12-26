@@ -51,8 +51,9 @@ class GrepTool(Tool):
         # Compile the search pattern
         pattern = re.compile(search)
 
-        # Format file pattern
-        files = os.path.join(files, "*") if os.path.isdir(files) else files
+        # Escape existing paths since names can have glob characters (i.e. [id].vue). Everything else is a glob pattern.
+        if os.path.exists(files):
+            files = os.path.join(glob.escape(files), "*") if os.path.isdir(files) else glob.escape(files)
 
         # Iterate over each found file
         results = {}
