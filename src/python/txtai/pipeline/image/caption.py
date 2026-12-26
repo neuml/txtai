@@ -61,33 +61,32 @@ class Caption(HFModel):
         # Convert single element to list
         values = [images] if not isinstance(images, list) else images
 
-        # Open images if file strings, tracking opened files so they can be closed
-        opened, resolved = [], []
-        try:
-            for image in values:
-                if isinstance(image, str):
-                    image = Image.open(image)
-                    opened.append(image)
+        # Get and clean captions, opening image paths one at a time so a large
+        # batch of paths never holds more than one file open at once
+        captions = []
+        for image in values:
+            opened = Image.open(image) if isinstance(image, str) else None
+            try:
+                image = opened if opened is not None else image
 
-                resolved.append(image)
+                # Convert images to RGB, image processors expect 3 color channels
+                converted = image.convert("RGB") if isinstance(image, Image.Image) else image
+                try:
+                    # Extract pixels
+                    pixels = self.processor(images=converted, return_tensors="pt").to(self.device).pixel_values
 
-            # Convert images to RGB, image processors expect 3 color channels
-            resolved = [image.convert("RGB") if isinstance(image, Image.Image) else image for image in resolved]
-
-            # Get and clean captions
-            captions = []
-            for image in resolved:
-                # Extract pixels
-                pixels = self.processor(images=image, return_tensors="pt").to(self.device).pixel_values
-
-                # Generate the caption
-                outputs = self.model.generate(pixel_values=pixels, max_new_tokens=256)
-                caption = self.tokenizer.batch_decode(outputs, skip_special_tokens=True)[0].strip()
-                captions.append(caption)
-        finally:
-            # Close files opened here, caller supplied images are left open
-            for image in opened:
-                image.close()
+                    # Generate the caption
+                    outputs = self.model.generate(pixel_values=pixels, max_new_tokens=256)
+                    caption = self.tokenizer.batch_decode(outputs, skip_special_tokens=True)[0].strip()
+                    captions.append(caption)
+                finally:
+                    # Close the converted copy, caller supplied images are left open
+                    if converted is not image:
+                        converted.close()
+            finally:
+                # Close files opened here
+                if opened is not None:
+                    opened.close()
 
         # Return single element if single element passed in
         return captions[0] if not isinstance(images, list) else captions
