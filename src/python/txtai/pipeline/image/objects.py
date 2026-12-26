@@ -47,15 +47,26 @@ class Objects(HFPipeline):
         # Convert single element to list
         values = [images] if not isinstance(images, list) else images
 
-        # Open images if file strings
-        values = [Image.open(image) if isinstance(image, str) else image for image in values]
+        # Open images if file strings, tracking opened files so they can be closed
+        opened, resolved = [], []
+        try:
+            for image in values:
+                if isinstance(image, str):
+                    image = Image.open(image)
+                    opened.append(image)
 
-        # Run pipeline
-        results = (
-            self.pipeline(values, num_workers=workers)
-            if self.classification
-            else self.pipeline(values, threshold=self.threshold, num_workers=workers)
-        )
+                resolved.append(image)
+
+            # Run pipeline
+            results = (
+                self.pipeline(resolved, num_workers=workers)
+                if self.classification
+                else self.pipeline(resolved, threshold=self.threshold, num_workers=workers)
+            )
+        finally:
+            # Close files opened here, caller supplied images are left open
+            for image in opened:
+                image.close()
 
         # Build list of (id, score)
         outputs = []
