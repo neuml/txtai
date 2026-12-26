@@ -221,6 +221,23 @@ class Embeddings:
             list of ids deleted
         """
 
+        # Delete from database, then from indexes
+        indices, deletes = self.deleteids(ids)
+        self.deleteindices(indices)
+
+        return deletes
+
+    def deleteids(self, ids):
+        """
+        Deletes ids from the database. Indexes are not changed.
+
+        Args:
+            ids: list of ids to delete
+
+        Returns:
+            (list of internal indices to delete from indexes, list of ids deleted)
+        """
+
         # Check that the ANN indexes support deletes before any data is changed
         if self.ann:
             self.ann.implements("delete")
@@ -248,14 +265,24 @@ class Embeddings:
             # Find existing ids with a single pass over the index ids
             uids = set(ids)
             indices = [index for index, value in enumerate(self.ids) if value in uids]
+            deletes = [self.ids[index] for index in indices]
 
-            # Clear embeddings ids
-            for index in indices:
-                deletes.append(self.ids[index])
-                self.ids[index] = None
+        return indices, deletes
 
-        # Delete indices for all indexes and data stores
+    def deleteindices(self, indices):
+        """
+        Deletes internal indices from all indexes.
+
+        Args:
+            indices: list of internal indices to delete
+        """
+
         if indices:
+            # Clear embeddings ids
+            if self.ids:
+                for index in indices:
+                    self.ids[index] = None
+
             # Delete ids from ann
             if self.isdense():
                 self.ann.delete(indices)
@@ -275,8 +302,6 @@ class Embeddings:
             # Delete ids from graph
             if self.graph:
                 self.graph.delete(indices)
-
-        return deletes
 
     def reindex(self, config=None, function=None, **kwargs):
         """

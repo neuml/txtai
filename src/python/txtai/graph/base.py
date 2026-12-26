@@ -452,6 +452,9 @@ class Graph:
         removed = {}
 
         for node in ids:
+            # Remove pending relationships
+            self.relations.pop(node, None)
+
             # Remove existing node, if it exists
             if self.hasnode(node):
                 # Delete from topics

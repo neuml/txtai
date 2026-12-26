@@ -547,7 +547,8 @@ class Terms:
                 keep = ~np.isin(uids, self.deletes)
                 uids, freqs = uids[keep], freqs[keep]
 
-            weights = self.score(freqs, self.idf[term], lengths[uids]).astype(np.float32)
+            # Terms only in documents that were rolled back have no idf
+            weights = self.score(freqs, self.idf.get(term, 0), lengths[uids]).astype(np.float32)
 
         return uids, weights
 

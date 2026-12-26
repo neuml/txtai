@@ -74,6 +74,26 @@ class Database:
 
         raise NotImplementedError
 
+    def savepoint(self):
+        """
+        Creates a savepoint that rollback restores, if supported.
+
+        Returns:
+            True if a savepoint was created, False otherwise
+        """
+
+        return False
+
+    def release(self):
+        """
+        Releases the last savepoint and keeps changes made since then.
+        """
+
+    def rollback(self):
+        """
+        Rolls back changes made since the last savepoint.
+        """
+
     def save(self, path):
         """
         Saves a database at path.

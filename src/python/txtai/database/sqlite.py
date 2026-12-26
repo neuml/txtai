@@ -43,6 +43,24 @@ class SQLite(Embedded):
             for name, argcount, fn, deterministic in self.functions:
                 self.connection.create_function(name, argcount, fn, deterministic=deterministic if deterministic is not None else False)
 
+    def savepoint(self):
+        # Initialize connection if not open
+        self.initialize()
+
+        # Releasing a savepoint created outside of a transaction commits it
+        if not self.connection.in_transaction:
+            self.cursor.execute("BEGIN")
+
+        self.cursor.execute("SAVEPOINT txtai")
+        return True
+
+    def release(self):
+        self.cursor.execute("RELEASE txtai")
+
+    def rollback(self):
+        self.cursor.execute("ROLLBACK TO txtai")
+        self.release()
+
     def copy(self, path):
         # Delete existing file, if necessary
         if os.path.exists(path):

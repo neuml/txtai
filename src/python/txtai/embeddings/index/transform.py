@@ -58,8 +58,8 @@ class Transform:
         # List of deleted ids with this action
         self.deletes = set()
 
-        # Last batch of documents, loaded once all documents are vectorized
-        self.final = None
+        # Savepoint status and replaced indices to delete once all documents are vectorized
+        self.savepoint, self.indices = None, []
 
     def __call__(self, documents, buffer):
         """
@@ -78,10 +78,26 @@ class Transform:
         # Return parameters
         ids, dimensions, embeddings = None, None, None
 
-        if self.model:
-            ids, dimensions, embeddings = self.vectors(documents, buffer)
-        else:
-            ids = self.ids(documents)
+        # Starting index offset
+        offset = self.offset
+
+        try:
+            if self.model:
+                ids, dimensions, embeddings = self.vectors(documents, buffer)
+            else:
+                ids = self.ids(documents)
+        except BaseException:
+            # Undo partial changes
+            if self.savepoint:
+                self.rollback(offset)
+
+            raise
+
+        # Keep changes and delete replaced data from indexes
+        if self.savepoint and self.database:
+            self.database.release()
+
+        self.embeddings.deleteindices(self.indices)
 
         return (ids, dimensions, embeddings)
 
@@ -101,13 +117,7 @@ class Transform:
         dtype = np.uint8 if self.qbits else np.float32
 
         # Transform documents into vectors
-        results = self.model.vectors(self.stream(documents), self.batch, self.checkpoint, buffer, dtype)
-
-        # Load final batch. If vectorizing it fails, the data stores aren't changed and can still be updated.
-        if self.final:
-            self.load(*self.final)
-
-        return results
+        return self.model.vectors(self.stream(documents), self.batch, self.checkpoint, buffer, dtype)
 
     def ids(self, documents):
         """
@@ -124,10 +134,6 @@ class Transform:
         ids = []
         for uid, _, _ in self.stream(documents):
             ids.append(uid)
-
-        # Load final batch
-        if self.final:
-            self.load(*self.final)
 
         # Save offset when dense indexing is disabled
         self.config["offset"] = self.offset
@@ -179,7 +185,32 @@ class Transform:
 
         # Final batch
         if batch:
-            self.final = (batch, offset)
+            self.load(batch, offset)
+
+    def rollback(self, offset):
+        """
+        Restores data stores to the state before this action.
+
+        Args:
+            offset: starting index offset
+        """
+
+        # Indices loaded by this action
+        indices = range(offset, self.offset)
+
+        if self.database:
+            self.database.rollback()
+
+        if self.scoring:
+            self.scoring.rollback(indices)
+
+        # Clear documents queued for subindexes
+        if self.indexes and self.indexes.documents is not None:
+            self.indexes.documents.close()
+            self.indexes.documents = None
+
+        if self.graph:
+            self.graph.delete(indices)
 
     def load(self, batch, offset):
         """
@@ -191,13 +222,21 @@ class Transform:
             offset: index offset for batch
         """
 
+        # Create savepoint before the first change, if supported
+        if self.savepoint is None:
+            self.savepoint = self.action != Action.REINDEX and (not self.database or self.database.savepoint())
+
         # Delete from embeddings index first (which deletes from underlying indexes and datastores) if this is an upsert
         if self.action == Action.UPSERT:
             # Get list of ids not yet seen and deleted
             deletes = [uid for uid, _, _ in batch if uid not in self.deletes]
             if deletes:
-                # Execute delete
-                self.delete(deletes)
+                if self.savepoint:
+                    # Deletes from indexes can't be rolled back, run them once all documents are vectorized
+                    self.indices.extend(self.embeddings.deleteids(deletes)[0])
+                else:
+                    # Execute delete
+                    self.delete(deletes)
 
                 # Save deleted ids as a delete must only occur once per action
                 self.deletes.update(deletes)

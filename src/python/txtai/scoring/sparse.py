@@ -2,6 +2,7 @@
 Sparse module
 """
 
+from contextlib import suppress
 from queue import Queue
 from threading import Thread
 
@@ -77,6 +78,11 @@ class Sparse(Scoring):
 
     def delete(self, ids):
         self.ann.delete(ids)
+
+    def rollback(self, ids):
+        # Discard pending data, it's only added to the ANN by index and upsert
+        with suppress(Exception):
+            self.stop()
 
     def index(self, documents=None):
         # Insert documents, if provided

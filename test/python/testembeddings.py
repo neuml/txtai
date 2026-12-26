@@ -1369,7 +1369,7 @@ class TestEmbeddings(unittest.TestCase):
 
     def testUpsertError(self):
         """
-        Test upsert after a prior upsert failed to vectorize its data
+        Test that an index or upsert that fails to vectorize its data doesn't change existing data
         """
 
         def transform(texts):
@@ -1378,21 +1378,40 @@ class TestEmbeddings(unittest.TestCase):
 
             return np.array([[1.0, 0.0] if "cat" in text else [0.0, 1.0] for text in texts], dtype=np.float32)
 
-        # Test with a new and an existing index
-        for data in [], [(0, "the cat sat", None)]:
-            embeddings = Embeddings({"method": "external", "transform": transform, "keyword": True, "content": True})
-            embeddings.upsert(data)
+        def state(embeddings):
+            indexes = [None, "terms"] if embeddings.indexes else [None]
+            results = [embeddings.search(query, 5, index=index) for query in ("cat sat", "dog barked") for index in indexes]
+            return embeddings.count(), embeddings.graph.count() if embeddings.graph else None, results
 
-            # Error leaves the existing data unchanged
+        content = {"content": True, "graph": {}, "indexes": {"terms": {"keyword": True}}}
+
+        # Test errors in the first batch and after a batch has been loaded
+        for config in [{"batch": 1}, {"batch": 1, **content}, {"batch": 1024, **content}]:
+            embeddings = Embeddings({"method": "external", "transform": transform, "hybrid": True, **config})
+
+            # Error with a new index
             with self.assertRaises(ValueError):
-                embeddings.upsert([(0, "error", None)])
+                embeddings.upsert([(0, "the cat sat", None), (1, "error", None)])
 
-            self.assertEqual(embeddings.search("select id, text from txtai"), [{"id": str(uid), "text": text} for uid, text, _ in data])
+            self.assertEqual(embeddings.count(), 0)
 
-            # New data can still be added
-            embeddings.upsert([(1, "a dog barked", None)])
-            self.assertEqual(embeddings.count(), len(data) + 1)
-            self.assertEqual(embeddings.search("dog barked", 1)[0]["id"], "1")
+            # Error with an existing index that has unsaved changes
+            embeddings.upsert([(0, "the cat sat", None)])
+            embeddings.upsert([(1, "the cat ran", None)])
+            expected = state(embeddings)
+
+            data = [(0, {"text": "a dog barked", "relationships": [1]}, None), (2, "a dog ran", None)]
+            with self.assertRaises(ValueError):
+                embeddings.upsert(data + [(3, "error", None)])
+
+            self.assertEqual(state(embeddings), expected)
+
+            # Same data can be added once the error is gone
+            embeddings.upsert(data)
+            self.assertEqual(embeddings.count(), 3)
+            self.assertEqual({str(x["id"] if isinstance(x, dict) else x[0]) for x in embeddings.search("dog barked", 2)}, {"0", "2"})
+
+            embeddings.close()
 
     @patch("os.cpu_count")
     def testWords(self, cpucount):

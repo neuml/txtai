@@ -49,6 +49,16 @@ class Scoring:
 
         raise NotImplementedError
 
+    def rollback(self, ids):
+        """
+        Removes documents inserted since the last index or upsert.
+
+        Args:
+            ids: list of inserted ids
+        """
+
+        self.delete(ids)
+
     def index(self, documents=None):
         """
         Indexes a collection of documents using a scoring method.

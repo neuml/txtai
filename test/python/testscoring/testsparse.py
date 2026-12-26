@@ -302,6 +302,34 @@ class TestSparse(unittest.TestCase):
         self.assertEqual(results, expected)
         self.assertLess(max(args[0].shape[0] for args, _ in model.dot.call_args_list), len(values))
 
+    @patch("txtai.scoring.sparse.SparseVectorsFactory.create")
+    def testRollback(self, create):
+        """
+        Test that rollback discards pending data
+        """
+
+        def vectors(stream, batch, checkpoint):  # pylint: disable=unused-argument
+            data = [text for _, text, _ in stream]
+            if "error" in data:
+                raise RuntimeError("model failed")
+
+            return None, 2, csr_matrix(np.ones((len(data), 2), dtype=np.float32))
+
+        create.return_value = MagicMock(vectors=vectors)
+
+        scoring = ScoringFactory.create({"method": "sparse", "path": "sparse-encoder-testing/splade-bert-tiny-nq"})
+        scoring.index([(0, "test document", None)])
+
+        for text in ["test document", "error"]:
+            scoring.insert([(1, text, None)])
+            scoring.rollback([1])
+
+            # No pending data to add
+            scoring.upsert()
+            self.assertEqual(scoring.count(), 1)
+
+        scoring.close()
+
     def testZvecSparse(self):
         """
         Test sparse vectors with a zvec backend
