@@ -177,6 +177,7 @@ class Generation:
         """
 
         # Consume "thinking" tokens
+        results = iter(results)
         text, buffer = "", ""
         for chunk in results:
             buffer += chunk
@@ -187,8 +188,16 @@ class Generation:
             if not any(marker.startswith(prefix) or prefix.startswith(marker) for marker in ("<think>", "<|")):
                 break
 
+        # Strip leading whitespace after thinking tokens, including whitespace-only chunks
+        text = text.lstrip()
+        if not text:
+            for chunk in results:
+                text = chunk.lstrip()
+                if text:
+                    break
+
         # Yield remaining tokens
-        yield from text.lstrip()
+        yield from text
         yield from results
 
     def cleanthink(self, text):
