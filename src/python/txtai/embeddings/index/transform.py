@@ -130,7 +130,8 @@ class Transform:
 
         Documents are yielded for vectorization if one of the following is True:
             - dict with a text or object field
-            - not a dict
+            - non-dict data that is not None
+            - an existing section being reindexed
 
         Otherwise, documents are only batched and inserted into data stores
 
@@ -143,24 +144,26 @@ class Transform:
 
         # Iterate and process documents stream
         for document in documents:
-            if isinstance(document[1], dict):
+            data = document[1]
+            if isinstance(data, dict):
                 # Set text field to uid when top-level indexing is disabled and text empty
-                if not self.indexing and not document[1].get(self.text):
-                    document[1][self.text] = str(document[0])
+                if not self.indexing and not data.get(self.text):
+                    data[self.text] = str(document[0])
 
-                if document[1].get(self.text) is not None:
-                    yield (document[0], document[1][self.text], document[2])
-                    offset += 1
-                elif document[1].get(self.object) is not None:
-                    yield (document[0], document[1][self.object], document[2])
-                    offset += 1
+                data = data[self.text] if data.get(self.text) is not None else data.get(self.object)
+                value = (document[0], data, document[2])
             else:
-                yield document
+                value = document
+
+            # End the batch at a missing reindexed section to preserve its database offset.
+            missing = self.action == Action.REINDEX and data is None
+            if data is not None or missing:
+                yield value
                 offset += 1
 
             # Batch document
             batch.append(document)
-            if len(batch) == self.batch:
+            if len(batch) == self.batch or missing:
                 self.load(batch, offset)
                 batch, offset = [], 0
 

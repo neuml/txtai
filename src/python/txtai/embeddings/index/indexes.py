@@ -21,7 +21,6 @@ class Indexes:
             indexes: dict of subindexes to add
         """
 
-        self.embeddings = embeddings
         self.indexes = indexes
 
         self.documents = None
@@ -111,10 +110,6 @@ class Indexes:
             self.documents = Documents()
             self.checkpoint = checkpoint
 
-        # Check if top-level indexing is enabled for this embeddings instance. Checked here since load() creates
-        # subindexes before the vector model.
-        indexing = self.embeddings.model or self.embeddings.scoring or self.embeddings.multivector
-
         # Create batch containing documents added to parent index
         batch = []
         for _, document, _ in documents:
@@ -124,8 +119,7 @@ class Indexes:
             else:
                 parent = document
 
-            # Add if field is available or top-level indexing is disabled
-            if parent is not None or not indexing:
+            if parent is not None:
                 batch.append((index, document, None))
                 index += 1
 

@@ -822,6 +822,21 @@ class TestEmbeddings(unittest.TestCase):
             else:
                 self.assertEqual(embeddings.scoring.search("gamma", 1)[0][0], 2)
 
+    def testNoneTextTuple(self):
+        """
+        Test that a missing tuple value doesn't shift keyword ids within or across batches
+        """
+
+        for batch in (2, 1024):
+            with self.subTest(batch=batch), Embeddings(keyword=True, batch=batch) as embeddings:
+                embeddings.index([("a", None, None), ("b", "solar panel", None), ("c", "lunar eclipse", None)])
+                self.assertEqual(embeddings.search("solar", 1)[0][0], "b")
+                self.assertEqual(embeddings.search("lunar", 1)[0][0], "c")
+
+                embeddings.upsert([("a", "new words", None)])
+                self.assertEqual(embeddings.search("solar", 1)[0][0], "b")
+                self.assertEqual(embeddings.search("new", 1)[0][0], "a")
+
     def testNonPositiveLimit(self):
         """Nonpositive search limits return no matches in single and batched queries."""
 
@@ -1023,6 +1038,31 @@ class TestEmbeddings(unittest.TestCase):
         uid, score = embeddings.search("feel good story", 1)[0]
         query, document = embeddings.transform("feel good story"), embeddings.transform(self.data[uid])
         self.assertAlmostEqual(score, float(query.dot(document) / (np.linalg.norm(query) * np.linalg.norm(document))), places=5)
+
+    def testReindexMissingObject(self):
+        """
+        Test that a section without a stored object keeps its index id on reindex
+        """
+
+        def transform(data):
+            return np.array([[x == "solar panel", x == "lunar eclipse", x is None] for x in data], dtype=np.float32)
+
+        for config in [{"keyword": True}, {"transform": transform}, {"defaults": False, "indexes": {"keyword": {"keyword": True}}}]:
+            with self.subTest(config=config), Embeddings(content=True, keyword=True) as embeddings:
+                embeddings.index([("a", b"object"), ("b", "solar panel"), ("c", "lunar eclipse")])
+                embeddings.reindex(config)
+                self.assertEqual(embeddings.search("solar panel", 1)[0]["id"], "b")
+                self.assertEqual(embeddings.search("lunar eclipse", 1)[0]["id"], "c")
+
+    def testReindexMissingText(self):
+        """
+        Test that reindex doesn't silently shift dense vectors when an object wasn't stored
+        """
+
+        with Embeddings(content=True, keyword=True) as embeddings:
+            embeddings.index([("a", b"object"), ("b", "solar panel")])
+            with self.assertRaises(TypeError):
+                embeddings.reindex(path="sentence-transformers/all-MiniLM-L6-v2")
 
     def testSave(self):
         """
@@ -1229,6 +1269,20 @@ class TestEmbeddings(unittest.TestCase):
             embeddings.upsert([("novector", {"label": "green"}), ("second", {"object": vector, "label": "blue"})])
             self.assertEqual(embeddings.search("green", index="labels"), [])
             self.assertEqual([row["id"] for row in embeddings.search("blue", index="labels")], ["second"])
+
+    def testSubindexNoneText(self):
+        """
+        Test that a missing tuple value doesn't shift subindex results without a top-level index
+        """
+
+        with Embeddings(content=True, defaults=False, indexes={"keyword": {"keyword": True}}) as embeddings:
+            embeddings.index([("a", None), ("b", "solar panel"), ("c", "lunar eclipse"), ("d", "river delta")])
+            self.assertEqual(embeddings.search("solar", 1)[0]["id"], "b")
+            self.assertEqual(embeddings.search("river", 1)[0]["id"], "d")
+
+            embeddings.delete(["c"])
+            self.assertEqual(embeddings.search("lunar", 1), [])
+            self.assertEqual(embeddings.search("solar", 1)[0]["id"], "b")
 
     def testSubindexUnsupported(self):
         """
