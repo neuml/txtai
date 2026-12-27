@@ -633,6 +633,17 @@ class TestEmbeddings(unittest.TestCase):
         # Check that ids is not in config
         self.assertTrue("ids" not in self.embeddings.config)
 
+    def testIdsNumPy(self):
+        """
+        Test NumPy ids are stored as Python ids
+        """
+
+        with Embeddings(keyword=True, content=True) as embeddings:
+            embeddings.index(zip(np.arange(len(self.data)), self.data))
+
+            self.assertEqual(embeddings.search("lottery ticket", 1)[0]["id"], "4")
+            self.assertEqual(embeddings.delete([4]), ["4"])
+
     @patch.dict(os.environ, {"ALLOW_PICKLE": "True"})
     def testIdsPickle(self):
         """
