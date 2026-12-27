@@ -189,7 +189,7 @@ class SQL:
                 positions[t] = x
 
             # Track aggregate function calls in the select clause and window functions (OVER)
-            elif t in {"avg", "count", "max", "min", "sum", "total"} and "from" not in positions and Token.get(tokens, x + 1) == "(":
+            elif "from" not in positions and Token.isaggregate(tokens, x):
                 positions.setdefault("aggregate", x)
             elif t == "over":
                 positions.setdefault("over", x)
