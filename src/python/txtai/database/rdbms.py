@@ -204,7 +204,7 @@ class RDBMS(Database):
         where = query.get("where")
         groupby, having = query.get("groupby"), query.get("having")
         orderby, qlimit, offset = query.get("orderby"), query.get("limit"), query.get("offset")
-        similarity = query.get("similar")
+        similarity, aggregate = query.get("similar"), query.get("aggregate")
 
         # Select "indexid, score" when indexids is True
         if indexids:
@@ -225,9 +225,9 @@ class RDBMS(Database):
         if orderby is not None:
             query += f" ORDER BY {orderby}"
 
-        # Default ORDER BY if not provided and similarity scores are available. Grouped rows
-        # don't have a single score, so skip it when the query has a GROUP BY clause.
-        if similarity and orderby is None and groupby is None:
+        # Default ORDER BY if not provided and similarity scores are available. Grouped and aggregated
+        # rows don't have a single score, so skip it when the query has a GROUP BY clause or aggregates.
+        if similarity and orderby is None and groupby is None and not aggregate:
             query += " ORDER BY score DESC"
 
         # Apply query limit

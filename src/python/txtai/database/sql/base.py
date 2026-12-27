@@ -71,6 +71,10 @@ class SQL:
                 "offset": self.parse(tokens, positions, "offset", aliases=aliases),
             }
 
+            # Flag aggregate queries. These return a single row unless grouped, window functions don't aggregate rows.
+            if "aggregate" in positions and "over" not in positions:
+                clauses["aggregate"] = True
+
             # Add parsed similar queries, if any
             if similar:
                 clauses["similar"] = similar
@@ -183,6 +187,12 @@ class SQL:
             t = token.lower()
             if t not in positions and t in SQL.CLAUSES and (t not in ["group", "order"] or (x + 1 < len(tokens) and tokens[x + 1].lower() == "by")):
                 positions[t] = x
+
+            # Track aggregate function calls in the select clause and window functions (OVER)
+            elif t in {"avg", "count", "max", "min", "sum", "total"} and "from" not in positions and Token.get(tokens, x + 1) == "(":
+                positions.setdefault("aggregate", x)
+            elif t == "over":
+                positions.setdefault("over", x)
 
         return (tokens, positions)
 
