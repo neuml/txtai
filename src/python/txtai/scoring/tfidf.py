@@ -45,6 +45,7 @@ class TFIDF(Scoring):
 
         # Tag boosting
         self.tags = Counter()
+        self.doctags = {}
 
         # Tokenizer, lazily loaded as needed
         self.tokenizer = None
@@ -84,6 +85,10 @@ class TFIDF(Scoring):
                     if self.terms is not None:
                         self.terms.insert(uid, tokens)
 
+                    # Store document tags, so their counts can be removed when the document is deleted
+                    if tags:
+                        self.doctags[uid] = tags.split()
+
                     # Add tokens and tags to stats
                     self.addstats(tokens, tags)
 
@@ -102,9 +107,12 @@ class TFIDF(Scoring):
         elif self.terms:
             documents = self.terms.tokens(ids)
 
+        # Collect tags for the deleted documents
+        tags = [self.doctags.pop(uid, []) for uid in ids]
+
         # Subtract deleted document stats
-        if documents:
-            self.deletestats(documents)
+        if documents or any(tags):
+            self.deletestats(documents, tags)
 
         # Delete from terms index
         if self.terms:
@@ -223,6 +231,9 @@ class TFIDF(Scoring):
         # Convert documents to dict
         state["documents"] = dict(state["documents"]) if state["documents"] else state["documents"]
 
+        # Convert document tags to dict, older indexes don't have tags
+        state["doctags"] = dict(state.get("doctags") or {})
+
         # Set parameters on this object
         self.__dict__.update(state)
 
@@ -243,6 +254,9 @@ class TFIDF(Scoring):
 
         # Update documents to tuples
         state["documents"] = list(state["documents"].items()) if state["documents"] else state["documents"]
+
+        # Update document tags to tuples, integer ids aren't supported as map keys
+        state["doctags"] = list(state["doctags"].items()) if state["doctags"] else state["doctags"]
 
         # Save scoring
         Serializer.save(state, path)
@@ -328,21 +342,27 @@ class TFIDF(Scoring):
         # Total document count
         self.total += 1
 
-    def deletestats(self, documents):
+    def deletestats(self, documents, tags=None):
         """
         Delete document tokens from stats.
 
         Args:
             documents: list of document token lists
+            tags: list of document tag lists, optional
         """
 
         for tokens in documents:
             self.wordfreq.subtract(tokens)
             self.docfreq.subtract(set(tokens))
 
+        # Remove the tags for deleted documents, tag boosts must only count indexed documents
+        for documenttags in tags or []:
+            self.tags.subtract(documenttags)
+
         # Clean up empty entries once for the whole batch
         self.wordfreq += Counter()
         self.docfreq += Counter()
+        self.tags += Counter()
 
         if not self.terms:
             for tokens in documents:
