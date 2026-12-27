@@ -337,6 +337,16 @@ class TestEmbeddings(unittest.TestCase):
         self.assertEqual([len(x) for x in api.batchsearch(["apple"], 0)], [1])
         self.assertEqual([len(x) for x in api.batchsearch(["apple"], 1000)], [250])
 
+    def testSearchInvalidParams(self):
+        """
+        Test search returns 422 for invalid query parameters
+        """
+
+        self.assertEqual(self.client.get("search?query=test&limit=abc").status_code, 422)
+        self.assertEqual(self.client.get("search?query=test&weights=abc").status_code, 422)
+        self.assertEqual(self.client.get("search?query=test&parameters={bad").status_code, 422)
+        self.assertEqual(self.client.get("search?query=test&parameters=[1,2]").status_code, 422)
+
     def testSimilarity(self):
         """
         Test similarity via API
