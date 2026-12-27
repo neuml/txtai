@@ -22,7 +22,7 @@ class Tabular(Pipeline):
     Splits tabular data into rows and columns.
     """
 
-    def __init__(self, idcolumn=None, textcolumns=None, content=False, headers=None, safeopen=False):
+    def __init__(self, idcolumn=None, textcolumns=None, content=False, headers=None, safeopen=False, dtype=None):
         """
         Creates a new Tabular pipeline.
 
@@ -35,6 +35,9 @@ class Tabular(Pipeline):
             safeopen: if safe validation checks should be enabled for local file reads. When set, only files
                       in the safeopen directory (defaults to the temp dir) can be read. Defaults to False so
                       direct library use is unchanged.
+            dtype: optional data type(s) passed to pandas.read_csv when reading CSV files. Accepts a single type or
+                   a dict of column name to type, e.g. {"postcode": str} to preserve leading zeros. Defaults to None,
+                   which lets pandas infer column types.
         """
 
         if not PANDAS:
@@ -43,6 +46,7 @@ class Tabular(Pipeline):
         self.idcolumn = idcolumn
         self.textcolumns = textcolumns
         self.content = content
+        self.dtype = dtype
 
         # Safe open mode. When enabled, local file reads are confined to the safeopen directory. This mirrors
         # the textractor and urlretrieve pipelines, which already route reads through SafeOpen.
@@ -111,8 +115,8 @@ class Tabular(Pipeline):
             DataFrame
         """
 
-        df = pd.read_csv(path)
-        if df.dtypes.get(self.idcolumn) == float:
+        df = pd.read_csv(path, dtype=self.dtype)
+        if self.dtype is None and df.dtypes.get(self.idcolumn) == float:
             # A missing ID makes pandas read integers as floats. Infer the type from the IDs that are present.
             ids = pd.read_csv(path, dtype=str)[self.idcolumn].dropna()
             df[self.idcolumn] = pd.to_numeric(ids).astype(object)

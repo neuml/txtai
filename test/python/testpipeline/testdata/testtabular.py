@@ -138,6 +138,30 @@ class TestTabular(unittest.TestCase):
         tabular = Tabular("id", ["text"], True)
         self.assertEqual(tabular(row), [(0, "This is a test", None), (0, row, None)])
 
+    def testDtype(self):
+        """
+        Test dtype parameter with a CSV file
+        """
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "dtype.csv")
+            with open(path, "w", encoding="utf-8") as f:
+                f.write("id,city,postcode,price\n1,Vitoria,01001,9.99\n2,Madrid,28013,12.5\n")
+
+            # Default behavior, column types are inferred
+            tabular = Tabular("id", ["city", "postcode"], True)
+            rows = tabular(path)
+            self.assertEqual(rows[0][:2], (1, "Vitoria. 1001"))
+            self.assertEqual(rows[1][1], {"id": 1, "city": "Vitoria", "postcode": 1001, "price": 9.99})
+
+            # Override the type for a single column, other columns are still inferred
+            tabular = Tabular("id", ["city", "postcode"], True, dtype={"postcode": str})
+            rows = tabular(path)
+            self.assertEqual(rows[0][:2], (1, "Vitoria. 01001"))
+            self.assertEqual(rows[1][1], {"id": 1, "city": "Vitoria", "postcode": "01001", "price": 9.99})
+            self.assertEqual(rows[2][:2], (2, "Madrid. 28013"))
+            self.assertEqual(rows[3][1], {"id": 2, "city": "Madrid", "postcode": "28013", "price": 12.5})
+
     def testFalsyIDColumn(self):
         """
         Explicit column labels are used for IDs and excluded from default text
