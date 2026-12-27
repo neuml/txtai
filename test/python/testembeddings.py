@@ -930,71 +930,22 @@ class TestEmbeddings(unittest.TestCase):
         Test reducer model
         """
 
-        # Test model with single PCA component
-        data = np.random.rand(5, 5).astype(np.float32)
-        reducer = Reducer(data, 1)
+        data = np.diag([3, 2, 1]).astype(np.float32)
+        for components, expected in [(1, [0, 0.6, 0.8]), (2, [0, 0, 1])]:
+            reducer = Reducer(data, components)
+            batch = np.array([[1, 3, 4], [0, 0, 0]], dtype=np.float32)
+            single = batch[0].copy()
 
-        # Generate query and keep original data to ensure it changes
-        query = np.random.rand(1, 5).astype(np.float32)
-        original = query.copy()
-
-        # Run test
-        reducer(query)
-        self.assertFalse(np.array_equal(query, original))
-
-        # Test that reduced vectors are normalized
-        self.assertTrue(np.allclose(np.linalg.norm(query, axis=1), 1.0))
-
-        # Test single embedding with single PCA component
-        single = np.random.rand(5).astype(np.float32)
-        single2d = single.reshape(1, -1).copy()
-        original = single.copy()
-
-        reducer(single)
-        reducer(single2d)
-        self.assertFalse(np.array_equal(single, original))
-        self.assertAlmostEqual(np.linalg.norm(single), 1.0, places=5)
-        self.assertTrue(np.allclose(single, single2d[0]))
-
-        # Test model with multiple PCA components
-        reducer = Reducer(data, 3)
-
-        # Generate query and keep original data to ensure it changes
-        query = np.random.rand(5).astype(np.float32)
-        original = query.copy()
-
-        # Run test
-        reducer(query)
-        self.assertFalse(np.array_equal(query, original))
-        self.assertAlmostEqual(np.linalg.norm(query), 1.0, places=5)
-
-        # Test that a batch of reduced vectors is normalized
-        batch = np.random.rand(3, 5).astype(np.float32)
-        reducer(batch)
-        self.assertTrue(np.allclose(np.linalg.norm(batch, axis=1), 1.0))
-
-        # Test that a zero vector stays a zero vector
-        query = np.zeros(5, dtype=np.float32)
-        reducer(query)
-        self.assertTrue(np.array_equal(query, np.zeros(5, dtype=np.float32)))
-
-        # Test that vectors fully removed by the model stay zero vectors
-        reducer = Reducer(np.array([[1, 0], [1, 0], [1, 0]], dtype=np.float32), 1)
-
-        batch = np.array([[1, 0], [0, 1], [0, 0]], dtype=np.float32)
-        reducer(batch)
-        self.assertTrue(np.array_equal(batch, np.array([[0, 0], [0, 1], [0, 0]], dtype=np.float32)))
-
-        single = np.array([1, 0], dtype=np.float32)
-        reducer(single)
-        self.assertTrue(np.array_equal(single, np.array([0, 0], dtype=np.float32)))
-
-        # Test that integer embeddings are not supported
-        with self.assertRaisesRegex(ValueError, "requires floating point embeddings"):
-            Reducer(np.array([[1, 0], [0, 1]], dtype=np.uint8), 1)
+            reducer(single)
+            reducer(batch)
+            np.testing.assert_allclose(single, expected, atol=1e-6)
+            np.testing.assert_allclose(batch, [expected, [0, 0, 0]], atol=1e-6)
 
         with self.assertRaisesRegex(ValueError, "requires floating point embeddings"):
-            reducer(np.array([[1, 0], [0, 1]], dtype=np.uint8))
+            Reducer(data.astype(np.uint8), 1)
+
+        with self.assertRaisesRegex(ValueError, "requires floating point embeddings"):
+            reducer(data.astype(np.uint8))
 
     @patch.dict(os.environ, {"ALLOW_PICKLE": "True"})
     def testReducerLegacy(self):
