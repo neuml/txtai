@@ -9,11 +9,9 @@ import unittest
 
 from unittest.mock import MagicMock, patch
 
-from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from txtai.api import application
-from txtai.api.routers import anthropic
 
 # API Configuration
 CONFIG = """
@@ -134,6 +132,19 @@ class TestAnthropic(unittest.TestCase):
         response = self.client.post("/v1/messages", json={"messages": messages, "model": "echo"}).json()
 
         self.assertEqual(response["content"][0]["text"], "Hello\nWorld")
+
+    def testMessagesEmpty(self):
+        """
+        Test a messages request when search or workflow returns no results
+        """
+
+        with patch.object(application.get(), "search", return_value=[]):
+            response = self.client.post("/v1/messages", json={"messages": [{"role": "user", "content": "no match"}], "model": "embeddings"}).json()
+            self.assertEqual(response["content"][0]["text"], "")
+
+        with patch.object(application.get(), "workflow", return_value=iter([])):
+            response = self.client.post("/v1/messages", json={"messages": [{"role": "user", "content": "Hello"}], "model": "echo"}).json()
+            self.assertEqual(response["content"][0]["text"], "")
 
     def testMessagesLatestMessage(self):
         """
@@ -277,43 +288,3 @@ class TestAnthropic(unittest.TestCase):
 
         deltas = [data["delta"] for name, data in self.events(response) if name == "content_block_delta"]
         self.assertEqual(deltas, [{"type": "text_delta", "text": "Hello"}])
-
-
-class TestAnthropicEmpty(unittest.TestCase):
-    """
-    Tests for Anthropic router empty search and workflow results.
-    """
-
-    @classmethod
-    def setUpClass(cls):
-        app = FastAPI()
-        app.include_router(anthropic.router)
-        cls.client = TestClient(app)
-
-    def testMessagesSearchEmpty(self):
-        """
-        Test a messages request when an embeddings search returns no results
-        """
-
-        app = MagicMock(agents={}, pipelines={}, workflows={})
-        app.search.return_value = []
-
-        with patch.object(application, "get", return_value=app):
-            response = self.client.post("/v1/messages", json={"messages": [{"role": "user", "content": "no match"}], "model": "embeddings"})
-
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json()["content"][0]["text"], "")
-
-    def testMessagesWorkflowEmpty(self):
-        """
-        Test a messages request when a workflow yields no results
-        """
-
-        app = MagicMock(agents={}, pipelines={}, workflows={"echo": MagicMock()})
-        app.workflow.return_value = iter([])
-
-        with patch.object(application, "get", return_value=app):
-            response = self.client.post("/v1/messages", json={"messages": [{"role": "user", "content": "Hello"}], "model": "echo"})
-
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json()["content"][0]["text"], "")

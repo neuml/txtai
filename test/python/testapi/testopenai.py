@@ -10,11 +10,9 @@ import unittest
 
 from unittest.mock import MagicMock, patch
 
-from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from txtai.api import application
-from txtai.api.routers import openai
 
 # pylint: disable=C0411
 from utils import Utils
@@ -156,6 +154,21 @@ class TestOpenAI(unittest.TestCase):
             response = self.client.post("/v1/chat/completions", json={"messages": nullmessages, "model": "llm"}).json()
             self.assertEqual(response["choices"][0]["message"]["content"], "Hi")
             self.assertEqual(llm.call_args.args[0], nullmessages)
+
+    def testChatEmpty(self):
+        """
+        Test a chat completion when search or workflow returns no results
+        """
+
+        with patch.object(application.get(), "search", return_value=[]):
+            response = self.client.post(
+                "/v1/chat/completions", json={"messages": [{"role": "user", "content": "no match"}], "model": "embeddings"}
+            ).json()
+            self.assertEqual(response["choices"][0]["message"]["content"], "")
+
+        with patch.object(application.get(), "workflow", return_value=iter([])):
+            response = self.client.post("/v1/chat/completions", json={"messages": [{"role": "user", "content": "Hello"}], "model": "echo"}).json()
+            self.assertEqual(response["choices"][0]["message"]["content"], "")
 
     def testChatLatestMessage(self):
         """
@@ -343,43 +356,3 @@ class TestOpenAI(unittest.TestCase):
             f.seek(0)
             response = self.client.post("/v1/audio/translations", files={"file": f}, data={"response_format": "text"})
             self.assertEqual(response.text, text)
-
-
-class TestOpenAIEmpty(unittest.TestCase):
-    """
-    Tests for OpenAI router empty search and workflow results.
-    """
-
-    @classmethod
-    def setUpClass(cls):
-        app = FastAPI()
-        app.include_router(openai.router)
-        cls.client = TestClient(app)
-
-    def testChatSearchEmpty(self):
-        """
-        Test a chat completion when an embeddings search returns no results
-        """
-
-        app = MagicMock(agents={}, pipelines={}, workflows={})
-        app.search.return_value = []
-
-        with patch.object(application, "get", return_value=app):
-            response = self.client.post("/v1/chat/completions", json={"messages": [{"role": "user", "content": "no match"}], "model": "embeddings"})
-
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json()["choices"][0]["message"]["content"], "")
-
-    def testChatWorkflowEmpty(self):
-        """
-        Test a chat completion when a workflow yields no results
-        """
-
-        app = MagicMock(agents={}, pipelines={}, workflows={"echo": MagicMock()})
-        app.workflow.return_value = iter([])
-
-        with patch.object(application, "get", return_value=app):
-            response = self.client.post("/v1/chat/completions", json={"messages": [{"role": "user", "content": "Hello"}], "model": "echo"})
-
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json()["choices"][0]["message"]["content"], "")
