@@ -4,7 +4,6 @@ TFIDF module
 
 import math
 import os
-import re
 
 from collections import Counter
 from multiprocessing.pool import ThreadPool
@@ -258,10 +257,6 @@ class TFIDF(Scoring):
 
     def issparse(self):
         return self.terms is not None
-
-    def escape(self, query):
-        # Escape words that start with "-"
-        return re.sub(r"(?<!\S)-", r"\\-", query) if isinstance(query, str) else query
 
     def isnormalized(self):
         return self.normalize

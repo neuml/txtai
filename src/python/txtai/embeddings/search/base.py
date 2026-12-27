@@ -202,8 +202,7 @@ class Search:
 
     def negate(self, query):
         """
-        Parses a leading "-" from a query. A backslash escapes the "-". Index-only searches (graph indexing)
-        search the query as-is.
+        Parses a leading "-" from a query. A backslash escapes the "-".
 
         Args:
             query: input query
@@ -212,7 +211,7 @@ class Search:
             (query, True) for a dissimilar query, (query, False) otherwise
         """
 
-        if isinstance(query, str) and not self.indexonly:
+        if isinstance(query, str):
             if query.startswith("\\-"):
                 return query[1:], False
             if len(query) > 1 and query[0] == "-" and not query[1].isspace():
@@ -231,10 +230,6 @@ class Search:
         Returns:
             list of (id, score) per query
         """
-
-        # Index-only searches (graph indexing) search the query as-is
-        if self.indexonly:
-            queries = [self.scoring.escape(query) for query in queries]
 
         # Search sparse index
         results = self.scoring.batchsearch(queries, limit)

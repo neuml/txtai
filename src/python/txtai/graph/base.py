@@ -2,6 +2,8 @@
 Graph module
 """
 
+import re
+
 from collections import Counter
 
 from .topics import Topics
@@ -695,8 +697,11 @@ class Graph:
             minscore: min score to add node edge
         """
 
+        # Escape hyphens at the start of words, these are query operators
+        queries = [re.sub(r"(?<!\S)-", r"\\-", data) if isinstance(data, str) else data for _, data in batch]
+
         edges = []
-        for x, result in enumerate(search([data for _, data in batch], limit)):
+        for x, result in enumerate(search(queries, limit)):
             # Get input node id
             x, _ = batch[x]
 

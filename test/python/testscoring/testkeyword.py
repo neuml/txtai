@@ -339,9 +339,6 @@ class TestKeyword(unittest.TestCase):
 
         scoring.close()
 
-        # Scoring has no query operators to escape by default
-        self.assertEqual(Scoring().escape("-apple"), "-apple")
-
     def testInvalidBM25Parameters(self):
         """
         Test invalid BM25 k1/b parameters raise an error
