@@ -47,11 +47,15 @@ class HTMLToMarkdown(Pipeline):
         Transforms input HTML into Markdown formatted text.
 
         Args:
-            html: input html
+            html: input html|list
 
         Returns:
             markdown formatted text
         """
+
+        # Transform each element when input is a list
+        if isinstance(html, list):
+            return [self(x) for x in html]
 
         # HTML Parser
         soup = BeautifulSoup(html, features="html.parser")

@@ -70,11 +70,15 @@ class URLRetrieve(Pipeline):
         Retrieves content from url.
 
         Args:
-            url: input url
+            url: input url|list
 
         Returns:
             data
         """
+
+        # Retrieve each url when input is a list
+        if isinstance(url, list):
+            return [self(x) for x in url]
 
         with contextlib.closing(self.opener.open(Request(self.encode(url), headers=self.headers), timeout=self.timeout)) as connection:
             # Read up to readlimit bytes
