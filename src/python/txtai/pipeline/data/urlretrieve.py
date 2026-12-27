@@ -7,7 +7,7 @@ import ipaddress
 import socket
 import string
 
-from http.client import HTTPConnection, HTTPSConnection
+from http.client import HTTPConnection, HTTPSConnection, IncompleteRead
 from urllib.parse import quote, urlparse, urlsplit, urlunsplit
 from urllib.request import (
     HTTPDefaultErrorHandler,
@@ -36,7 +36,7 @@ class URLRetrieve(Pipeline):
             headers: http headers
             safeopen: if safe validation checks should be enabled
             timeout: default socket timeout
-            readlimit: default read limit
+            readlimit: maximum response size in bytes, larger responses raise IOError
         """
 
         # HTTP headers
@@ -77,8 +77,19 @@ class URLRetrieve(Pipeline):
         """
 
         with contextlib.closing(self.opener.open(Request(self.encode(url), headers=self.headers), timeout=self.timeout)) as connection:
-            # Read up to readlimit bytes
-            return connection.read(self.readlimit)
+            if self.readlimit is None or self.readlimit < 0:
+                return connection.read()
+
+            # Probe one extra byte even when the response has no Content-Length.
+            data = connection.read(self.readlimit + 1)
+            if len(data) > self.readlimit:
+                raise IOError(f"Response exceeds read limit of {self.readlimit} bytes")
+
+            # A bounded HTTPResponse.read can return early with bytes still outstanding.
+            if connection.length:
+                raise IncompleteRead(data, connection.length)
+
+            return data
 
     def encode(self, url):
         """

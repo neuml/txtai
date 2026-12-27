@@ -3,8 +3,10 @@ URLRetrieve module tests
 """
 
 import contextlib
+import gzip
 import unittest
 
+from http.client import IncompleteRead
 from http.server import HTTPServer, BaseHTTPRequestHandler
 from threading import Thread
 from urllib.request import build_opener
@@ -49,7 +51,11 @@ class RequestHandler(BaseHTTPRequestHandler):
 
             self.send_response(200)
             self.send_header("content-type", "text/plain")
-            self.send_header("content-length", len(response))
+            if self.path == "/gzip":
+                response = gzip.compress(response)
+                self.send_header("Content-Encoding", "gzip")
+            if self.path != "/unknown":
+                self.send_header("content-length", 10 if self.path == "/short" else len(response))
             self.end_headers()
 
             self.wfile.write(response)
@@ -99,6 +105,24 @@ class TestURLRetrieve(unittest.TestCase):
 
         # Host names are not percent-encoded
         self.assertEqual(urlretrieve.encode("https://user@bücher.example:8443/ä#ö"), "https://user@bücher.example:8443/%C3%A4#ö")
+
+    def testReadLimit(self):
+        """
+        Test complete, oversized and incomplete responses
+        """
+
+        url = "http://127.0.0.1:8006"
+        retrieve = URLRetrieve(readlimit=4)
+        for path in ["/data", "/unknown"]:
+            with self.subTest(path=path):
+                self.assertEqual(retrieve(url + path), b"test")
+                with self.assertRaisesRegex(IOError, "read limit"):
+                    URLRetrieve(readlimit=3)(url + path)
+
+        with self.assertRaises(IncompleteRead):
+            URLRetrieve()(url + "/short")
+
+        self.assertEqual(gzip.decompress(URLRetrieve()(url + "/gzip")), b"test")
 
     def testRedirect(self):
         """
