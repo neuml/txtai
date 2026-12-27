@@ -366,14 +366,27 @@ class TestKeyword(unittest.TestCase):
                         # Excluded documents don't count towards the limit
                         self.assertEqual(len(scoring.search("apple -lottery", 3)), 3)
 
-                        # Lists of terms are searched as-is
-                        self.assertEqual(scoring.search(["apple", "-lottery"]), scoring.search("apple"))
+                        # Lists of terms work the same way
+                        self.assertEqual(scoring.search(["apple", "-lottery"]), scoring.search("apple -lottery"))
 
                         # Deleted documents
                         scoring.delete([0])
                         self.assertEqual(sorted(uid for uid, _ in scoring.search("apple -lottery")), [3, 4])
                     finally:
                         scoring.close()
+
+    def testExcludeTokenizer(self):
+        """
+        Test excluded words with a tokenizer that keeps leading hyphens
+        """
+
+        scoring = ScoringFactory.create({"method": "bm25", "terms": True, "tokenizer": {"regexp": r"\S+"}})
+        scoring.index([(uid, text, None) for uid, text in enumerate(["cold -5", "cold 5", "cold"])])
+
+        for query, expected in [("cold -5", [0, 2]), ("cold --5", [1, 2]), ("\\-5", [0]), ("cold - 5", [0, 1, 2])]:
+            self.assertEqual(sorted(uid for uid, _ in scoring.search(query)), expected, query)
+
+        scoring.close()
 
     def testInvalidBM25Parameters(self):
         """

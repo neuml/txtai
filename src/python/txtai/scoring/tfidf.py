@@ -179,17 +179,14 @@ class TFIDF(Scoring):
     def search(self, query, limit=3):
         # Check if term index available
         if self.terms:
-            # Split out excluded words
-            query, excludes = self.exclude(query) if isinstance(query, str) else (query, None)
-
             # Escape query operators
             query = self.terms.escape(query) if isinstance(query, str) else [self.terms.escape(q) for q in query]
 
             # Parse query into terms
-            query = self.tokenize(query) if isinstance(query, str) else query
+            query = self.parse(query) if isinstance(query, str) else query
 
             # Get topn term query matches
-            scores = self.terms.search(query, limit, excludes)
+            scores = self.terms.search(query, limit)
 
             # Normalize scores, if enabled
             if self.normalizer and scores:
@@ -360,29 +357,31 @@ class TFIDF(Scoring):
 
         self.total = max(0, self.total - len(documents))
 
-    def exclude(self, query):
+    def parse(self, query):
         """
-        Splits out excluded words from a query. These are words that start with "-". A backslash escapes the "-".
+        Parses a query into terms. Words that start with "-" are excluded words, each is a single term that starts with "-".
 
         Args:
             query: input query
 
         Returns:
-            (query, list of tokens per excluded word)
+            list of terms
         """
 
         # Skip queries without a hyphen
         if "-" not in query:
-            return query, None
+            return self.tokenize(query)
 
         words, excludes = [], []
         for word in query.split():
             if len(word) > 1 and word[0] == "-":
-                excludes.append(self.tokenize(self.terms.escape(word[1:])))
+                # Keep tokens together, i.e. -well-known only excludes documents with both well and known
+                tokens = self.tokenize(word[1:])
+                excludes.extend([f"-{' '.join(tokens)}"] if tokens else [])
             else:
-                words.append(word[1:] if word.startswith("\\-") else word)
+                words.append(word)
 
-        return " ".join(words), excludes
+        return self.tokenize(" ".join(words)) + excludes
 
     def tokenize(self, text):
         """

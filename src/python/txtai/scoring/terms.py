@@ -217,7 +217,7 @@ class Terms:
         # Reset term cache size
         self.terms, self.cachesize = {}, 0
 
-    def search(self, terms, limit, excludes=None):
+    def search(self, terms, limit):
         """
         Searches term index a term-at-a-time. Each term frequency sparse array is retrieved
         and used to calculate term match scores.
@@ -230,9 +230,8 @@ class Terms:
         This is similar to the common terms query in Apache Lucene.
 
         Args:
-            terms: query terms
+            terms: query terms, documents that match a term starting with "-" are excluded
             limit: maximum results
-            excludes: list of excluded words, each a list of terms
 
         Returns:
             list of (id, score)
@@ -247,8 +246,8 @@ class Terms:
 
         # Apply term expansion
         with self.lock:
-            terms = self.expand(terms)
-            excludes = [[self.expand([term]) for term in word] for word in excludes or [] if word]
+            terms, excludes = self.split(terms)
+            terms, excludes = self.expand(terms), [[self.expand([term]) for term in word] for word in excludes]
 
         # Debug logging for terms
         logger.debug(" ".join(["%s"] * len(terms)), *terms)
@@ -497,6 +496,26 @@ class Terms:
                 freqs.byteswap()
 
         return uids, freqs
+
+    def split(self, terms):
+        """
+        Splits terms into included and excluded terms. Excluded terms start with "-", a backslash escapes the "-".
+
+        Args:
+            terms: list of terms
+
+        Returns:
+            (included terms, list of terms per excluded word)
+        """
+
+        includes, excludes = [], []
+        for term in terms:
+            if len(term) > 1 and term[0] == "-":
+                excludes.append(term[1:].split())
+            else:
+                includes.append(term[1:] if term.startswith("\\-") else term)
+
+        return includes, excludes
 
     def expand(self, terms):
         """
