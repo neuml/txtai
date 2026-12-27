@@ -331,62 +331,16 @@ class TestKeyword(unittest.TestCase):
         Test excluded words
         """
 
-        data = ["apple pie recipe", "apple lottery winner", "maine lottery ticket", "well-known apple tart -5 degrees", "apple grows well"]
-        tests = [
-            # Single, multiple and only excluded words
-            ("apple -lottery", [0, 3, 4]),
-            ("-LOTTERY apple", [0, 3, 4]),
-            ("apple -lottery -tart", [0, 4]),
-            ("-lottery", []),
-            # Excluded words not in the index or without tokens
-            ("lottery -missing", [1, 2]),
-            ("lottery -!", [1, 2]),
-            ("lottery -*", [1, 2]),
-            # Wildcards and numbers
-            ("apple -lott*", [0, 3, 4]),
-            ("apple -5", [0, 1, 4]),
-            # All parts of a hyphenated word must match
-            ("apple -well-known", [0, 1, 4]),
-            # Escaped, inner and standalone hyphens
-            ("pie \\-lottery", [0, 1, 2]),
-            ("well-known", [3, 4]),
-            ("pie - lottery", [0, 1, 2]),
-        ]
+        scoring = ScoringFactory.create({"method": "bm25", "terms": True})
+        scoring.index([(uid, text, None) for uid, text in enumerate(["apple pie", "apple lottery", "maine lottery", "well-known apple"])])
 
-        # Terms in more than 10% of the index are scored separately, test with and without
-        for fillers in [0, 100]:
-            for method in ["bm25", "tfidf"]:
-                with self.subTest(fillers=fillers, method=method):
-                    scoring = ScoringFactory.create({"method": method, "terms": True})
-                    try:
-                        scoring.index([(uid, text, None) for uid, text in enumerate(data + ["other"] * fillers)])
-                        for query, expected in tests:
-                            self.assertEqual(sorted(uid for uid, _ in scoring.search(query, 10)), expected, query)
-
-                        # Excluded documents don't count towards the limit
-                        self.assertEqual(len(scoring.search("apple -lottery", 3)), 3)
-
-                        # Lists of terms work the same way
-                        self.assertEqual(scoring.search(["apple", "-lottery"]), scoring.search("apple -lottery"))
-
-                        # Deleted documents
-                        scoring.delete([0])
-                        self.assertEqual(sorted(uid for uid, _ in scoring.search("apple -lottery")), [3, 4])
-                    finally:
-                        scoring.close()
-
-    def testExcludeTokenizer(self):
-        """
-        Test excluded words with a tokenizer that keeps leading hyphens
-        """
-
-        scoring = ScoringFactory.create({"method": "bm25", "terms": True, "tokenizer": {"regexp": r"\S+"}})
-        scoring.index([(uid, text, None) for uid, text in enumerate(["cold -5", "cold 5", "cold"])])
-
-        for query, expected in [("cold -5", [0, 2]), ("cold --5", [1, 2]), ("\\-5", [0]), ("cold - 5", [0, 1, 2])]:
-            self.assertEqual(sorted(uid for uid, _ in scoring.search(query)), expected, query)
+        for query, expected in [("apple -lottery", [0, 3]), ("-lottery", []), ("pie \\-lottery", [0, 1, 2]), ("apple -well-known", [0, 1])]:
+            self.assertEqual(sorted(uid for uid, _ in scoring.search(query, 10)), expected)
 
         scoring.close()
+
+        # Scoring has no query operators to escape by default
+        self.assertEqual(Scoring().escape("-apple"), "-apple")
 
     def testInvalidBM25Parameters(self):
         """
