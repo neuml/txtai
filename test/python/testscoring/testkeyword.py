@@ -326,6 +326,39 @@ class TestKeyword(unittest.TestCase):
                                 scoring.close()
                                 fresh.close()
 
+    def testDeleteTags(self):
+        """
+        Test that deleted documents don't count towards tag boosts
+        """
+
+        # The deleted documents are tagged with a name that is also a term in the remaining documents
+        old = [(uid, "old filler", "old") for uid in range(10)]
+        live = [(100, "old special", None), (101, "old rare", None)]
+
+        for save in [False, True]:
+            with self.subTest(save=save):
+                scoring = ScoringFactory.create({"method": "tfidf", "terms": True})
+                fresh = ScoringFactory.create({"method": "tfidf", "terms": True})
+                with tempfile.TemporaryDirectory() as directory:
+                    try:
+                        scoring.index(old + live)
+                        if save:
+                            # Tag counts are only correct after a save/load round trip when they are stored
+                            path = os.path.join(directory, "scoring")
+                            scoring.save(path)
+                            scoring = ScoringFactory.create({"method": "tfidf", "terms": True})
+                            scoring.load(path)
+
+                        scoring.delete([uid for uid, _, _ in old])
+                        fresh.index(live)
+
+                        # The deleted documents' tag no longer boosts term weights
+                        self.assertNotIn("old", scoring.tags)
+                        self.assertEqual(scoring.weights(["old", "rare"]), fresh.weights(["old", "rare"]))
+                    finally:
+                        scoring.close()
+                        fresh.close()
+
     def testInvalidBM25Parameters(self):
         """
         Test invalid BM25 k1/b parameters raise an error
