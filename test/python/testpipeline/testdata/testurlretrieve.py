@@ -119,6 +119,11 @@ class TestURLRetrieve(unittest.TestCase):
                 with self.assertRaisesRegex(IOError, "read limit"):
                     URLRetrieve(readlimit=3)(url + path)
 
+        # Read limit is disabled
+        for limit in [None, -1]:
+            with self.subTest(limit=limit):
+                self.assertEqual(URLRetrieve(readlimit=limit)(url + "/data"), b"test")
+
         with self.assertRaises(IncompleteRead):
             URLRetrieve()(url + "/short")
 
