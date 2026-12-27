@@ -945,6 +945,17 @@ class TestEmbeddings(unittest.TestCase):
         # Test that reduced vectors are normalized
         self.assertTrue(np.allclose(np.linalg.norm(query, axis=1), 1.0))
 
+        # Test single embedding with single PCA component
+        single = np.random.rand(5).astype(np.float32)
+        single2d = single.reshape(1, -1).copy()
+        original = single.copy()
+
+        reducer(single)
+        reducer(single2d)
+        self.assertFalse(np.array_equal(single, original))
+        self.assertAlmostEqual(np.linalg.norm(single), 1.0, places=5)
+        self.assertTrue(np.allclose(single, single2d[0]))
+
         # Test model with multiple PCA components
         reducer = Reducer(data, 3)
 
@@ -973,6 +984,10 @@ class TestEmbeddings(unittest.TestCase):
         batch = np.array([[1, 0], [0, 1], [0, 0]], dtype=np.float32)
         reducer(batch)
         self.assertTrue(np.array_equal(batch, np.array([[0, 0], [0, 1], [0, 0]], dtype=np.float32)))
+
+        single = np.array([1, 0], dtype=np.float32)
+        reducer(single)
+        self.assertTrue(np.array_equal(single, np.array([0, 0], dtype=np.float32)))
 
         # Test that integer embeddings are not supported
         with self.assertRaisesRegex(ValueError, "requires floating point embeddings"):
