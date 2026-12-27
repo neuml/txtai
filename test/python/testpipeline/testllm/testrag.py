@@ -5,6 +5,8 @@ RAG module tests
 import platform
 import unittest
 
+import numpy as np
+
 from txtai.embeddings import Embeddings
 from txtai.pipeline import Questions, RAG, Similarity
 
@@ -90,6 +92,77 @@ class TestRAG(unittest.TestCase):
         question = "abcdef"
         answers = self.rag([(question, question, question, False)], self.data)
         self.assertIsNone(answers[0][1])
+
+    def objectembeddings(self, documents):
+        """
+        Builds an objects index with a deterministic external transform.
+
+        Args:
+            documents: documents to index
+
+        Returns:
+            embeddings instance
+        """
+
+        vectors = {"query": [1.0, 0.0], "bright sky": [0.6, 0.8], "+sky": [0.6, 0.8], b"object": [0.8, 0.6]}
+
+        def transform(data):
+            rows = []
+            for item in data:
+                if item in vectors:
+                    rows.append(np.array(vectors[item], dtype=np.float32))
+                else:
+                    rows.append(np.array([0.0, 1.0], dtype=np.float32))
+            return rows
+
+        embeddings = Embeddings({"method": "external", "transform": transform, "content": True, "objects": True})
+        embeddings.index(documents)
+        return embeddings
+
+    def testObjects(self):
+        """
+        Test RAG skips search hits that have no text
+        """
+
+        embeddings = self.objectembeddings([{"id": "text", "text": "bright sky"}, {"id": "object", "object": b"object"}])
+        rag = RAG(
+            embeddings, lambda prompts: [prompt if isinstance(prompt, str) else prompt[-1]["content"] for prompt in prompts], template="{context}"
+        )
+
+        try:
+            # Object hits rank first and must not abort context assembly
+            self.assertEqual(rag("query"), {"answer": "bright sky"})
+            self.assertEqual([[row[0] for row in result] for result in rag.query(["query"], None)], [["text"]])
+        finally:
+            embeddings.close()
+
+    def testObjectsOnly(self):
+        """
+        Test RAG with an index that only stores objects
+        """
+
+        embeddings = self.objectembeddings([{"id": "object", "object": b"object"}])
+        rag = RAG(embeddings, lambda prompts: ["ok"] * len(prompts), template="{context}")
+
+        try:
+            self.assertEqual(rag.query(["query"], None), [[]])
+            self.assertEqual(rag("query"), {"answer": "ok"})
+        finally:
+            embeddings.close()
+
+    def testObjectsRequiredTokens(self):
+        """
+        Test required query tokens when a search hit has no text
+        """
+
+        embeddings = self.objectembeddings([{"id": "text", "text": "bright sky"}, {"id": "object", "object": b"object"}])
+        rag = RAG(embeddings, lambda prompts: ["ok"] * len(prompts), template="{context}")
+
+        try:
+            matches = rag.query(["+sky"], None)
+            self.assertEqual([row[0] for row in matches[0]], ["text"])
+        finally:
+            embeddings.close()
 
     def testOutputs(self):
         """

@@ -215,6 +215,10 @@ class RAG(Pipeline):
                 # Get segment text
                 text = segment[x][1]
 
+                # Object-only rows have no text to use as context
+                if text is None or tokens[x] is None:
+                    continue
+
                 # Add result if:
                 #   - all required tokens are present or there are not required tokens AND
                 #   - all prohibited tokens are not present or there are not prohibited tokens

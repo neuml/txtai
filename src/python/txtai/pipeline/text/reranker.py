@@ -65,22 +65,37 @@ class Reranker(Pipeline):
         for x, result in enumerate(results):
             # Only score when a search has results
             if result:
-                texts = [row["text"] for row in result]
-
-                if self.cache is not None and (namespace := self.modelkey()) and all("id" in row for row in result):
-                    with self.lock:
-                        texts = self.vectors(result, namespace)
-                        for uid, score in self.similarity(queries[x], texts):
-                            result[uid]["score"] = score
-                else:
-                    # Score results and merge
-                    for uid, score in self.similarity(queries[x], texts):
-                        result[uid]["score"] = score
+                self.score(queries[x], result)
 
             # Sort and take top n sorted results
             ranked.append(sorted(result, key=lambda row: row["score"], reverse=True)[:limit])
 
         return ranked[0] if isinstance(query, str) else ranked
+
+    def score(self, query, result):
+        """
+        Rescores search hits that have text. Rows without text keep the search score.
+
+        Args:
+            query: query text
+            result: search hits for the query
+        """
+
+        # Similarity models need text. Object-only rows stay in the result with the search score.
+        rows = [row for row in result if row.get("text") is not None]
+        if not rows:
+            return
+
+        texts = [row["text"] for row in rows]
+        if self.cache is not None and (namespace := self.modelkey()) and all("id" in row for row in rows):
+            with self.lock:
+                texts = self.vectors(rows, namespace)
+                for uid, score in self.similarity(query, texts):
+                    rows[uid]["score"] = score
+        else:
+            # Score results and merge
+            for uid, score in self.similarity(query, texts):
+                rows[uid]["score"] = score
 
     def modelkey(self):
         """Compute a stable namespace for batch-independent document encoding."""
