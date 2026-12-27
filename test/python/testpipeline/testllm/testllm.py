@@ -357,6 +357,32 @@ class TestLLM(unittest.TestCase):
             self.assertEqual("".join(model("Hello, how are", stripthink=True, stream=True)), "you")
             self.assertEqual("".join(model("Hello, how are", stripthink=False, stream=True)), "".join(list(method())))
 
+    def testStripThinkStreamWhitespace(self):
+        """Strip leading whitespace chunks emitted right after closing thinking tags."""
+        for chunks, expected in [
+            (["<think>", "reason", "</think>", "\n\n", "answer"], "answer"),
+            (["<think>reason</think>", " answer", " more"], "answer more"),
+            (["<think>reason</think>   ", "\n\n", "  answer"], "answer"),
+            (["<think>reason</think>", "\n\n"], ""),
+            (
+                ["<|start|>assistant<|channel|>analysis<|message|>", "reason", "<|channel|>final<|message|>", "\n\n", "answer"],
+                "answer",
+            ),
+        ]:
+            with self.subTest(chunks=chunks):
+                model, _ = self.streammodel(chunks)
+                self.assertEqual("".join(model("question", stream=True, stripthink=True)), expected)
+
+        # Streaming stays incremental once non-whitespace content arrives after thinking
+        model, consumed = self.streammodel(["<think>reason</think>", "\n\n", "  answer", " more"])
+        result = model("question", stream=True, stripthink=True)
+        self.assertEqual(next(result), "a")
+        self.assertEqual(consumed, ["<think>reason</think>", "\n\n", "  answer"])
+        self.assertEqual("".join(result), "nswer more")
+
+        # Reusable iterables are consumed once without repeating chunks
+        self.assertEqual("".join(Generation().cleanstream(["<think>reason</think>", "\n\n", "answer"])), "answer")
+
     def testVision(self):
         """
         Test vision LLM
