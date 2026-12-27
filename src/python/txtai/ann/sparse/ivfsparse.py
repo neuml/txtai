@@ -144,12 +144,16 @@ class IVFSparse(ANN):
                 deletes.add(int(x))
 
     def search(self, queries, limit):
+        # Indexing a sparse array can return a single vector instead of a row matrix.
+        if queries.ndim == 1:
+            queries = queries.reshape(1, -1)
+
         # Negative limits would index and slice from the end of the scores.
         if limit <= 0:
             return [[] for _ in range(queries.shape[0])]
 
-        # Search with float32 queries
-        queries = queries.astype(np.float32, copy=False)
+        # Iterating a CSR matrix keeps each query two-dimensional for the score and delete masks.
+        queries = csr_matrix(queries, dtype=np.float32)
 
         # Calculate number of threads using a thread batch size of 32
         threads = queries.shape[0] // 32
