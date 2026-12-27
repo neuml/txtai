@@ -227,11 +227,16 @@ class Generation:
 
         streamed = False
         for chunk in result:
+            # Skip chunks without choices (e.g. usage or content filter chunks)
+            choices = chunk.get("choices")
+            if not choices:
+                continue
+
             # Expects one of the following parameter paths
             #  - text
             #  - message.content
             #  - delta.content
-            data = chunk["choices"][0]
+            data = choices[0]
             text = data.get("text", data.get("message", data.get("delta")))
             text = text if isinstance(text, str) else text.get("content")
 
