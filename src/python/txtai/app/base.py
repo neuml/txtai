@@ -245,20 +245,17 @@ class Application:
             # Create new embeddings with config
             self.embeddings = Embeddings(config)
 
-        # Pipeline searches share the application lock
-        embeddings = LockedEmbeddings(self.embeddings, self.lock) if self.embeddings else None
-
         # If an extractor pipeline is defined and the similarity attribute is None, set to embeddings index
         for key in ["extractor", "rag"]:
             pipeline = self.pipelines.get(key)
             config = self.config.get(key)
 
             if pipeline and config is not None and config["similarity"] is None:
-                pipeline.similarity = embeddings
+                pipeline.similarity = LockedEmbeddings(self.embeddings, self.lock)
 
         # Attach embeddings to reranker
         if "reranker" in self.pipelines:
-            self.pipelines["reranker"].embeddings = embeddings
+            self.pipelines["reranker"].embeddings = LockedEmbeddings(self.embeddings, self.lock)
 
     def resolvetask(self, task):
         """
