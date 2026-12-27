@@ -35,7 +35,10 @@ def search(query: str, request: Request):
     """
 
     # Execute search
-    results = application.get().search(query, request=request)
+    try:
+        results = application.get().search(query, request=request)
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e)) from e
 
     # Encode using standard FastAPI encoder but skip certain classes
     results = jsonable_encoder(
