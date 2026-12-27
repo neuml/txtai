@@ -139,6 +139,9 @@ class Search:
 
         # Raise an error if when no indexes are available
         if not sparse and not dense:
+            if self.embeddings.config.get("dimensions") == 0:
+                return [[] for _ in queries]
+
             raise IndexNotFoundError("No indexes available")
 
         # Return single query results

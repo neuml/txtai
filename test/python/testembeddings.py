@@ -1432,3 +1432,34 @@ class TestEmbeddings(unittest.TestCase):
         # Test search after upsert
         uid = embeddings.search("win", 1)[0][0]
         self.assertEqual(uid, 0)
+
+
+class TestEmptyDenseIndex(unittest.TestCase):
+    """
+    Empty dense index persistence tests.
+    """
+
+    def testEmptyDenseSave(self):
+        """
+        Test saving an empty index to a new or previously populated directory.
+        """
+
+        vector = np.array([1.0, 0.0], dtype=np.float32)
+        for content in [False, True]:
+            for replace in [False, True]:
+                with self.subTest(content=content, replace=replace), tempfile.TemporaryDirectory() as path:
+                    with Embeddings(method="external", content=content) as embeddings:
+                        if replace:
+                            embeddings.index([(1, vector, None)])
+                            embeddings.save(path)
+
+                        embeddings.index([])
+                        embeddings.save(path)
+                        self.assertTrue(embeddings.exists(path))
+
+                    with Embeddings().load(path) as restored:
+                        self.assertEqual(restored.count(), 0)
+                        self.assertEqual(restored.search(vector), [])
+                        restored.upsert([(2, vector, None)])
+                        self.assertEqual(restored.count(), 1)
+                        self.assertEqual(len(restored.search(vector)), 1)

@@ -137,6 +137,11 @@ class Embeddings:
 
                 # Add embeddings to the index
                 self.ann.index(embeddings)
+            elif self.model:
+                # Zero dimensions mark an empty dense index even if an older vector file remains.
+                self.config["dimensions"] = 0
+                self.config["offset"] = 0
+                self.reducer = None
 
             # Save indexids-ids mapping for indexes with no database, except when this is a reindex
             if ids is not None and not reindex and not self.database:
@@ -597,7 +602,8 @@ class Embeddings:
             self.ann.load(f"{path}/embeddings")
 
         # Dimensionality reduction model - word vectors only
-        if self.config.get("pca"):
+        self.reducer = None
+        if self.ann and self.config.get("pca"):
             self.reducer = Reducer()
             self.reducer.load(f"{path}/lsa")
 
@@ -1025,6 +1031,9 @@ class Embeddings:
         # Free existing resources
         if self.ann:
             self.ann.close()
+
+        if self.config.get("dimensions") == 0:
+            return None
 
         return (
             ANNFactory.create(self.config) if any(self.config.get(key) for key in ["path", "method", "transform"]) or self.defaultallowed() else None
