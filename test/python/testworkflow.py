@@ -849,6 +849,22 @@ class TestWorkflow(unittest.TestCase):
         self.assertEqual(post.call_args.kwargs["json"], {"limit": 0, "stream": False, "text": "value", "query": "value"})
         self.assertEqual(params, {"limit": 0, "stream": False, "text": None, "query": ""})
 
+    def testStorageMixedWorkflow(self):
+        """
+        Test that inline documents pass through alongside files from a storage URL
+        """
+
+        with tempfile.TemporaryDirectory() as directory:
+            file = Path(directory) / "document.txt"
+            file.write_text("Stored document", encoding="utf-8")
+            document = {"text": "Inline document"}
+            tagged = ("id", {"text": "Tagged inline document"}, "tag")
+            workflow = Workflow([StorageTask()])
+
+            results = list(workflow([document, "local://" + directory, tagged]))
+
+            self.assertEqual(results, [document, str(file), tagged])
+
     def testStorageTaggedWorkflow(self):
         """
         Test a storage task with tagged (id, data, tag) inputs (#1328)
