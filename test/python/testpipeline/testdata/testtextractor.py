@@ -10,7 +10,7 @@ from pathlib import Path
 from unittest.mock import patch
 from urllib.error import URLError
 
-from txtai.pipeline import Textractor
+from txtai.pipeline import HTMLToMarkdown, Textractor
 
 # pylint: disable=C0411
 from utils import Utils
@@ -428,6 +428,25 @@ class TestTextractor(unittest.TestCase):
             "<table><thead><tr><th>A</th></tr></thead><tbody><tr><td>1</td></tr></tbody><tfoot><tr><td>2</td></tr></tfoot></table>",
             "|A|\n|---|\n|1|\n|2|",
         )
+
+    def testHTMLSuperscript(self):
+        """
+        Test superscript and subscript tags are kept, 10<sup>5</sup> must not be read as 105
+        """
+
+        md = HTMLToMarkdown()
+
+        self.assertEqual(md("<body><p>10<sup>5</sup> H<sub>2</sub>O<sup></sup></p></body>"), "10<sup>5</sup> H<sub>2</sub>O")
+
+        # Formatted text, links, headings, table cells and nested tags
+        self.assertEqual(md("<body><p>a <b>10<sup>5</sup></b></p></body>"), "a **10<sup>5</sup>**")
+        self.assertEqual(md("<article><p>Text<sup><a href='#1'>[1]</a></sup></p></article>"), "Text<sup>[1]</sup>\n")
+        self.assertEqual(md("<body><h2>mc<sup>2</sup></h2></body>"), "\n## mc<sup>2</sup>")
+        self.assertEqual(md("<body><table><tr><td>m<sup>2</sup></td></tr></table></body>"), "|m<sup>2</sup>|")
+        self.assertEqual(md("<body><p>x<sup>i<sub>j</sub></sup></p></body>"), "x<sup>ij</sup>")
+
+        # Code is kept as is
+        self.assertEqual(md("<body><pre>a<sup>2</sup></pre></body>"), "```\na2\n```\n")
 
     def testLines(self):
         """

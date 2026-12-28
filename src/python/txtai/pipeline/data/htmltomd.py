@@ -68,6 +68,15 @@ class HTMLToMarkdown(Pipeline):
             # Merge the line break with the text around it
             parent.smooth()
 
+        # Keep superscript and subscript tags, otherwise 10<sup>5</sup> is read as 105. Code is kept as is.
+        for script in soup.find_all(["sup", "sub"]):
+            if script.text.strip() and not script.find_parent(["code", "pre"]):
+                parent = script.parent
+                script.replace_with(f"<{script.name}>{script.text}</{script.name}>")
+
+                # Merge with the text around it
+                parent.smooth()
+
         # Check for article sections
         article = next((x for x in ["article", "main"] if soup.find(x)), None)
 
