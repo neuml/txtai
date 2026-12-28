@@ -56,11 +56,14 @@ class ImageHash(Pipeline):
         # Convert single element to list
         values = [images] if not isinstance(images, list) else images
 
-        # Open images if file strings
-        values = [Image.open(image) if isinstance(image, str) else image for image in values]
-
-        # Convert images to hashes
-        hashes = [self.ihash(image) for image in values]
+        # Convert images to hashes, closing each opened file before moving to the next
+        hashes = []
+        for image in values:
+            if isinstance(image, str):
+                with Image.open(image) as img:
+                    hashes.append(self.ihash(img))
+            else:
+                hashes.append(self.ihash(image))
 
         # Return single element if single element passed in
         return hashes[0] if not isinstance(images, list) else hashes

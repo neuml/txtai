@@ -112,14 +112,21 @@ If the history is irrelevant, forget it and use other tools to answer the questi
             output stream
         """
 
-        # Streams yield steps. The final answer is the last item's output, when available.
+        # Backends can stream text chunks or steps with a final output.
+        chunks = []
         result = None
         for item in output:
+            if isinstance(item, str):
+                chunks.append(item)
             result = item
             yield item
 
-        # Add final answer to memory
-        self.memory[session].append((text, getattr(result, "output", result)))
+        # Prefer the final step's output, falling back to streamed text or the raw result.
+        answer = getattr(result, "output", None if chunks else result)
+        if answer is None and chunks:
+            answer = "".join(chunks)
+
+        self.memory[session].append((text, answer))
 
     def stream(self, result):
         """

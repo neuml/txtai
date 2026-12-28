@@ -770,8 +770,8 @@ class Graph:
             ids = self.edges(node)
             ids = ids.keys() if ids else None
 
-            # Infer topic
-            topic = self.commonattribute(ids, "topic")
+            # Infer topic, if the node doesn't already have one
+            topic = self.commonattribute(ids, "topic") if not self.attribute(node, "topic") else None
             if topic:
                 # Add id to topic list and set topic attribute
                 self.topics[topic].append(node)

@@ -46,7 +46,7 @@ class Application:
             st.markdown("*Source: " + url + "*")
 
 
-@st.cache(allow_output_mutation=True)
+@st.cache_resource
 def create():
     """
     Creates and caches a Streamlit application.

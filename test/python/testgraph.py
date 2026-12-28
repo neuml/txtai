@@ -1059,3 +1059,20 @@ class TestGraph(unittest.TestCase):
         self.assertEqual(graph.edgecount(), 2)
         self.assertEqual(sum((len(graph.topics[x]) for x in graph.topics)), 6)
         self.assertEqual(len(graph.categories), 5)
+
+    def testUpsertTopics(self):
+        """
+        Test documents have a single topic when upserting after all documents are replaced
+        """
+
+        # Create an index, replace all documents and add a new one
+        self.embeddings.index([(uid, text, None) for uid, text in enumerate(self.data)])
+        self.embeddings.upsert([(uid, f"{text} today", None) for uid, text in enumerate(self.data)])
+        self.embeddings.upsert([(len(self.data), "Lottery ticket wins huge profits", None)])
+
+        # Validate each document is only in the topic set on its node
+        graph = self.embeddings.graph
+        nodes = [(node, topic, rank) for topic, ids in graph.topics.items() for rank, node in enumerate(ids)]
+        self.assertEqual(len(nodes), len({node for node, _, _ in nodes}))
+        for node, topic, rank in nodes:
+            self.assertEqual((graph.attribute(node, "topic"), graph.attribute(node, "topicrank")), (topic, rank))

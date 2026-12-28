@@ -71,12 +71,12 @@ class HTMLToMarkdown(Pipeline):
         # Check for article sections
         article = next((x for x in ["article", "main"] if soup.find(x)), None)
 
+        # Select section elements. Skip article sections without paragraphs or already included in a parent section.
+        # This must run before text is extracted, as that detaches nested lists from their parents.
+        nodes = [x for x in soup.find_all(article if article else "body") if not article or (x.find("p") and not x.find_parent(article))]
+
         # Extract text from each section element
-        nodes = []
-        for node in soup.find_all(article if article else "body"):
-            # Skip article sections without paragraphs or already included in a parent section
-            if not article or (node.find("p") and not node.find_parent(article)):
-                nodes.append(self.process(node, article))
+        nodes = [self.process(node, article) for node in nodes]
 
         # Return extracted text, fallback to default text extraction if no nodes found
         return "\n".join(self.metadata(soup) + nodes) if nodes else self.default(soup)
@@ -417,7 +417,7 @@ class HTMLToMarkdown(Pipeline):
     def iscontainer(self, node, children):
         """
         Analyzes a node and it's children to determine if this is a container element. A container
-        element is defined as being a div, body, article or not having any string elements as children.
+        element is defined as being a div, body, article, main or not having any string elements as children.
 
         Args:
             node: input node
@@ -427,7 +427,7 @@ class HTMLToMarkdown(Pipeline):
             True if this is a container element, False otherwise
         """
 
-        return children and (node.name in ("div", "body", "article") or not any(isinstance(x, NavigableString) for x in children))
+        return children and (node.name in ("div", "body", "article", "main") or not any(isinstance(x, NavigableString) for x in children))
 
     def children(self, node):
         """

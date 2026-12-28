@@ -434,6 +434,31 @@ class Token:
         return token.lower().replace("'", "").replace('"', "")
 
     @staticmethod
+    def sortorder(clause):
+        """
+        Splits an order by clause into the expression and sort order.
+
+        Args:
+            clause: order by clause
+
+        Returns:
+            (expression, True if descending, True if NULLs sort last)
+        """
+
+        # Read nulls sort order modifier
+        nulls = None
+        if clause.lower().endswith((" nulls first", " nulls last")):
+            clause, _, nulls = clause.rsplit(None, 2)
+
+        # Read sort order
+        descending = clause.lower().endswith(" desc")
+        if descending or clause.lower().endswith(" asc"):
+            clause = clause.rsplit(None, 1)[0]
+
+        # NULLs sort first by default like in some databases (last when descending)
+        return clause.strip(), descending, nulls.lower() == "last" if nulls else descending
+
+    @staticmethod
     def wrapspace(text, token):
         """
         Applies whitespace wrapping rules to token.

@@ -425,6 +425,9 @@ class DistillationTrainer(Trainer):
     def __init__(self, *args, teacher=None, distillation=None, **kwargs):
         super().__init__(*args, **kwargs)
 
+        # compute_loss returns a mean loss, the trainer needs to average it across gradient accumulation steps
+        self.model_accepts_loss_kwargs = False
+
         # Move teacher to the same device as the student
         self.teacher = teacher
         self.teacher.eval().to(self.model.device)
@@ -446,12 +449,12 @@ class DistillationTrainer(Trainer):
             computed loss
         """
 
-        # Extract true labels
-        labels = inputs.pop("labels")
-
         # Forward pass student
         outputs = model(**inputs)
         logits = outputs.get("logits")
+
+        # Extract true labels
+        labels = inputs.pop("labels")
 
         # Forward pass teacher
         with torch.no_grad():
@@ -459,7 +462,12 @@ class DistillationTrainer(Trainer):
             tlogits = toutputs.get("logits")
 
         # Calculate Cross Entropy Loss (hard labels)
-        lossce = torch.nn.functional.cross_entropy(logits, labels)
+        if logits.ndim > 2:
+            # Language models calculate their own loss, only distill tokens with a label
+            lossce, mask = outputs.get("loss"), labels != -100
+            logits, tlogits = logits[mask], tlogits[mask]
+        else:
+            lossce = torch.nn.functional.cross_entropy(logits, labels)
 
         # Calculate Distillation Loss (soft labels with temperature)
         # Scale logits by temperature and calculate KL divergence

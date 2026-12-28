@@ -79,6 +79,11 @@ class SQL:
             if aliases:
                 clauses["aliases"] = aliases
 
+            # Flag if the query is ordered by score desc first, the default order. A select alias named score replaces the similarity score.
+            orderby = clauses["orderby"]
+            order = (orderby if self.expression.tolist else orderby.split(","))[0].lower() if orderby else "score desc"
+            clauses["scoreorder"] = Token.sortorder(order) == ("score", True, True) and "score" not in aliases
+
         # Return clauses, default to full query if this is not a SQL query
         return clauses if clauses else {"similar": [[query]]}
 

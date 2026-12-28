@@ -1,12 +1,10 @@
 # GitHub Actions build workflow
 name: build
 
-on: ["push", "pull_request"]
-
-# Cancel outdated builds
-concurrency:
-  group: build-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+on:
+  push:
+    branches: [master]
+  pull_request:
 
 jobs:
   build:

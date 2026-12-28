@@ -87,8 +87,8 @@ class Expression:
                 # Resolve function expression
                 self.function(iterator, tokens, token, aliases, similar)
 
-            # Check for nulls sort order modifier
-            elif Token.isnulls(tokens, x):
+            # Check for nulls sort order modifier. Select clauses don't have one, nulls first is a column and alias there.
+            elif not alias and Token.isnulls(tokens, x):
                 # Consume the modifier, it is not a column reference
                 next(iterator, None)
 
