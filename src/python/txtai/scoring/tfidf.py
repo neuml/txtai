@@ -197,12 +197,10 @@ class TFIDF(Scoring):
         return None
 
     def batchsearch(self, queries, limit=3, threads=True):
-        # Queries can be any iterable, they are counted below
-        queries = list(queries)
-
         # Calculate number of threads using a thread per 25k records in index, with no more threads than queries
         threads = math.ceil(self.count() / 25000) if isinstance(threads, bool) and threads else int(threads)
-        threads = min(max(threads, 1), os.cpu_count(), max(len(queries), 1))
+        threads = min(threads, len(queries))
+        threads = min(max(threads, 1), os.cpu_count())
 
         # Starting and stopping a thread pool costs more than a single keyword search, run single worker searches inline
         if threads == 1:
