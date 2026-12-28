@@ -427,6 +427,22 @@ class TestEmbeddings(unittest.TestCase):
         self.assertEqual([token for token, _ in tokens], ["bright", "sky"])
         self.assertTrue(np.allclose([score for _, score in tokens], [1.4, 0.6]))
 
+    def testExplainNullScores(self):
+        """
+        Test explain sorts rows matched only by a SQL filter after scored rows
+        """
+
+        def transform(data):
+            return [np.array([1.0, 0.0] if "sky" in text else [0.0, 1.0], dtype=np.float32) for text in data]
+
+        with Embeddings({"method": "external", "transform": transform, "content": True}) as embeddings:
+            embeddings.index([("a", "clear sky", None), ("b", "city map", None)])
+
+            # Return the row without a score first so explain must reorder the results
+            results = embeddings.explain("select id, text, score from txtai where similar('sky') or id = 'b' order by id desc")
+            self.assertEqual([(row["id"], row["score"]) for row in results], [("a", 1.0), ("b", None)])
+            self.assertEqual([token for token, _ in results[1]["tokens"]], ["city", "map"])
+
     def testExplainObjects(self):
         """
         Test explain returns results without text unchanged
