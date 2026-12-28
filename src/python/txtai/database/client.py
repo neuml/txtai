@@ -3,6 +3,7 @@ Client module
 """
 
 import os
+import re
 import time
 
 # Conditional import
@@ -214,6 +215,9 @@ class Cursor:
     Implements basic compatibility with the Python DB-API.
     """
 
+    # Quoted strings and identifiers. Matches [...] first, a quote within brackets doesn't open a string.
+    QUOTED = re.compile(r"\[.*?\]|(['\"`]).*?\1", re.DOTALL)
+
     def __init__(self, connection):
         self.connection = connection
         self.result = None
@@ -231,7 +235,8 @@ class Cursor:
         """
 
         if isinstance(statement, str):
-            statement = textsql(statement)
+            # Escape colons within quotes, SQLAlchemy otherwise reads text such as '/users/:id' as having a bind parameter
+            statement = textsql(Cursor.QUOTED.sub(lambda x: x[0].replace(":", "\\:") if x[1] else x[0], statement))
 
         self.result = self.connection.execute(statement, parameters)
 

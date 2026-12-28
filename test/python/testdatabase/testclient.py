@@ -57,6 +57,38 @@ class TestClient(Common.TestRDBMS):
 
         self.embeddings.config["content"] = self.backend
 
+    def testQuotedColon(self):
+        """
+        Test that a colon within quotes is not read as a bind parameter
+        """
+
+        embeddings = Embeddings(keyword=True, content=self.backend)
+        embeddings.index([("route", "/users/:id", None), ("time", "starts at :30", None), ("quote", "it's :id", None), ("slash", "D\\:id", None)])
+
+        # Colon in a string literal
+        self.assertEqual(embeddings.search("select id from txtai where text = 'starts at :30'"), [{"id": "time"}])
+
+        # Same name in a string literal and in a bind parameter
+        result = embeddings.search("select id from txtai where text = '/users/:id' and id = :id", parameters={"id": "route"})
+        self.assertEqual(result, [{"id": "route"}])
+
+        # String literal with an escaped quote
+        result = embeddings.search("select id from txtai where text = 'it''s :id' and id = :id", parameters={"id": "quote"})
+        self.assertEqual(result, [{"id": "quote"}])
+
+        # String literal with a backslash before the colon
+        self.assertEqual(embeddings.search("select id from txtai where text = 'D\\:id'"), [{"id": "slash"}])
+
+        # Colon in a column alias
+        result = embeddings.search('select id "name :id" from txtai where id = :id', parameters={"id": "time"})
+        self.assertEqual(result, [{"name :id": "time"}])
+
+        # Bind parameter between bracketed names that have a quote
+        result = embeddings.search("select cast(:x as [it's]) a, cast(:x as [that's]) b from txtai", 1, parameters={"x": 42})
+        self.assertEqual(result, [{"a": 42, "b": 42}])
+
+        embeddings.close()
+
     def testSchema(self):
         """
         Test database creation with a specified schema
