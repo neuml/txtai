@@ -50,7 +50,8 @@ class MCPTool(Tool):
         # Tool parameters
         self.name = tool["name"]
         self.description = tool["description"] if tool.get("description") else tool["name"]
-        self.inputs = MCPTool.parameters(tool["inputSchema"])
+        self.inputschema = tool["inputSchema"]
+        self.inputs = MCPTool.parameters(self.inputschema)
 
         # Output type and whether structured results wrap the value in a "result" field
         self.wrapresult = MCPTool.wrapped(tool.get("outputSchema"))
