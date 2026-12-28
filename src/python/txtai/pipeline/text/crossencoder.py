@@ -38,15 +38,11 @@ class CrossEncoder(Labels):
                     cross-encoders) compare every candidate on the same class, instead of whichever one each
                     candidate happened to score highest on. Each candidate is scored by that label's probability
                     over the model's classes. Defaults to that original top-scored label when None.
-            kwargs: additional keyword args. Text longer than the model max length is truncated by default, disable with truncation=False.
+            kwargs: additional keyword args
 
         Returns:
             list of (id, score)
         """
-
-        # Truncate text to the model max length by default, keep parameters set on an existing pipeline
-        # pylint: disable=W0212
-        kwargs = {"truncation": True, **self.pipeline._preprocess_params, **kwargs}
 
         scores = []
         for q in [query] if isinstance(query, str) else query:
