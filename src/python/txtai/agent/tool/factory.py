@@ -17,7 +17,7 @@ from .grep import GrepTool
 from .mcp import MCPTool
 from .question import QuestionTool
 from .read import ReadTool
-from .schema import ToolSchema, TypeHintError
+from .schema import DocstringError, ToolSchema, TypeHintError
 from .skill import SkillTool
 from .todo import TodoWriteTool
 from .websearch import WebSearchTool
@@ -138,6 +138,12 @@ class ToolFactory:
             return ToolFactory.fromhints(target, config)
         except TypeError:
             return ToolFactory.fromdocs(target, config)
+        except DocstringError:
+            # A configured description replaces a missing docstring. Arguments still need a description for the model to use them.
+            if config.get("description") and (config.get("inputs") or not inspect.signature(target).parameters):
+                return ToolFactory.fromdocs(target, config)
+
+            raise
 
     @staticmethod
     def istool(tool):

@@ -237,6 +237,31 @@ class TestTools(unittest.TestCase):
         self.assertEqual(tool.description, "Searches the web")
         self.assertEqual(tool("txtai"), "txtai")
 
+    def testToolsConfigDocstring(self):
+        """
+        Test a dictionary configuration describes a function without a docstring
+        """
+
+        config = {"name": "greet", "description": "Returns a greeting"}
+        inputs = {"name": {"type": "string", "description": "name to greet"}}
+
+        # No arguments, the description is all that's needed
+        tool = ToolFactory.create({"tools": [{**config, "target": lambda: "hello"}]})[0]
+        self.assertEqual((tool.name, tool.description, tool.inputs), ("greet", "Returns a greeting", {}))
+        self.assertEqual(tool(), "hello")
+
+        # Arguments described by the configuration
+        tool = ToolFactory.create({"tools": [{**config, "inputs": inputs, "target": lambda name: f"hello {name}"}]})[0]
+        self.assertEqual(tool.inputs, inputs)
+        self.assertEqual(tool(name="txtai"), "hello txtai")
+
+        # Arguments without a description and functions without a configured description still raise an error
+        with self.assertRaises(ValueError):
+            ToolFactory.create({"tools": [{**config, "target": lambda name: name}]})
+
+        with self.assertRaises(ValueError):
+            ToolFactory.create({"tools": [lambda: "hello"]})
+
     def testToolsDefaults(self):
         """
         Test default toolkit tools
