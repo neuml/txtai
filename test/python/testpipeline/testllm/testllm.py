@@ -257,6 +257,14 @@ class TestLLM(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "postprocessing"):
             response.thread.run()
 
+    def testStreamSlow(self):
+        """
+        Test streaming generation waits for slow models
+        """
+
+        response = StreamingResponse(Mock(), ["hello"], None)
+        self.assertIsNone(response.stream.timeout)
+
     def testStripThink(self):
         """
         Test stripthink parameter

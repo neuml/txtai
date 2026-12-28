@@ -231,8 +231,8 @@ class StreamingResponse:
     """
 
     def __init__(self, pipeline, texts, stop, **kwargs):
-        # Create streamer
-        self.stream = transformers.TextIteratorStreamer(pipeline.tokenizer, skip_prompt=True, skip_special_tokens=True, timeout=5)
+        # Create streamer. No timeout is set since slow generation is not an error and the worker always signals when it fails.
+        self.stream = transformers.TextIteratorStreamer(pipeline.tokenizer, skip_prompt=True, skip_special_tokens=True)
         kwargs["streamer"] = self.stream
         kwargs["stop_strings"] = stop
 
