@@ -161,6 +161,24 @@ class TestMCP(unittest.TestCase):
         self.assertEqual([tool.name for tool in tools], ["first", "second", "third"])
         self.assertEqual(session.cursors, [None, "page2", "page3"])
 
+    def testToolsMCPSchema(self):
+        """
+        Test that references to nested models resolve in the schema sent to Pydantic AI
+        """
+
+        class Filter(BaseModel):
+            category: str
+
+        class Search(BaseModel):
+            filters: list[Filter]
+
+        schema = Search.model_json_schema()
+        tool = MCPTool("http://localhost/mcp", MCPToolSchema(name="search", inputSchema=schema), "streamable-http")
+        parameters = PydanticTool.create(tool).tool_def.parameters_json_schema
+
+        self.assertEqual(parameters["properties"]["filters"]["items"], {"$ref": "#/$defs/Filter"})
+        self.assertEqual(parameters["$defs"], schema["$defs"])
+
     def testToolsMCPStructured(self):
         """
         Test MCP tools return structured results and declare their output type
