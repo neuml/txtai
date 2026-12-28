@@ -65,9 +65,6 @@ class OpenCode(Generation):
         # Get base url, default to `opencode serve` default
         self.url = kwargs.get("url", "http://localhost:4096")
 
-        # Start an OpenCode session
-        self.session = httpx.post(f"{self.url}/session").json()
-
     def stream(self, texts, maxlength, stream, stop, **kwargs):
         for text in texts:
             # Build text string
@@ -80,8 +77,12 @@ class OpenCode(Generation):
             if self.model:
                 request["model"] = {"providerID": self.provider, "modelID": self.model}
 
+            # OpenCode adds prior session messages to each request. Start a session per prompt to keep prompts independent.
+            # Set a title, otherwise OpenCode runs an additional LLM request per session to generate one.
+            session = httpx.post(f"{self.url}/session", json={"title": "txtai"}).json()
+
             # Submit request and read JSON response
-            response = httpx.post(f"{self.url}/session/{self.session['id']}/message", json=request, timeout=None).json()
+            response = httpx.post(f"{self.url}/session/{session['id']}/message", json=request, timeout=None).json()
 
             # Transform JSON into a text response
             yield "\n".join([part["text"] for part in response["parts"] if part["type"] == "text"])
