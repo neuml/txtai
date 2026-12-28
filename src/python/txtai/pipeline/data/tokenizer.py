@@ -106,11 +106,15 @@ class Tokenizer(Pipeline):
         Tokenizes text into a list of tokens.
 
         Args:
-            text: input text
+            text: input text|list
 
         Returns:
             list of tokens
         """
+
+        # Tokenize each element when input is a list
+        if isinstance(text, list):
+            return [self(x) for x in text]
 
         # Check for None and skip processing
         if text is None:

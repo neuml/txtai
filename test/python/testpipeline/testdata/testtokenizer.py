@@ -33,6 +33,15 @@ class TestTokenizer(unittest.TestCase):
         self.assertEqual(Tokenizer.tokenize(""), [])
         self.assertEqual(Tokenizer.tokenize(None), None)
 
+    def testListTokenize(self):
+        """
+        Test tokenizing a list of texts
+        """
+
+        tokenizer = Tokenizer()
+        self.assertEqual(tokenizer(["Hello, World!", "text to tokenize"]), [["hello", "world"], ["text", "to", "tokenize"]])
+        self.assertEqual(tokenizer([]), [])
+
     def testNgramCombiningMarks(self):
         """
         Test that vowel signs and accents stay within ngram words
