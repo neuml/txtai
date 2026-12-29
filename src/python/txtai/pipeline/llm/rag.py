@@ -456,10 +456,12 @@ class RAG(Pipeline):
                     query = f"{terms[x]} {answers[x][1]}"
 
                     # Compare answer to topns to find best match
-                    scores, _, _ = self.score([query], [text for _, text, _ in topn])
+                    scores, segments, _ = self.score([query], [text for _, text, _ in topn])
 
-                    # Get top score index
-                    index = scores[0][0][0]
+                    # Scoring skips texts with no tokens. Map the winning segment back to the search results.
+                    if scores[0]:
+                        best, _ = scores[0][0]
+                        index = segments[best][0]
 
                 # Use matching topn id as reference
                 reference = topn[index][0]
