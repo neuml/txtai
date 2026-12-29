@@ -112,6 +112,11 @@ If the history is irrelevant, forget it and use other tools to answer the questi
             output stream
         """
 
+        # Capture the deque before iteration. A reset replaces it even if the stream hasn't started yet.
+        return self._memorystream(self.memory[session], text, output)
+
+    @staticmethod
+    def _memorystream(memory, text, output):
         # Backends can stream text chunks or steps with a final output.
         chunks = []
         result = None
@@ -126,7 +131,7 @@ If the history is irrelevant, forget it and use other tools to answer the questi
         if answer is None and chunks:
             answer = "".join(chunks)
 
-        self.memory[session].append((text, answer))
+        memory.append((text, answer))
 
     def stream(self, result):
         """

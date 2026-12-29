@@ -227,6 +227,24 @@ class TestAgent(unittest.TestCase):
                 self.assertEqual(list(agent.stream(items)), ["New", " York"])
                 self.assertEqual(list(agent.memory[None]), [("Where?", expected)])
 
+    def testMemoryStreamReset(self):
+        """
+        Test that completing an earlier stream cannot repopulate a reset session
+        """
+
+        for started in (False, True):
+            with self.subTest(started=started):
+                agent = Agent(backend="testagent.testagent.CustomProcess", memory=1)
+                with patch.object(agent.process, "run", return_value=iter(["old", " answer"])):
+                    stream = agent("Before", stream=True, session="chat")
+
+                if started:
+                    self.assertEqual(next(stream), "old")
+
+                self.assertEqual(agent("After", reset=True, session="chat"), "After")
+                self.assertEqual(list(stream), [" answer"] if started else ["old", " answer"])
+                self.assertEqual(list(agent.memory["chat"]), [("After", "After")])
+
     def testMethod(self):
         """
         Test agent process methods
