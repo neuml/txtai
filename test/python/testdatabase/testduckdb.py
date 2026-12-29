@@ -215,6 +215,49 @@ class TestDuckDB(Common.TestRDBMS):
 
         embeddings.close()
 
+    def testSavePath(self):
+        """
+        Test saving to the current path with a different spelling
+        """
+
+        index = os.path.join(tempfile.gettempdir(), f"embeddings.{self.backend}.path")
+
+        embeddings = Embeddings(keyword=True, content=self.backend)
+        embeddings.index([(0, "apple pie", None)])
+        embeddings.save(index)
+        embeddings.upsert([(1, "banana bread", None)])
+        embeddings.save(os.path.join(index, "..", os.path.basename(index)))
+        embeddings.close()
+
+        embeddings = Embeddings()
+        embeddings.load(index)
+
+        self.assertEqual(embeddings.search("select count(*) count from txtai"), [{"count": 2}])
+        embeddings.close()
+
+    def testSaveReplace(self):
+        """
+        Test replacing a saved database that is still open
+        """
+
+        index = os.path.join(tempfile.gettempdir(), f"embeddings.{self.backend}.replace")
+
+        first = Embeddings(keyword=True, content=self.backend)
+        first.index([(0, "apple pie", None)])
+        first.save(index)
+
+        second = Embeddings(keyword=True, content=self.backend)
+        second.index([(1, "banana bread", None)])
+        second.save(index)
+        second.close()
+
+        embeddings = Embeddings()
+        embeddings.load(index)
+
+        self.assertEqual(embeddings.search("select id from txtai"), [{"id": "1"}])
+        embeddings.close()
+        first.close()
+
     def testSaveTransaction(self):
         """
         Test changes made after a save are only persisted by the next save

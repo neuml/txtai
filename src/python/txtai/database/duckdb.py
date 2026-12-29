@@ -7,6 +7,7 @@ import re
 
 from typing import get_type_hints
 from tempfile import TemporaryDirectory
+from weakref import WeakValueDictionary
 
 # Conditional import
 try:
@@ -33,13 +34,25 @@ class DuckDB(Embedded):
     # Added to errors that abort the transaction
     FAILURE = "This error aborted the DuckDB transaction. Unsaved changes are lost and the transaction has been rolled back."
 
+    # All database instances
+    INSTANCES = WeakValueDictionary()
+
     def __init__(self, config):
         super().__init__(config)
 
         if not DUCKDB:
             raise ImportError('DuckDB is not available - install "database" extra to enable')
 
+        DuckDB.INSTANCES[id(self)] = self
+
+    def load(self, path):
+        # Call parent method with resolved path
+        super().load(self.realpath(path))
+
     def save(self, path):
+        # Resolve path, a database must have the same path in all instances
+        path = self.realpath(path)
+
         # Saving to the current path commits, which ends the transaction
         committed = self.path == path
 
@@ -49,6 +62,20 @@ class DuckDB(Embedded):
         # Start a new transaction, so that later changes are only persisted by the next save
         if committed:
             self.connection.begin()
+
+    def realpath(self, path):
+        """
+        Resolves the directory of a database path. The file isn't resolved, a save replaces a file that is a symbolic link.
+
+        Args:
+            path: path to database file
+
+        Returns:
+            resolved path
+        """
+
+        directory, name = os.path.split(path)
+        return os.path.join(os.path.realpath(directory), name)
 
     def execute(self, function, *args):
         try:
@@ -129,6 +156,12 @@ class DuckDB(Embedded):
         self.loadfunctions(self.connection)
 
     def copy(self, path):
+        # Close other instances using path. DuckDB connections share a database per path, even after the file is deleted.
+        for reference in DuckDB.INSTANCES.valuerefs():
+            database = reference()
+            if database is not None and database is not self and database.path == path:
+                database.close()
+
         # Delete existing file, if necessary
         if os.path.exists(path):
             os.remove(path)
