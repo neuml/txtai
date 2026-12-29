@@ -7,6 +7,7 @@ import os
 import tarfile
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from zipfile import ZipFile, ZIP_DEFLATED
 
@@ -183,3 +184,14 @@ class TestArchive(unittest.TestCase):
 
         self.assertRaises(NotImplementedError, compress.pack, None, None)
         self.assertRaises(NotImplementedError, compress.unpack, None, None)
+
+    def testInvalidDrivePath(self):
+        """
+        Test paths on different drives (or raising ValueError in commonpath) are rejected
+        """
+
+        compress = Compress()
+        with patch("os.path.commonpath", side_effect=ValueError("Paths don't have the same drive")):
+            self.assertFalse(compress.validate("/tmp/out", "/other/file"))
+        if os.name == "nt":
+            self.assertFalse(compress.validate(r"C:\tmp\out", r"D:\evil.txt"))
