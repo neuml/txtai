@@ -153,6 +153,23 @@ class TestTrainer(unittest.TestCase):
         labels = Labels((model, tokenizer), dynamic=False)
         self.assertEqual(labels("cat")[0][0], 1)
 
+    def testDataPrepareMissingColumnPreservesRows(self):
+        """
+        Test iterable rows with a missing column keep their original alignment.
+        """
+
+        data = [
+            {"text": "aaa", "label": 1},
+            {"label": 2},
+            {"text": "c", "label": 3},
+        ]
+        tokens = Data(None, None, None).prepare(data, lambda columns: columns, None, None)
+
+        self.assertEqual(tokens[0]["text"], "aaa")
+        self.assertIsNone(tokens[1]["text"])
+        self.assertEqual(tokens[2]["text"], "c")
+        self.assertEqual([tokens[index]["label"] for index in range(len(tokens))], [1, 2, 3])
+
     def testDataset(self):
         """
         Test training a model with a mock Hugging Face Dataset
