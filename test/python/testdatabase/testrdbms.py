@@ -1143,6 +1143,14 @@ class Common:
             self.assertEqual(len(embeddings.search("select id from txtai limit 3", 0)), 3)
             self.assertEqual(len(embeddings.search("select id from txtai limit 3", -1)), 3)
 
+            # An explicit LIMIT 0 clause takes precedence over a positive limit parameter. The SQL parser returns the
+            # clause as the string "0", which is truthy, so also test a parsed query with an integer LIMIT 0.
+            self.assertEqual(embeddings.search("select id from txtai limit 0", 3), [])
+            self.assertEqual(embeddings.database.search({"select": "s.id", "limit": 0}, limit=3), [])
+
+            # An empty LIMIT clause falls back to the limit parameter
+            self.assertEqual(len(embeddings.search("select id from txtai limit", 3)), 3)
+
             embeddings.close()
 
         def testSubindex(self):

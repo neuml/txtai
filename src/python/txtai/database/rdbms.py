@@ -230,10 +230,11 @@ class RDBMS(Database):
         if similarity and orderby is None and groupby is None:
             query += " ORDER BY score DESC"
 
-        # Apply query limit. A SQL LIMIT clause takes precedence over the limit parameter. A nonpositive limit parameter
-        # has no matches, SQLite treats LIMIT -1 as unlimited and DuckDB raises an error for it.
+        # Apply query limit. A SQL LIMIT clause takes precedence over the limit parameter, including LIMIT 0. A nonpositive
+        # limit parameter has no matches, SQLite treats LIMIT -1 as unlimited and DuckDB raises an error for it.
         if qlimit is not None or limit is not None:
-            limit = qlimit if qlimit else limit
+            # An empty LIMIT clause falls back to the limit parameter
+            limit = qlimit if qlimit is not None and qlimit != "" else limit
             if isinstance(limit, (int, float)):
                 limit = max(limit, 0)
             query += f" LIMIT {limit}"
