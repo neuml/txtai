@@ -87,7 +87,7 @@ extras["console"] = ["rich>=12.0.1"]
 
 extras["database"] = ["duckdb>=0.8.0", "pillow>=7.1.2", "sqlalchemy>=2.0.20"]
 
-extras["graph"] = ["grand-cypher>=0.6.0", "grand-graph>=0.6.0", "networkx>=2.7.1", "sqlalchemy>=2.0.20"]
+extras["graph"] = ["grand-cypher>=0.6.0", "grand-graph>=0.9.0", "networkx>=2.7.1", "sqlalchemy>=2.0.20"]
 
 extras["model"] = ["onnx>=1.11.0", "onnxruntime>=1.11.0"]
 
