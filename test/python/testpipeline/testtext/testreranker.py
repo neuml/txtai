@@ -6,13 +6,41 @@ import os
 import tempfile
 import threading
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import numpy as np
 import torch
 
 from txtai import Embeddings
 from txtai.pipeline import Reranker, Similarity
+
+
+class TestRerankerVectors(unittest.TestCase):
+    """Exercise candidate caching without downloading an encoder."""
+
+    def setUp(self):
+        similarity = Mock()
+        similarity.lateencoder.device = "cpu"
+        similarity.encode.side_effect = lambda texts, category: [torch.tensor([[len(text)], [0]]) for text in texts]
+        self.ranker = Reranker(None, similarity, cache=2)
+
+    def testMixedRecency(self):
+        """A hit after a miss must remain more recent than the miss."""
+
+        first, second, third = [{"id": i, "text": str(i)} for i in range(3)]
+        self.ranker.vectors([first, second], "model")
+        self.ranker.vectors([third, first], "model")
+        self.assertEqual([key[1] for key in self.ranker.cache], [2, 0])
+
+    def testRepeatedMiss(self):
+        """Encode each new id/text pair once and restore every candidate position."""
+
+        first = {"id": 1, "text": "a"}
+        changed = {"id": 1, "text": "longer"}
+        second = {"id": 2, "text": "two"}
+        batch = self.ranker.vectors([first, changed, first, second, changed], "model")
+        self.ranker.similarity.encode.assert_called_once_with(["a", "longer", "two"], "data")
+        self.assertEqual(batch.tolist(), [[[1]], [[6]], [[1]], [[3]], [[6]]])
 
 
 class TestReranker(unittest.TestCase):

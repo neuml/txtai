@@ -117,29 +117,31 @@ class Reranker(Pipeline):
 
         with self.lock:
             self.reset(namespace)
-            keys, vectors, misses = [], [], []
+            keys, vectors, misses = [], [], {}
             for row in rows:
                 key = (namespace, row["id"], hashlib.sha256(row["text"].encode("utf-8")).hexdigest())
                 vector = self.cache.get(key)
                 keys.append(key)
                 vectors.append(vector)
                 if vector is None:
-                    misses.append(len(vectors) - 1)
-                else:
-                    self.cache.move_to_end(key)
+                    misses.setdefault(key, []).append(len(vectors) - 1)
 
             if misses:
-                encoded = self.similarity.encode([rows[x]["text"] for x in misses], "data")
-                for position, vector in zip(misses, encoded):
-                    vectors[position] = vector[vector.abs().sum(dim=-1) > 0].detach().to(device="cpu", dtype=torch.float32)
+                encoded = self.similarity.encode([rows[positions[0]]["text"] for positions in misses.values()], "data")
+                for positions, vector in zip(misses.values(), encoded):
+                    vector = vector[vector.abs().sum(dim=-1) > 0].detach().to(device="cpu", dtype=torch.float32)
+                    for position in positions:
+                        vectors[position] = vector
 
             # Keep local references through padding before LRU insertion can evict any current candidate.
             batch = torch.zeros((len(vectors), max(vector.shape[0] for vector in vectors), vectors[0].shape[1]), dtype=torch.float32)
             for position, vector in enumerate(vectors):
                 batch[position, : vector.shape[0]] = vector
 
-            for position in misses:
-                self.cache.update({keys[position]: vectors[position]})
+            # Replay hits and misses in candidate order so the last occurrence determines recency.
+            for key, vector in zip(keys, vectors):
+                self.cache[key] = vector
+                self.cache.move_to_end(key)
                 while len(self.cache) > self.cachesize:
                     self.cache.popitem(last=False)
 
