@@ -57,9 +57,12 @@ class Ids:
             internal ids
         """
 
-        # Find existing ids
+        # Find existing ids, comparing string values since relationship ids and stored
+        # ids can have different types (e.g. str vs int), like the database id column
         indices = []
         for uid in ids:
-            indices.extend([(index, value) for index, value in enumerate(self.ids) if uid == value])
+            if uid is not None:
+                uid = str(uid)
+                indices.extend([(index, value) for index, value in enumerate(self.ids) if value is not None and uid == str(value)])
 
         return indices
