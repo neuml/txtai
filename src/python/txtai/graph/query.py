@@ -93,21 +93,24 @@ class Query:
         # Parameters
         where, limit, offset, nodes, similar = None, None, None, [], []
 
+        # Mask quoted text, keywords within quotes aren't clauses. The masked query has the same length as the query.
+        masked = re.sub(r""""[^"]*"|'[^']*'""", lambda x: "_" * len(x.group(0)), query)
+
         # Parse where clause
-        match = re.search(r"where(.+?)return", query, flags=re.DOTALL | re.IGNORECASE)
+        match = re.search(r"where(.+?)return", masked, flags=re.DOTALL | re.IGNORECASE)
         if match:
-            where = match.group(1).strip()
+            where = query[match.start(1) : match.end(1)].strip()
 
         # Parse limit clause
-        match = re.search(r"limit\s+(\d+)", query, flags=re.DOTALL | re.IGNORECASE)
+        match = re.search(r"limit\s+(\d+)", masked, flags=re.DOTALL | re.IGNORECASE)
         if match:
             limit = match.group(1)
 
         # Parse skip clause when results are ordered first by score desc. Graph results with no ORDER BY do not follow score order.
         # Most queries have no SKIP, so check for the keyword before the regex.
-        if "skip" in query.lower():
-            match = re.search(r"skip\s+(\d+)", query, flags=re.DOTALL | re.IGNORECASE)
-            if match and re.search(r"order\s+by\s+\w+\.score\s+desc", query, flags=re.DOTALL | re.IGNORECASE):
+        if "skip" in masked.lower():
+            match = re.search(r"skip\s+(\d+)", masked, flags=re.DOTALL | re.IGNORECASE)
+            if match and re.search(r"order\s+by\s+\w+\.score\s+desc", masked, flags=re.DOTALL | re.IGNORECASE):
                 offset = match.group(1)
 
         # Parse similar clauses

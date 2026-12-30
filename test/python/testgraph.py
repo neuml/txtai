@@ -898,6 +898,22 @@ class TestGraph(unittest.TestCase):
             )
             self.assertEqual(list(results.scan())[0], 4)
 
+    def testSearchQuotedKeywords(self):
+        """
+        Test similar clauses with quoted text containing query keywords
+        """
+
+        embeddings = Embeddings({"keyword": True, "content": True, "graph": True})
+        embeddings.index([(uid, "speed limit 1 zone, return policy", None) for uid in range(60)])
+
+        # LIMIT within quotes doesn't replace the query limit
+        results = embeddings.search("MATCH (A) WHERE SIMILAR(A, 'speed limit 1') RETURN A.id LIMIT 50")
+        self.assertEqual(len(results), 50)
+
+        # RETURN within quotes doesn't end the where clause
+        results = embeddings.search("MATCH (A) WHERE SIMILAR(A,'return policy') AND A.id >= 30 RETURN A.id LIMIT 10")
+        self.assertEqual(len(results), 10)
+
     def testSearchQuotedParse(self):
         """
         Test parsing of similar clause parameters with quotes, whitespace and multiple clauses
@@ -915,6 +931,15 @@ class TestGraph(unittest.TestCase):
         parse = query.parse("MATCH (A) WHERE SIMILAR(A, 'a, (b', 3) AND SIMILAR(A, 'c', 2) RETURN A")
         self.assertEqual(parse["query"], "MATCH (A) WHERE __SIMILAR__0 AND __SIMILAR__1 RETURN A")
         self.assertEqual(parse["similar"], [["a, (b", "3"], ["c", "2"]])
+
+        # Keywords within quotes are not parsed as clauses
+        parse = query.parse("MATCH (A) WHERE SIMILAR(A, 'where to return, limit 5 skip 7') RETURN A ORDER BY A.score DESC SKIP 2 LIMIT 10")
+        self.assertEqual(parse["where"], "SIMILAR(A, 'where to return, limit 5 skip 7')")
+        self.assertEqual((parse["limit"], parse["offset"]), ("10", "2"))
+        self.assertEqual(parse["similar"], [["where to return, limit 5 skip 7"]])
+
+        parse = query.parse('MATCH (A) WHERE SIMILAR(A, "limit 5") RETURN A')
+        self.assertIsNone(parse["limit"])
 
     def testSearchSkip(self):
         """
