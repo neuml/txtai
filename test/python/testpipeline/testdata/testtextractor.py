@@ -429,6 +429,31 @@ class TestTextractor(unittest.TestCase):
             with self.subTest(html=html):
                 self.assertEqual(textractor(f"<html><body>{html}</body></html>"), expected)
 
+    def testHTMLNestedLinks(self):
+        """
+        Test links nested in inline elements keep their target
+        """
+
+        link = '<a href="https://x.y/d">the docs</a>'
+
+        self.assertMarkdown(f"<p>See <b>{link}</b> now.</p>", "See **[the docs](https://x.y/d)** now.")
+        self.assertMarkdown(f"<p>See <em>also {link}</em>, now.</p>", "See *also [the docs](https://x.y/d)*, now.")
+        self.assertMarkdown(f"<p>See <span>{link} and {link}</span> now.</p>", "See [the docs](https://x.y/d) and [the docs](https://x.y/d) now.")
+
+        # Multiple levels
+        self.assertMarkdown(f"<p>See <span><b>{link}</b></span> now.</p>", "See [the docs](https://x.y/d) now.")
+
+        # Whitespace stays outside of the link
+        self.assertMarkdown('<p>See <b>all<a href="u"> docs </a>here</b> now.</p>', "See **all [docs](u) here** now.")
+
+        # Article sections
+        self.assertMarkdown(f"<article><p>See <i>{link}</i> now.</p></article>", "See *[the docs](https://x.y/d)* now.")
+
+        # Links without a target, links without text and code are added as plain text
+        self.assertMarkdown("<p>See <b><a>the docs</a></b> now.</p>", "See **the docs** now.")
+        self.assertMarkdown('<p>See <b>docs<a href="u"></a></b> now.</p>', "See **docs** now.")
+        self.assertMarkdown('<p>See <span><code><a href="u">docs</a></code></span> now.</p>', "See docs now.")
+
     def testHTMLNestedTable(self):
         """
         Test a table nested in a cell stays in that cell and its rows are not repeated in the outer table
