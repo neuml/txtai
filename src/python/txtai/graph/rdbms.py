@@ -2,6 +2,7 @@
 RDBMS module
 """
 
+import json
 import os
 
 # Conditional import
@@ -15,8 +16,6 @@ try:
     ORM = True
 except ImportError:
     ORM = False
-
-from ..serialize import SerializeError, SerializeFactory
 
 from .networkx import NetworkX
 
@@ -46,7 +45,7 @@ class RDBMS(NetworkX):
         self.graph, self.database = self.connect()
 
         # Clear previous graph, if available
-        for table in [self.config.get("nodes", "nodes"), self.config.get("edges", "edges")]:
+        for table in [self.config.get("nodes", "nodes"), self.config.get("edges", "edges"), self.createmetadata()]:
             self.database.execute(text(f"DELETE FROM {table}"))
 
         # Return NetworkX compatible backend
@@ -66,29 +65,43 @@ class RDBMS(NetworkX):
             self.graph.backend.add_node(node, {field: value})
 
     def load(self, path):
+        # pylint: disable=W0613
         # Create graph instance
         self.graph, self.database = self.connect()
 
         # Store NetworkX compatible backend
         self.backend = self.graph.nx
 
-        # Load topics and categories, if previously saved
-        if path:
-            try:
-                data = SerializeFactory.create().load(path)
-                self.categories = data.get("categories")
-                self.topics = data.get("topics")
-            except (OSError, SerializeError, ValueError):
-                # No sidecar file yet (e.g. legacy database) - topics stay unset
-                pass
+        # Load topics and categories from the database, if previously saved.
+        # The path argument is not used - graph data lives in the database.
+        rows = self.database.execute(text(f"SELECT name, value FROM {self.createmetadata()}")).fetchall()
+        data = {name: json.loads(value) for name, value in rows}
+        self.categories = data.get("categories")
+        self.topics = data.get("topics")
 
     def save(self, path):
+        # pylint: disable=W0613
+        # Persist topics and categories in the same database as the nodes and
+        # edges. The path argument is not used - graph data lives in the database.
+        table = self.createmetadata()
+        self.database.execute(text(f"DELETE FROM {table}"))
+        for name, value in [("categories", self.categories), ("topics", self.topics)]:
+            self.database.execute(text(f"INSERT INTO {table} (name, value) VALUES (:name, :value)"), {"name": name, "value": json.dumps(value)})
+
         self.database.commit()
 
-        # Persist topics and categories alongside the database, mirroring the
-        # NetworkX backend. Nodes and edges already live in the database.
-        if path:
-            SerializeFactory.create().save({"categories": self.categories, "topics": self.topics}, path)
+    def createmetadata(self):
+        """
+        Creates the table used to store graph metadata (topics and categories), if necessary.
+
+        Returns:
+            metadata table name
+        """
+
+        table = self.config.get("metadata", "metadata")
+        self.database.execute(text(f"CREATE TABLE IF NOT EXISTS {table} (name VARCHAR(255) PRIMARY KEY, value TEXT)"))
+
+        return table
 
     def close(self):
         # Parent logic
@@ -100,7 +113,7 @@ class RDBMS(NetworkX):
     def addedge(self, source, target, **attrs):
         # Store each undirected edge once in a canonical orientation so
         # (source, target) and (target, source) share one database row.
-        source, target = self._canonical(source, target)
+        source, target = self.canonical(source, target)
         super().addedge(source, target, **attrs)
 
     def addedges(self, edges):
@@ -110,14 +123,25 @@ class RDBMS(NetworkX):
         for edge in edges:
             source, target = edge[0], edge[1]
             attrs = edge[2] if len(edge) > 2 else {}
-            source, target = self._canonical(source, target)
+            source, target = self.canonical(source, target)
             canonical[(str(source), str(target))] = (source, target, attrs)
 
         if canonical:
             # Add edges in bulk (same as NetworkX.addedges)
             self.backend.add_edges_from(list(canonical.values()))
 
-    def _canonical(self, source, target):
+    def canonical(self, source, target):
+        """
+        Gets the canonical orientation for an edge.
+
+        Args:
+            source: source node id
+            target: target node id
+
+        Returns:
+            (source, target) in canonical orientation
+        """
+
         # Undirected edges have no direction - store each pair once in a
         # canonical orientation so (u, v) and (v, u) share one database row
         # and edge counts match NetworkX.
@@ -158,7 +182,5 @@ class RDBMS(NetworkX):
             sqlalchemy_kwargs=kwargs,
         )
 
-        graph = Graph(backend=InMemoryCachedBackend(backend, maxsize=None))
-
         # pylint: disable=W0212
-        return graph, backend._connection
+        return Graph(backend=InMemoryCachedBackend(backend, maxsize=None)), backend._connection

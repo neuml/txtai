@@ -289,29 +289,28 @@ class TestGraph(unittest.TestCase):
                 sorted([sorted(map(str, community)) for community in networkx.topics.values()]),
             )
 
-        # Topics and categories survive a save/load round-trip
+        # Topics and categories survive a save/load round-trip, stored in
+        # the same database as the nodes and edges (no separate file)
         graph.topics = {"apple_fruit": [0, 1, 2], "car_vehicle": [3, 4, 5]}
         graph.categories = ["food", "transport"]
 
-        sidecar = os.path.join(tempfile.gettempdir(), "graph-topics")
-        if os.path.exists(sidecar):
-            os.remove(sidecar)
-
-        graph.save(sidecar)
+        graph.save(None)
         graph.close()
 
         graph = GraphFactory.create({"backend": "rdbms", "url": f"sqlite:///{path}"})
-        graph.load(sidecar)
+        graph.load(None)
         self.assertEqual(graph.topics, {"apple_fruit": [0, 1, 2], "car_vehicle": [3, 4, 5]})
         self.assertEqual(graph.categories, ["food", "transport"])
         self.assertEqual(graph.edgecount(), 6)
         self.assertTrue(graph.hasedge(0, 1))
 
-        # Legacy save/load without a path still works
+        # Clearing topics/categories persists too
+        graph.topics = None
+        graph.categories = None
         graph.save(None)
         graph.load(None)
-        self.assertEqual(graph.topics, {"apple_fruit": [0, 1, 2], "car_vehicle": [3, 4, 5]})
-        self.assertEqual(graph.categories, ["food", "transport"])
+        self.assertIsNone(graph.topics)
+        self.assertIsNone(graph.categories)
 
         # Close graphs
         graph.close()

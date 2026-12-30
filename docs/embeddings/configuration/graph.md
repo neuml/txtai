@@ -23,6 +23,7 @@ schema: database schema to store graph - defaults to being
         determined by the database
 nodes: table to store node data, defaults to `nodes`
 edges: table to store edge data, defaults to `edges`
+metadata: table to store graph metadata (topics and categories), defaults to `metadata`
 ```
 
 ## batchsize
