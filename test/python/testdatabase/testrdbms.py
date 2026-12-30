@@ -810,6 +810,32 @@ class Common:
             result = embeddings.search("lottery ticket", 1)[0]
             self.assertEqual(result["text"], self.data[4])
 
+        def testReindexObject(self):
+            """
+            Test reindex keeps subindexes on the object column when documents have both text and an object
+            """
+
+            # Keyword index on text with a subindex on the object column
+            config = {"keyword": True, "indexes": {"objects": {"keyword": True, "columns": {"text": "object"}}}}
+            embeddings = Embeddings({**config, "content": self.backend, "objects": "messagepack"})
+            embeddings.index([{"id": uid, "text": f"Document {uid}", "object": text} for uid, text in enumerate(self.data)])
+
+            # Delete a record to test ids still match
+            embeddings.delete([0])
+
+            # Reindex
+            embeddings.reindex(config)
+
+            # Test all objects are indexed
+            self.assertEqual(embeddings.indexes["objects"].count(), len(self.data) - 1)
+
+            # Search for best match
+            result = embeddings.search("select id, text, object from txtai where similar('lottery ticket', 'objects')", 1)[0]
+            self.assertEqual(result, {"id": "4", "text": "Document 4", "object": self.data[4]})
+
+            # Release the database before the next index is created
+            embeddings.close()
+
         def testReindexSave(self):
             """
             Test save to the same path after a reindex
