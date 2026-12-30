@@ -429,6 +429,43 @@ class TestTextractor(unittest.TestCase):
             "|A|\n|---|\n|1|\n|2|",
         )
 
+    def testHTMLTableSpans(self):
+        """
+        Test colspan and rowspan cells are expanded with empty placeholders so columns stay aligned
+        """
+
+        # A colspan header spans two columns
+        self.assertMarkdown(
+            "<table><tr><th colspan='2'>Name</th><th>Age</th></tr><tr><td>A</td><td>B</td><td>3</td></tr></table>",
+            "|Name||Age|\n|---|---|---|\n|A|B|3|",
+        )
+
+        # A rowspan cell covers the first column of the next row
+        self.assertMarkdown(
+            "<table><tr><th>Name</th><th>Age</th></tr><tr><td rowspan='2'>A</td><td>3</td></tr><tr><td>4</td></tr></table>",
+            "|Name|Age|\n|---|---|\n|A|3|\n||4|",
+        )
+
+        # A cell spanning both directions, and a rowspan of 0 spanning the remaining rows
+        self.assertMarkdown(
+            "<table><tr><td colspan='2' rowspan='2'>A</td><td>B</td></tr><tr><td>C</td></tr><tr><td>D</td><td>E</td><td>F</td></tr></table>",
+            "|A||B|\n|---|---|---|\n|||C|\n|D|E|F|",
+        )
+        self.assertMarkdown(
+            "<table><tr><td rowspan='0'>A</td><td>1</td></tr><tr><td>2</td></tr><tr><td>3</td></tr></table>",
+            "|A|1|\n|---|---|\n||2|\n||3|",
+        )
+
+        # Invalid spans count as a single cell and ragged rows are padded to the widest row
+        self.assertMarkdown(
+            "<table><tr><td colspan='bad'>A</td><td colspan='0'>B</td><td rowspan='-2'>C</td></tr><tr><td>1</td><td>2</td><td>3</td></tr></table>",
+            "|A|B|C|\n|---|---|---|\n|1|2|3|",
+        )
+        self.assertMarkdown(
+            "<table><tr><th>A</th><th>B</th></tr><tr><td>1</td></tr><tr><td>1</td><td>2</td><td>3</td></tr></table>",
+            "|A|B||\n|---|---|---|\n|1|||\n|1|2|3|",
+        )
+
     def testLines(self):
         """
         Test extraction to lines

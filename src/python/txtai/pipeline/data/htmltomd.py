@@ -373,27 +373,74 @@ class HTMLToMarkdown(Pipeline):
             table as markdown
         """
 
-        elements, header = [], False
-
         # Process all rows of this table. Rows and cells of a table nested in a cell belong to that cell.
         rows = [row for row in node.find_all("tr") if row.find_parent("table") is node]
-        for row in rows:
-            # Get list of columns for row
-            columns = row.find_all(["th", "td"], recursive=False)
 
-            # Format each cell
-            cells = [self.cell(column, article) for column in columns]
+        # Expand colspan/rowspan into empty placeholder cells. Markdown tables have no spanning, so without
+        # placeholders a spanned cell shifts every following cell into the wrong column.
+        grid, spans = [], {}
+        for index, row in enumerate(rows):
+            cells, column, pending = [], 0, {}
+            for cell in row.find_all(["th", "td"], recursive=False):
+                # Skip columns still covered by a rowspan from an earlier row
+                while column in spans:
+                    cells.append("")
+                    column += 1
 
-            # Add columns with separator
-            elements.append(f"|{'|'.join(cells)}|")
+                # Cap colspan at the HTML limit of 1000. A rowspan of 0 spans the remaining rows.
+                colspan = min(self.span(cell, "colspan"), 1000)
+                rowspan = self.span(cell, "rowspan")
+                rowspan = len(rows) - index if rowspan == 0 else min(rowspan, len(rows) - index)
+
+                cells.append(self.cell(cell, article))
+                cells.extend([""] * (colspan - 1))
+                for offset in range(colspan):
+                    if rowspan > 1:
+                        pending[column + offset] = rowspan - 1
+                column += colspan
+
+            # Fill columns covered by a rowspan after the last cell in this row
+            if spans:
+                cells.extend([""] * (max(spans) + 1 - len(cells)))
+
+            grid.append(cells)
+
+            # Age rowspans by one row, then add the rowspans starting in this row
+            spans = {column: remaining - 1 for column, remaining in spans.items() if remaining > 1}
+            spans.update(pending)
+
+        # Pad ragged rows so every row has the same number of columns as the widest row
+        width = max((len(cells) for cells in grid), default=0)
+        elements = []
+        for index, cells in enumerate(grid):
+            elements.append(f"|{'|'.join(cells + [''] * (width - len(cells)))}|")
 
             # If there are multiple rows, add header format row
-            if not header and len(rows) > 1:
-                elements.append(f"{'|---' * len(columns)}|")
-                header = True
+            if index == 0 and len(grid) > 1:
+                elements.append(f"{'|---' * width}|")
 
         # Join elements together as string
         return "\n".join(elements)
+
+    def span(self, node, name):
+        """
+        Reads a colspan/rowspan attribute. Missing or invalid values count as a single cell.
+
+        Args:
+            node: input cell node
+            name: attribute name
+
+        Returns:
+            span value, at least 0 for rowspan and at least 1 for colspan
+        """
+
+        try:
+            value = int(node.get(name, 1))
+        except (TypeError, ValueError):
+            return 1
+
+        # Only a rowspan of exactly 0 is special, other values below 1 count as a single cell
+        return value if value > 0 or (name == "rowspan" and value == 0) else 1
 
     def cell(self, node, article):
         """
