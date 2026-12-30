@@ -58,8 +58,8 @@ class BashTool(Tool):
         output = None
         if command and command[0] in self.allowed:
             try:
-                # Combine stderr with stdout, otherwise a failed command looks the same as a command without output
                 # Output isn't always valid UTF-8 (i.e. `head -c` can split a character), replace the bytes that can't be decoded
+                # Combine stdout and stderr into a single output stream
                 output = subprocess.run(
                     command,
                     stdout=subprocess.PIPE,
