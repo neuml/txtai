@@ -26,9 +26,8 @@ class RabitQ(ANN):
     """
     Builds an ANN index using the rabitqlib library (RaBitQ quantization).
 
-    Only the native index is stored, as a single file. No vectors are kept outside of it. ivf indexes support append
-    and delete natively. The native id of a row is its index id. hnsw indexes can't be extended or have rows removed,
-    so append and delete are not supported in that mode.
+    Only the native index is stored, as a single file. No vectors are kept outside of it. Both modes support append
+    and delete natively. The native id of a row is its index id.
     """
 
     def __init__(self, config):
@@ -96,9 +95,6 @@ class RabitQ(ANN):
         self.metadata(settings)
 
     def append(self, embeddings):
-        if self.mode() != "ivf":
-            super().append(embeddings)
-
         # Native ids continue from the last row ever added
         embeddings = np.ascontiguousarray(embeddings, dtype=np.float32)
         self.backend.add(embeddings)
@@ -108,9 +104,6 @@ class RabitQ(ANN):
         self.metadata()
 
     def delete(self, ids):
-        if self.mode() != "ivf":
-            super().delete(ids)
-
         # Native remove hides rows from search. Unknown ids are silently ignored.
         ids = [uid for uid in ids if 0 <= uid < self.backend.num_stored_points]
         if ids:
@@ -130,8 +123,7 @@ class RabitQ(ANN):
             nprobe = self.setting("nprobe", self.nprobe(self.backend.num_clusters))
             ids, distances = self.backend.search(queries, k, nprobe)
         else:
-            # None selects the native default search breadth
-            ids, distances = self.backend.search(queries, k, self.setting("efsearch", None))
+            ids, distances = self.backend.search(queries, k, self.efsearch(k))
 
         # Map results to [(id, score)], dropping unfilled slots, which have an infinite distance
         return [
@@ -171,3 +163,26 @@ class RabitQ(ANN):
         """
 
         return max(1, round(clusters / 16))
+
+    def efsearch(self, limit):
+        """
+        Returns the hnsw search breadth. Deleted rows take slots in the native candidate list, so the breadth
+        is scaled by the ratio of stored rows to live rows and clamped to the stored row count. The configured value
+        is returned as is when no rows are deleted, when no live rows are left or when it isn't positive.
+
+        Args:
+            limit: maximum results
+
+        Returns:
+            search breadth, None selects the native default
+        """
+
+        efsearch = self.setting("efsearch", None)
+        live, stored = self.backend.num_points, self.backend.num_stored_points
+
+        # Nothing to scale without deleted rows or without live rows. Nonpositive values are passed to the native index unchanged.
+        if live == stored or not live or (efsearch is not None and efsearch <= 0):
+            return efsearch
+
+        # The native default is max(limit, 64). Integer arithmetic rounds up without converting large values to float.
+        return min(stored, -(-max(efsearch or 64, limit) * stored // live))
