@@ -38,12 +38,6 @@ class HFGeneration(Generation):
     def stream(self, texts, maxlength, stream, stop, **kwargs):
         yield from self.llm(texts, maxlength=maxlength, stream=stream, stop=stop, **kwargs)
 
-    def clean(self, prompt, result, stripthink):
-        text = super().clean(prompt, result, stripthink)
-
-        # Query translation models such as t5-small-txtsql need this rule, same as Query.clean
-        return text.replace("$=", "<=") if self.llm.pipeline.task == "text2text-generation" else text
-
 
 class HFLLM(HFPipeline):
     """
@@ -304,7 +298,8 @@ class SequencesPipeline(HFModel):
 
         results = []
         for text in self.generate(texts, **kwargs):
-            results.append({"generated_text": text})
+            # Query translation models such as t5-small-txtsql need this rule, same as Query.clean
+            results.append({"generated_text": text.replace("$=", "<=")})
 
         return results
 

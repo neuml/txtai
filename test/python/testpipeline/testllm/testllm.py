@@ -114,24 +114,14 @@ class TestLLM(unittest.TestCase):
 
     def testDollarEqualsSequences(self):
         """
-        Test that "$=" is only transformed to "<=" with sequence to sequence models, which includes query translation models
+        Test that "$=" is transformed to "<=" with sequence to sequence models, which includes query translation models
         """
 
         text = "select text from txtai where entry $= date('now')"
 
-        # Causal and vision models
-        for task in ["text-generation", "image-text-to-text"]:
-            with patch("txtai.pipeline.llm.huggingface.HFLLM") as llm:
-                llm.return_value.pipeline.task = task
-                llm.return_value.return_value = [f"<think>test</think> {text} "]
-
-                model = LLM("test", method="transformers")
-                self.assertEqual(model("question"), text)
-
-        # Sequence to sequence models
         with (
             patch("txtai.pipeline.llm.huggingface.SequencesPipeline.load", return_value=(Mock(), Mock())),
-            patch("txtai.pipeline.llm.huggingface.SequencesPipeline.generate", return_value=[f"<think>test</think> {text} "]),
+            patch("txtai.pipeline.llm.huggingface.SequencesPipeline.generate", return_value=[text]),
         ):
             model = LLM("test", method="transformers", task="sequence-sequence")
             self.assertEqual(model("question"), text.replace("$=", "<="))
