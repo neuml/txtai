@@ -80,11 +80,15 @@ class FileToHTML(Pipeline):
         Converts file at path to HTML. Returns None if no backend is available.
 
         Args:
-            path: input file path
+            path: input file path|list
 
         Returns:
             html if a backend is available, otherwise returns None
         """
+
+        # Convert each file when input is a list
+        if isinstance(path, list):
+            return [self(x) for x in path]
 
         return self.backend(path) if self.backend else None
 

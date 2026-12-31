@@ -7,7 +7,7 @@ import unittest
 
 from unittest.mock import patch
 
-from txtai.pipeline.data.filetohtml import LiteParse, Tika
+from txtai.pipeline.data.filetohtml import FileToHTML, LiteParse, Tika
 
 
 class TestFileToHTML(unittest.TestCase):
@@ -26,6 +26,9 @@ class TestFileToHTML(unittest.TestCase):
         liteparse.LiteParse.return_value.parse.return_value.text = "Array<string> & <T>"
 
         self.assertTrue("Array&lt;string&gt; &amp; &lt;T&gt;" in LiteParse()("file.pdf"))
+
+        # List input
+        self.assertEqual(FileToHTML("liteparse")(["file.pdf"]), [LiteParse()("file.pdf")])
 
     @patch("txtai.pipeline.data.filetohtml.LITEPARSE", True)
     @patch("txtai.pipeline.data.filetohtml.liteparse", create=True)

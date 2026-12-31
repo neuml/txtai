@@ -10,7 +10,7 @@ from pathlib import Path
 from unittest.mock import patch
 from urllib.error import URLError
 
-from txtai.pipeline import Textractor
+from txtai.pipeline import HTMLToMarkdown, Textractor
 
 # pylint: disable=C0411
 from utils import Utils
@@ -482,6 +482,13 @@ class TestTextractor(unittest.TestCase):
         # Extract text and check for Markdown formatting
         text = textractor(Utils.PATH + "/article.pdf")
         self.assertTrue("# Introducing txtai" in text)
+
+    def testMarkdownList(self):
+        """
+        Test HTML to Markdown with a list
+        """
+
+        self.assertEqual(HTMLToMarkdown()(["<p>a</p>", "<p>b</p>"]), ["a", "b"])
 
     def testOpenDocKit(self):
         """

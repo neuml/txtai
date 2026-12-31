@@ -177,6 +177,9 @@ class TestURLRetrieve(unittest.TestCase):
         data = urlretrieve("http://127.0.0.1:8006/data")
         self.assertEqual(data, b"test")
 
+        # List input
+        self.assertEqual(urlretrieve(["http://127.0.0.1:8006/data"]), [b"test"])
+
     def testSafeopen(self):
         """
         Test safeopen checks
