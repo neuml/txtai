@@ -185,10 +185,10 @@ class Generation:
             if text != buffer:
                 if text.strip():
                     break
-                continue
-            prefix = buffer.lstrip()
-            if not any(marker.startswith(prefix) or prefix.startswith(marker) for marker in ("<think>", "<|")):
-                break
+            else:
+                prefix = buffer.lstrip()
+                if not any(marker.startswith(prefix) or prefix.startswith(marker) for marker in ("<think>", "<|")):
+                    break
 
         # Yield remaining tokens
         yield from text.lstrip()
