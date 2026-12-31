@@ -65,7 +65,13 @@ class OpenCode(Generation):
         # Get base url, default to `opencode serve` default
         self.url = kwargs.get("url", "http://localhost:4096")
 
+        # Keep a single session for all calls, if enabled. Otherwise, each call starts a new session.
+        self.session = self.start() if kwargs.get("session") else None
+
     def stream(self, texts, maxlength, stream, stop, **kwargs):
+        # OpenCode adds prior session messages to each request. Only share a session between calls if enabled.
+        session = self.session if self.session else self.start()
+
         for text in texts:
             # Build text string
             text = "\n".join([x["content"] for x in text]) if isinstance(text, list) else text
@@ -77,12 +83,19 @@ class OpenCode(Generation):
             if self.model:
                 request["model"] = {"providerID": self.provider, "modelID": self.model}
 
-            # OpenCode adds prior session messages to each request. Start a session per prompt to keep prompts independent.
-            # Set a title, otherwise OpenCode runs an additional LLM request per session to generate one.
-            session = httpx.post(f"{self.url}/session", json={"title": "txtai"}).json()
-
             # Submit request and read JSON response
             response = httpx.post(f"{self.url}/session/{session['id']}/message", json=request, timeout=None).json()
 
             # Transform JSON into a text response
             yield "\n".join([part["text"] for part in response["parts"] if part["type"] == "text"])
+
+    def start(self):
+        """
+        Starts a new OpenCode session.
+
+        Returns:
+            session
+        """
+
+        # Set a title, otherwise OpenCode runs an additional LLM request per session to generate one
+        return httpx.post(f"{self.url}/session", json={"title": "txtai"}).json()

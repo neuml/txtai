@@ -83,16 +83,28 @@ class TestOpenCode(unittest.TestCase):
         model = LLM("opencode/big-pickle", url="http://127.0.0.1:8005")
         self.assertEqual(model("The sky is"), "blue")
 
-    def testSessions(self):
+    def testSessionCall(self):
         """
-        Test that prompts are independent and don't share a session
+        Test that each call has a separate session by default
         """
 
         RequestHandler.sessions.clear()
 
         model = LLM("opencode/big-pickle", url="http://127.0.0.1:8005")
         self.assertEqual(model(["Prompt 1", "Prompt 2"]), ["blue", "blue"])
-        self.assertEqual(model("Prompt 3"), "blue")
+        self.assertEqual(list(model("Prompt 3", stream=True)), ["blue"])
 
-        # Each session only has the messages for a single prompt
-        self.assertEqual(list(RequestHandler.sessions.values()), [["Prompt 1"], ["Prompt 2"], ["Prompt 3"]])
+        self.assertEqual(list(RequestHandler.sessions.values()), [["Prompt 1", "Prompt 2"], ["Prompt 3"]])
+
+    def testSessionShared(self):
+        """
+        Test keeping a single session for all calls
+        """
+
+        RequestHandler.sessions.clear()
+
+        model = LLM("opencode/big-pickle", url="http://127.0.0.1:8005", session=True)
+        self.assertEqual(model("Prompt 1"), "blue")
+        self.assertEqual(model("Prompt 2"), "blue")
+
+        self.assertEqual(list(RequestHandler.sessions.values()), [["Prompt 1", "Prompt 2"]])
