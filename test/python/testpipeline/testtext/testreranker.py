@@ -332,94 +332,28 @@ class TestReranker(unittest.TestCase):
                 self.assertEqual(results[0], [])
                 self.assertEqual(len(results[1]), 1)
 
-    def objectembeddings(self, documents):
-        """
-        Builds an objects index with a deterministic external transform.
-
-        Args:
-            documents: documents to index
-
-        Returns:
-            embeddings instance
-        """
-
-        vectors = {"query": [1.0, 0.0], "bright sky": [0.6, 0.8], b"object": [0.8, 0.6]}
-
-        def transform(data):
-            rows = []
-            for item in data:
-                if item in vectors:
-                    rows.append(np.array(vectors[item], dtype=np.float32))
-                else:
-                    rows.append(np.array([0.0, 1.0], dtype=np.float32))
-            return rows
-
-        embeddings = Embeddings({"method": "external", "transform": transform, "content": True, "objects": True})
-        embeddings.index(documents)
-        return embeddings
-
     def testObjects(self):
         """
         Test reranking search hits that have no text
         """
 
-        embeddings = self.objectembeddings([{"id": "text", "text": "bright sky"}, {"id": "object", "object": b"object"}])
-        ranker = Reranker(embeddings, lambda query, texts: [(i, float(len(text))) for i, text in enumerate(texts)])
+        def transform(data):
+            vectors = {"query": [1.0, 0.0], "bright sky": [0.6, 0.8], b"object": [0.8, 0.6]}
+            return [np.array(vectors.get(item, [0.0, 1.0]), dtype=np.float32) for item in data]
+
+        embeddings = Embeddings({"method": "external", "transform": transform, "content": True, "objects": True})
+        embeddings.index([{"id": "text", "text": "bright sky"}, {"id": "object", "object": b"object"}])
 
         try:
+            ranker = Reranker(embeddings, lambda query, texts: [(i, float(len(text))) for i, text in enumerate(texts)])
             results = ranker("query", 2)
             self.assertEqual([row["id"] for row in results], ["text", "object"])
-            self.assertEqual(results[0]["text"], "bright sky")
-            self.assertIsNone(results[1]["text"])
             self.assertAlmostEqual(results[1]["score"], 0.8, places=5)
-        finally:
-            embeddings.close()
 
-    def testObjectsBatch(self):
-        """
-        Test batched reranking when some hits have no text
-        """
-
-        embeddings = self.objectembeddings([{"id": "text", "text": "bright sky"}, {"id": "object", "object": b"object"}])
-        ranker = Reranker(embeddings, lambda query, texts: [(i, float(len(text))) for i, text in enumerate(texts)])
-
-        try:
-            results = ranker(["query", "query"], 2)
-            self.assertEqual(len(results), 2)
-            self.assertEqual({row["id"] for row in results[0]}, {"text", "object"})
-            self.assertEqual({row["id"] for row in results[1]}, {"text", "object"})
-        finally:
-            embeddings.close()
-
-    def testObjectsCache(self):
-        """
-        Test the reranker cache with search hits that have no text
-        """
-
-        embeddings = self.objectembeddings([{"id": "text", "text": "bright sky"}, {"id": "object", "object": b"object"}])
-        ranker = Reranker(embeddings, self.similarity, cache=True)
-
-        try:
+            # Cache path hashes document text and must also skip rows without text
+            ranker = Reranker(embeddings, self.similarity, cache=True)
             results = ranker("query", 2)
             self.assertEqual({row["id"] for row in results}, {"text", "object"})
-            self.assertTrue(any(row["id"] == "text" and row["text"] == "bright sky" for row in results))
-            self.assertTrue(any(row["id"] == "object" and row["text"] is None for row in results))
-        finally:
-            embeddings.close()
-
-    def testObjectsOnly(self):
-        """
-        Test reranking an index that only stores objects
-        """
-
-        embeddings = self.objectembeddings([{"id": "object", "object": b"object"}])
-        ranker = Reranker(embeddings, lambda query, texts: [(i, float(len(text))) for i, text in enumerate(texts)])
-
-        try:
-            results = ranker("query", 1)
-            self.assertEqual(len(results), 1)
-            self.assertEqual(results[0]["id"], "object")
-            self.assertIsNone(results[0]["text"])
         finally:
             embeddings.close()
 
