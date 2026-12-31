@@ -117,6 +117,20 @@ class Backend:
             # Check for HTML
             return re.search(r"<!doctype\s+html|<html|<head|<body", content)
 
+    def escape(self, text):
+        """
+        Escapes Markdown text so that text such as "<tag>" stays text. Line breaks in table cells are replaced with spaces.
+
+        Args:
+            text: markdown text
+
+        Returns:
+            escaped text
+        """
+
+        lines = [line.replace("<br>", " ") if line.startswith("|") else line for line in text.split("\n")]
+        return escape("\n".join(lines), quote=False)
+
 
 class Tika(Backend):
     """
@@ -282,7 +296,7 @@ class LiteParse(Backend):
         # Iterate over each parsed page
         for page in self.liteparse.parse(path).text.split("\n\n-----\n\n"):
             # Escape Markdown text so that text such as "<tag>" stays text
-            output.append(f"<div class='page'>{escape(page, quote=False)}</div>")
+            output.append(f"<div class='page'>{self.escape(page)}</div>")
 
         output.append("</body></html>")
 
@@ -349,17 +363,3 @@ class OpenDocKit(Backend):
         output.append("</body></html>")
 
         return "\n".join(output)
-
-    def escape(self, text):
-        """
-        Escapes Markdown text so that text such as "<tag>" stays text. Line breaks in table cells are replaced with spaces.
-
-        Args:
-            text: markdown text
-
-        Returns:
-            escaped text
-        """
-
-        lines = [line.replace("<br>", " ") if line.startswith("|") else line for line in text.split("\n")]
-        return escape("\n".join(lines), quote=False)

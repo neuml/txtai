@@ -35,7 +35,10 @@ class API(Application):
         graph = self.graph(request.query_params.get("graph") if request and hasattr(request, "query_params") else graph)
 
         # Decode parameters
-        parameters = json.loads(parameters) if parameters and isinstance(parameters, str) else parameters
+        if parameters and isinstance(parameters, str):
+            parameters = json.loads(parameters)
+            if not isinstance(parameters, dict):
+                raise ValueError("parameters must be a JSON object")
 
         if self.cluster:
             return self.cluster.search(query, limit, weights, index, parameters, graph)

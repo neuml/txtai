@@ -232,7 +232,7 @@ class StreamingResponse:
 
     def __init__(self, pipeline, texts, stop, **kwargs):
         # Create streamer
-        self.stream = transformers.TextIteratorStreamer(pipeline.tokenizer, skip_prompt=True, skip_special_tokens=True, timeout=5)
+        self.stream = transformers.TextIteratorStreamer(pipeline.tokenizer, skip_prompt=True, skip_special_tokens=True, timeout=300)
         kwargs["streamer"] = self.stream
         kwargs["stop_strings"] = stop
 
@@ -298,7 +298,8 @@ class SequencesPipeline(HFModel):
 
         results = []
         for text in self.generate(texts, **kwargs):
-            results.append({"generated_text": text})
+            # Query translation models such as t5-small-txtsql need this rule, same as Query.clean
+            results.append({"generated_text": text.replace("$=", "<=")})
 
         return results
 

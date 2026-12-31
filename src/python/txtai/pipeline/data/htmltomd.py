@@ -108,7 +108,7 @@ class HTMLToMarkdown(Pipeline):
             return self.items(node, article)
 
         if node.name in ("code", "pre"):
-            # Code inside a paragraph, list item, table cell or heading is inline code, not a code block
+            # Code inside a paragraph, list item, definition term or description, table cell or heading is inline code, not a code block
             return f"`{node.text.strip()}`" if self.isinline(node) else self.code(node)
 
         if node.name == "table":
@@ -193,15 +193,21 @@ class HTMLToMarkdown(Pipeline):
         """
 
         # Get node children if available, otherwise use node as item
-        items = self.children(node)
-        items = items if items else [node]
+        items = node.contents if self.children(node) else [node]
 
         # Apply emphasis and link formatting
-        texts = []
+        texts, separator = [], ""
         for x in items:
+            # Format links nested in inline elements, taking the element text below drops their targets
+            if x.name in ("b", "strong", "i", "em", "span"):
+                self.links(x)
+
             target, text = x if x.name else node, x.text
 
-            if text.strip():
+            if not text.strip():
+                # Whitespace between two elements separates words, add it before the next element with text
+                separator = ("\n" if "\n" in text else " ") if text else separator
+            else:
                 # Leading whitespace separates this text from the previous word, keep it outside of the formatting
                 space = " " if text[0].isspace() and texts and not texts[-1][-1:].isspace() else ""
                 # Trailing whitespace separates this text from the next word, keep it outside of the formatting
@@ -218,7 +224,12 @@ class HTMLToMarkdown(Pipeline):
                     href = target.get("href")
                     text = f"{space}[{text.strip()}]({href}){trailing}" if href else f"{space}{text.strip()}{trailing}"
 
-            texts.append(text)
+                # Separate from the previous word, unless there is already whitespace
+                if separator and texts and not texts[-1][-1].isspace() and not text[0].isspace():
+                    texts.append(separator)
+
+                texts.append(text)
+                separator = ""
 
         # Join text elements
         text = "".join(texts)
@@ -230,6 +241,21 @@ class HTMLToMarkdown(Pipeline):
         text = text if node.name and text else text.strip()
 
         return text
+
+    def links(self, node):
+        """
+        Replaces links nested in a node with Markdown formatted links. Links without a target, links without text
+        and links in code are left as is.
+
+        Args:
+            node: input node
+        """
+
+        for link in node.find_all("a", href=True):
+            text, href = link.text, link["href"]
+            if text.strip() and href and not link.find_parent(("code", "pre")):
+                # Keep whitespace around the link text outside of the link
+                link.replace_with(text.replace(text.strip(), f"[{text.strip()}]({href})", 1))
 
     def header(self, node, article):
         """
@@ -250,8 +276,8 @@ class HTMLToMarkdown(Pipeline):
         # Add section break or newline, if necessary
         level = f"\f{level}" if self.sections else f"\n{level}"
 
-        # Return formatted header. Remove leading whitespace as it was added before level in step above.
-        return f"{level} {text.lstrip()}" if text.strip() else ""
+        # Return formatted header. Headings must stay on a single line.
+        return f"{level} {' '.join(text.split())}" if text.strip() else ""
 
     def block(self, node, article):
         """
@@ -483,7 +509,7 @@ class HTMLToMarkdown(Pipeline):
 
     def isinline(self, node):
         """
-        Checks if node is an inline code node, a code element inside a paragraph, list item, table cell or heading.
+        Checks if a code element is inline based on its parent.
 
         Args:
             node: input node
@@ -492,7 +518,11 @@ class HTMLToMarkdown(Pipeline):
             True if node is an inline code node, False otherwise
         """
 
-        return node.name == "code" and node.parent is not None and (node.parent.name in ("p", "li", "td", "th", "a") or self.isheader(node.parent))
+        return (
+            node.name == "code"
+            and node.parent is not None
+            and (node.parent.name in ("p", "li", "dt", "dd", "td", "th", "a") or self.isheader(node.parent))
+        )
 
     def isheader(self, node):
         """

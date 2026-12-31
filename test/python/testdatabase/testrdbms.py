@@ -941,6 +941,23 @@ class Common:
 
             self.assertEqual(result["text"], self.data[4])
 
+        def testSimilarAggregate(self):
+            """
+            Test aggregating similar() results without a GROUP BY or ORDER BY clause
+            """
+
+            embeddings = Embeddings({"keyword": True, "content": self.backend})
+            embeddings.index(self.data)
+
+            # The default score ordering can't be applied to aggregate rows
+            result = embeddings.search("select count(*) as total, max(score) as best from txtai where similar('virus cases')")
+            self.assertEqual(result[0]["total"], 1)
+            self.assertGreater(result[0]["best"], 0)
+
+            # Window functions don't aggregate rows, results keep the default score ordering
+            result = embeddings.search("select id, count(*) over () as total from txtai where similar('wins profits work')")
+            self.assertEqual([(x["id"], x["total"]) for x in result], [("5", 2), ("4", 2)])
+
         def testSimilarGroupBy(self):
             """
             Test grouping similar() results without an ORDER BY clause

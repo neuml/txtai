@@ -233,9 +233,31 @@ class Translation(HFModel):
         # Determine best translation model to use, load if necessary and return
         path = self.modelpath(source, target)
         if path not in self.models:
-            self.models[path] = self.load(path, "text2text-generation", use_safetensors=True)
+            self.models[path] = self.load(path, "text2text-generation", use_safetensors=True, revision=self.revision(path))
 
         return (path,) + self.models[path]
+
+    def revision(self, path):
+        """
+        Finds an open safetensors PR for Helsinki-NLP models when missing from main.
+
+        Args:
+            path: model path
+
+        Returns:
+            revision string
+        """
+
+        rev = "main"
+        api = huggingface_hub.hf_api.HfApi()
+
+        if path.startswith("Helsinki-NLP/") and not api.file_exists(path, "model.safetensors"):
+            for pr in api.get_repo_discussions(path, discussion_type="pull_request", discussion_status="open"):
+                if pr.author == "SFconvertbot" and "safetensors" in pr.title.lower():
+                    rev = f"refs/pr/{pr.num}"
+                    break
+
+        return rev
 
     def modelpath(self, source, target):
         """

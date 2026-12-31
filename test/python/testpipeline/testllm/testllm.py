@@ -4,7 +4,7 @@ LLM module tests
 
 import unittest
 
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 import torch
 
@@ -97,6 +97,35 @@ class TestLLM(unittest.TestCase):
             # Test always keeping as prompt text
             self.assertEqual(type(generator.format([message], "prompt")[0]), str)
 
+    def testDollarEquals(self):
+        """
+        Test that "$=" is kept in generated text
+        """
+
+        model = LLM("test", method="txtai.pipeline.Generation")
+
+        for text in ["$x$=5", 'a[href$=".pdf"]', "Since $a$= $b$, a <= c"]:
+            model.generator.execute = lambda *args, text=text, **kwargs: iter([text])
+
+            # Output is the same with and without streaming
+            self.assertEqual(model("question"), text)
+            self.assertEqual(model(["question"]), [text])
+            self.assertEqual("".join(model("question", stream=True)), text)
+
+    def testDollarEqualsSequences(self):
+        """
+        Test that "$=" is transformed to "<=" with sequence to sequence models, which includes query translation models
+        """
+
+        text = "select text from txtai where entry $= date('now')"
+
+        with (
+            patch("txtai.pipeline.llm.huggingface.SequencesPipeline.load", return_value=(Mock(), Mock())),
+            patch("txtai.pipeline.llm.huggingface.SequencesPipeline.generate", return_value=[text]),
+        ):
+            model = LLM("test", method="transformers", task="sequence-sequence")
+            self.assertEqual(model("question"), text.replace("$=", "<="))
+
     def testEmptyBatch(self):
         """
         Test an empty input batch
@@ -106,6 +135,21 @@ class TestLLM(unittest.TestCase):
 
         self.assertEqual(generation([], 8, False, None, "auto", True), [])
         self.assertEqual(list(generation([], 8, True, None, "auto", True)), [])
+
+    def testEmptyChoices(self):
+        """
+        Test responses with empty or missing choices
+        """
+
+        generation = Generation()
+
+        chunks = [
+            {"choices": [{"delta": {"content": "Hello"}}]},
+            {"choices": []},
+            {"usage": {"total_tokens": 5}},
+        ]
+        self.assertEqual(list(generation.response(chunks)), ["Hello"])
+        self.assertEqual(list(generation.response([{"choices": []}])), [""])
 
     def testEmptyStream(self):
         """Return no output when the upstream stream is empty."""
@@ -241,6 +285,14 @@ class TestLLM(unittest.TestCase):
         # A later failure still belongs to the worker.
         with self.assertRaisesRegex(RuntimeError, "postprocessing"):
             response.thread.run()
+
+    def testStreamSlow(self):
+        """
+        Test streaming generation waits for slow models
+        """
+
+        response = StreamingResponse(Mock(), ["hello"], None)
+        self.assertEqual(response.stream.timeout, 300)
 
     def testStripThink(self):
         """

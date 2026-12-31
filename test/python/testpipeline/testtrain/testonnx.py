@@ -6,6 +6,7 @@ import os
 import tempfile
 import unittest
 
+from io import BytesIO
 from unittest.mock import patch
 
 from sklearn.feature_extraction.text import TfidfVectorizer
@@ -120,6 +121,24 @@ class TestOnnx(unittest.TestCase):
 
         questions = Questions((model, path))
         self.assertEqual(questions(["What is the price?"], ["The price is $30"])[0], "$30")
+
+    @patch("txtai.pipeline.train.hfonnx.quantize_dynamic")
+    def testQuantizeCleanup(self, quantize):
+        """
+        Test that quantizing an in-memory model deletes the temporary file
+        """
+
+        # Quantize in-memory model
+        onnx = HFOnnx()
+        self.assertEqual(onnx.quantization(BytesIO(b"model")), b"model")
+        self.assertFalse(os.path.exists(quantize.call_args[0][1]))
+
+        # Temporary file is also deleted when quantization fails
+        quantize.side_effect = RuntimeError("Quantization failed")
+        with self.assertRaises(RuntimeError):
+            onnx.quantization(BytesIO(b"model"))
+
+        self.assertFalse(os.path.exists(quantize.call_args[0][1]))
 
     def testScikit(self):
         """
