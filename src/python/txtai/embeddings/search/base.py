@@ -109,10 +109,6 @@ class Search:
         if index:
             return self.subindex(queries, limit, weights, index)
 
-        # Dissimilar queries are only supported with dense indexes
-        if (self.scoring or not self.ann) and any(self.negate(query)[1] for query in queries):
-            raise ValueError("Dissimilar queries are only supported with dense indexes")
-
         # Use stored multi-vectors only when no dense or sparse index is available
         if self.multivector and not self.ann and not self.scoring:
             results = self.multivector.batchsearch(queries, limit)
@@ -206,8 +202,7 @@ class Search:
 
     def negate(self, query):
         """
-        Parses a leading "-" from a query. A backslash escapes the "-". Index-only searches (graph indexing)
-        search the query as-is.
+        Parses a leading "-" from a query. A backslash escapes the "-".
 
         Args:
             query: input query
@@ -216,7 +211,7 @@ class Search:
             (query, True) for a dissimilar query, (query, False) otherwise
         """
 
-        if isinstance(query, str) and not self.indexonly:
+        if isinstance(query, str):
             if query.startswith("\\-"):
                 return query[1:], False
             if len(query) > 1 and query[0] == "-" and not query[1].isspace():

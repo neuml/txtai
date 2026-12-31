@@ -244,12 +244,10 @@ class TestEmbeddings(unittest.TestCase):
         result = embeddings.search("select id from txtai where similar('-lottery ticket') limit 1")[0]
         self.assertEqual(result["id"], "3")
 
-        # Dissimilar search is only supported with dense indexes
-        for config in [{"keyword": True}, {"path": "sentence-transformers/nli-mpnet-base-v2", "hybrid": True}]:
-            embeddings = Embeddings(config)
-            embeddings.index([(uid, text, None) for uid, text in enumerate(self.data)])
-            with self.assertRaises(ValueError):
-                embeddings.search("-lottery ticket", 1)
+        # Hybrid search runs a dissimilar search with the dense index and excludes words with the keyword index
+        embeddings = Embeddings({"path": "sentence-transformers/nli-mpnet-base-v2", "hybrid": True})
+        embeddings.index([(uid, text, None) for uid, text in enumerate(self.data)])
+        self.assertEqual(embeddings.search("-lottery ticket", 1)[0][0], 3)
 
         # Dissimilar search is not supported with scalar quantization
         embeddings = Embeddings({"path": "sentence-transformers/nli-mpnet-base-v2", "quantize": 1})
@@ -726,6 +724,20 @@ class TestEmbeddings(unittest.TestCase):
         # Search for best match
         uid = embeddings.search("feel good story", 1)[0][0]
         self.assertEqual(uid, 0)
+
+    def testKeywordExclude(self):
+        """
+        Test excluded words with keyword indexes
+        """
+
+        embeddings = Embeddings({"keyword": True, "graph": {}})
+        embeddings.index(["apple pie", "apple lottery"])
+
+        self.assertEqual([uid for uid, _ in embeddings.search("apple -lottery")], [0])
+
+        # Graph indexing searches document text as-is
+        embeddings.upsert([(2, "-apple -lottery", None)])
+        self.assertTrue(embeddings.graph.hasedge(2, 1))
 
     def testLimitBindParameter(self):
         """

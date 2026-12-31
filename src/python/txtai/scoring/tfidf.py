@@ -182,7 +182,7 @@ class TFIDF(Scoring):
             query = self.terms.escape(query) if isinstance(query, str) else [self.terms.escape(q) for q in query]
 
             # Parse query into terms
-            query = self.tokenize(query) if isinstance(query, str) else query
+            query = self.parse(query) if isinstance(query, str) else query
 
             # Get topn term query matches
             scores = self.terms.search(query, limit)
@@ -351,6 +351,32 @@ class TFIDF(Scoring):
                         self.idf.pop(token, None)
 
         self.total = max(0, self.total - len(documents))
+
+    def parse(self, query):
+        """
+        Parses a query into terms. Words that start with "-" are excluded words, each is a single term that starts with "-".
+
+        Args:
+            query: input query
+
+        Returns:
+            list of terms
+        """
+
+        # Skip queries without a hyphen
+        if "-" not in query:
+            return self.tokenize(query)
+
+        words, excludes = [], []
+        for word in query.split():
+            if len(word) > 1 and word[0] == "-":
+                # Keep tokens together, i.e. -well-known only excludes documents with both well and known
+                tokens = self.tokenize(word[1:])
+                excludes.extend([f"-{' '.join(tokens)}"] if tokens else [])
+            else:
+                words.append(word)
+
+        return self.tokenize(" ".join(words)) + excludes
 
     def tokenize(self, text):
         """

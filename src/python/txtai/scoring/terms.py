@@ -230,7 +230,7 @@ class Terms:
         This is similar to the common terms query in Apache Lucene.
 
         Args:
-            terms: query terms
+            terms: query terms, documents that match a term starting with "-" are excluded
             limit: maximum results
 
         Returns:
@@ -246,7 +246,8 @@ class Terms:
 
         # Apply term expansion
         with self.lock:
-            terms = self.expand(terms)
+            terms, excludes = self.split(terms)
+            terms, excludes = self.expand(terms), [[self.expand([term]) for term in word] for word in excludes]
 
         # Debug logging for terms
         logger.debug(" ".join(["%s"] * len(terms)), *terms)
@@ -266,6 +267,10 @@ class Terms:
                     hasscores = True
                 else:
                     skipped[term] = freq
+
+        # Remove documents with excluded words. Adding common term scores to -inf can't restore them.
+        for word in excludes:
+            scores[functools.reduce(np.intersect1d, [self.matches(terms) for terms in word])] = -np.inf
 
         # Merge in common term scores and return top n matches
         return self.topn(scores, limit, hasscores, skipped)
@@ -492,6 +497,26 @@ class Terms:
 
         return uids, freqs
 
+    def split(self, terms):
+        """
+        Splits terms into included and excluded terms. Excluded terms start with "-", a backslash escapes the "-".
+
+        Args:
+            terms: list of terms
+
+        Returns:
+            (included terms, list of terms per excluded word)
+        """
+
+        includes, excludes = [], []
+        for term in terms:
+            if len(term) > 1 and term[0] == "-":
+                excludes.append(term[1:].split())
+            else:
+                includes.append(term[1:] if term.startswith("\\-") else term)
+
+        return includes, excludes
+
     def expand(self, terms):
         """
         Expands a list of terms using the following term expansion rules.
@@ -519,6 +544,20 @@ class Terms:
                 results.append(term)
 
         return results
+
+    def matches(self, terms):
+        """
+        Finds documents with at least one of the input terms.
+
+        Args:
+            terms: list of terms
+
+        Returns:
+            array of index ids
+        """
+
+        uids = [self.weights(term)[0] for term in terms]
+        return np.concatenate([np.empty(0, dtype=np.int64)] + [x for x in uids if x is not None])
 
     @functools.lru_cache(maxsize=500)
     def weights(self, term):

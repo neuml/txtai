@@ -326,6 +326,19 @@ class TestKeyword(unittest.TestCase):
                                 scoring.close()
                                 fresh.close()
 
+    def testExclude(self):
+        """
+        Test excluded words
+        """
+
+        scoring = ScoringFactory.create({"method": "bm25", "terms": True})
+        scoring.index([(uid, text, None) for uid, text in enumerate(["apple pie", "apple lottery", "maine lottery", "well-known apple"])])
+
+        for query, expected in [("apple -lottery", [0, 3]), ("-lottery", []), ("pie \\-lottery", [0, 1, 2]), ("apple -well-known", [0, 1])]:
+            self.assertEqual(sorted(uid for uid, _ in scoring.search(query, 10)), expected)
+
+        scoring.close()
+
     def testInvalidBM25Parameters(self):
         """
         Test invalid BM25 k1/b parameters raise an error
