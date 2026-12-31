@@ -3,6 +3,7 @@ Console module
 """
 
 import os
+import re
 import shlex
 
 from cmd import Cmd
@@ -205,13 +206,13 @@ class Console(Cmd):
             command: command line
         """
 
-        # Split into arguments. Backslashes are kept, since they are path separators on Windows.
-        args = shlex.shlex(command, posix=True)
-        args.whitespace_split, args.commenters, args.escape = True, "", ""
-        args = list(args)
+        # Use forward slashes in unquoted Windows paths (C:\dir\file). Quoted text and other escapes are matched first and kept.
+        pattern = r"""("(?:\\.|[^"\\])*"|'[^']*'|\\.)|(?<!\S)[A-Za-z]:\\\S*"""
+        command = re.sub(pattern, lambda x: x[1] or x[0].replace("\\", "/"), command)
 
+        command = shlex.split(command)
         if isinstance(self.app, Application):
-            self.console.print(list(self.app.workflow(args[1], args[2:])))
+            self.console.print(list(self.app.workflow(command[1], command[2:])))
 
     def isyaml(self, path):
         """
