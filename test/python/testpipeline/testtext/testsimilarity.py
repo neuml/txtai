@@ -4,6 +4,10 @@ Similarity module tests
 
 import unittest
 
+from unittest.mock import patch
+
+import numpy as np
+
 from txtai.pipeline import Similarity
 
 
@@ -190,6 +194,23 @@ class TestSimilarity(unittest.TestCase):
             for uid, text in enumerate(texts):
                 exact = (vectors @ similarity.encode([text], "data")[0].T).max(dim=1).values.mean().item()
                 self.assertAlmostEqual(scores[uid], exact, places=4)
+
+        # Scores don't change with the number of queries and texts scored at once, a text without token vectors is always last
+        data = similarity.encode(texts, "data")
+        data[0] = 0
+        expected = similarity(queries, data)
+        self.assertEqual([scores[-1][0] for scores in expected], [0, 0])
+        encoder, size = similarity.lateencoder, data.shape[1] * data.shape[2]
+        for scansize, count in [(1, 2 * len(texts)), (size, len(texts)), (2 * size, -(-len(texts) // 2))]:
+            with patch.object(encoder, "scansize", scansize), patch.object(encoder, "interact", wraps=encoder.interact) as interact:
+                for scores, matches in zip(similarity(queries, data), expected):
+                    self.assertEqual([uid for uid, _ in scores], [uid for uid, _ in matches])
+                    np.testing.assert_allclose([score for _, score in scores], [score for _, score in matches], atol=1e-6)
+                self.assertEqual(interact.call_count, count)
+
+        # No queries, no results
+        with patch.object(encoder, "encode", return_value=data.new_empty(0)):
+            self.assertEqual(similarity([], data), [])
 
     def testSimilarity(self):
         """

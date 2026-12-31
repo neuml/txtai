@@ -93,7 +93,7 @@ class TestMultiVector(unittest.TestCase):
                 documents = [(i, {"body": text}) for i, text in enumerate(["ice", self.data[0] * 100, self.data[3], "", ["ice", "shelf"]])]
                 for index in [reference, embeddings]:
                     index.index(documents + [(5, {"object": 123}), (6, {"object": 456})])
-                    index.multivector.batchsize = 2
+                    index.multivector.batchsize, index.multivector.encoder.scansize = 2, 2**11
                 for deleted in [False, True]:
                     if deleted:
                         for index in [reference, embeddings]:
@@ -128,11 +128,6 @@ class TestMultiVector(unittest.TestCase):
         texts[0], texts[128], texts[-1] = " ".join(["north"] * 32), "west", "east"
         ids = [f"doc{i:03}" for i in range(len(texts))]
         documents = dict(zip(ids, texts))
-        shapes, einsum = [], torch.einsum
-
-        def record(equation, queries, data):
-            shapes.append(data.shape)
-            return einsum(equation, queries, data)
 
         for content, backend in product([False, True], ("numpy", "torch")):
             with self.subTest(content=content, backend=backend), self.localvectors(content, backend) as embeddings:
@@ -148,13 +143,13 @@ class TestMultiVector(unittest.TestCase):
                     with self.subTest(limit=limit):
                         expected = [(ordered[i], score) for i, score in store.encoder.score(query, rows, limit)[0]]
                         store.encoder.model.encode.reset_mock()
-                        shapes.clear()
-                        with patch.object(torch, "einsum", record):
+                        with patch.object(store.encoder, "interact", wraps=store.encoder.interact) as interact:
                             actual = store.score("east", ids, limit)
                         self.assertEqual(actual, expected)
 
                         if limit == 4:
                             store.encoder.model.encode.assert_called_once_with(["east"], category="query")
+                            shapes = [call.args[1].shape for call in interact.call_args_list]
                             self.assertEqual(sum(count for count, _, _ in shapes), len(ids))
                             self.assertLessEqual(max(count for count, _, _ in shapes), 128)
                             self.assertLess(sum(count * length for count, length, _ in shapes), len(ids) * 32)
@@ -180,13 +175,24 @@ class TestMultiVector(unittest.TestCase):
             self.assertLess(expected[0][-1][1], 0)
 
             candidates = ["d", "b", "a"]
-            for size in [1, 2, len(ids)]:
-                with self.subTest(batchsize=size), patch.object(store, "batchsize", size):
+            for size, batches in [(1, [1, 1, 1, 1]), (2, [1, 2, 1]), (len(ids), [2, 2])]:
+                with self.subTest(batchsize=size), patch.object(store, "batchsize", size), patch.object(
+                    store.encoder, "scansize", 3 * size
+                ), patch.object(store.encoder, "interact", wraps=store.encoder.interact) as interact, patch.object(
+                    store.encoder, "rank", wraps=store.encoder.rank
+                ) as rank:
+                    # Three query tokens in total, padded document rows are limited to size
                     scanned = store.batchsearch(queries, 3)
+                    self.assertEqual([len(call.args[2]) - 1 for call in interact.call_args_list], batches)
+                    self.assertEqual(rank.call_args.args[0].shape, (2, 3))
                     for query, ranked, matches in zip(queries, expected, scanned):
                         # Batch search returns internal slots, candidate scoring resolves external ids.
                         self.assertResults([(ids[i], score) for i, score in matches], ranked[:3])
                         self.assertResults(store.score(query, candidates), [(uid, score) for uid, score in ranked if uid in candidates])
+
+            # A query without token vectors scores zero
+            with patch.object(store.encoder, "encode", return_value=torch.zeros(1, 2, store.tokens.shape[1])):
+                self.assertEqual([score for _, score in store.batchsearch(["empty"])[0]], [0.0] * len(ids))
 
     def testCandidateScoreSections(self):
         """
@@ -679,10 +685,11 @@ class TestMultiVector(unittest.TestCase):
                             self.assertResults(rows, single, 1e-6)
                         for rows, single in zip(embeddings.batchsearch(queries, limit), expected):
                             self.assertResults(self.results(embeddings, rows), single, 1e-6)
-                        with patch.object(store, "batchsize", 2), patch.object(store.encoder, "score", wraps=store.encoder.score) as score:
+                        with patch.object(store.encoder, "scansize", 1), patch.object(
+                            store.encoder, "interact", wraps=store.encoder.interact
+                        ) as interact:
                             actual = embeddings.batchsearch(queries, limit)
-                            self.assertEqual(score.call_count, 3 if limit > 0 else 0)
-                            self.assertTrue(all(call.args[1].shape[0] <= 2 for call in score.call_args_list))
+                            self.assertEqual(interact.call_count, len(self.data) if limit > 0 else 0)
                             self.assertResults(store.search(queries[0], limit), expected[0])
                         self.assertEqual(len(actual), len(queries))
                         for rows, single in zip(actual, expected):
@@ -722,7 +729,7 @@ class TestMultiVector(unittest.TestCase):
             ) as reference:
                 embeddings.index(self.data)
                 reference.index(self.data)
-                with patch.object(embeddings.multivector.encoder, "score", side_effect=AssertionError("Component consulted")):
+                with patch.object(embeddings.multivector.encoder, "encode", side_effect=AssertionError("Component consulted")):
                     self.assertResults(
                         self.results(embeddings, embeddings.search("lottery ticket", 3)),
                         self.results(reference, reference.search("lottery ticket", 3)),
@@ -738,7 +745,7 @@ class TestMultiVector(unittest.TestCase):
                 embeddings.index([("zero", self.data[0]), ("negative", self.data[1]), ("positive", self.data[4])])
                 for label, positive, expected in [("positive remains", 0.25, [("positive", 0.25)]), ("all nonpositive", 0.0, [])]:
                     with self.subTest(scores=label), patch.object(
-                        embeddings.multivector.encoder, "score", return_value=[[(0, 0.0), (1, -0.5), (2, positive)]]
+                        embeddings.multivector.encoder, "interact", return_value=torch.tensor([[0.0, -0.5, positive]])
                     ):
                         self.assertResults(self.results(embeddings, embeddings.search("lottery ticket", 3)), expected)
 
@@ -874,8 +881,8 @@ class TestMultiVector(unittest.TestCase):
             embeddings.index(self.data[:2])
             store = embeddings.multivector
             embeddings.delete(["0"])
-            with patch.object(store, "batchsize", 1):
-                self.assertEqual(store.search("ice shelf"), store.score("ice shelf", ["1"]))
+            with patch.object(store.encoder, "scansize", 1):
+                self.assertResults(store.search("ice shelf"), store.score("ice shelf", ["1"]))
             embeddings.delete(["1"])
             self.assertEqual(store.search("virus cases"), [])
 
@@ -891,7 +898,7 @@ class TestMultiVector(unittest.TestCase):
                 store = embeddings.multivector
                 expected = store.score("lottery ticket", ["object", "deleted", "text"])
                 self.assertEqual([uid for uid, _ in expected], ["text"])
-                self.assertEqual(store.search("lottery ticket"), expected)
+                self.assertResults(store.search("lottery ticket"), expected)
 
     def testStoredRowsParity(self):
         """

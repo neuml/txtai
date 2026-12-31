@@ -94,7 +94,7 @@ When multiple indexed sections share an external id, each section is scored sepa
 
 ## Search
 
-`embeddings.multivector.search(query, limit=None)` computes exact MaxSim over every document with stored rows. Its cost grows with the number of stored documents. Documents are scored in fixed-size batches, with the top results merged after each batch.
+`embeddings.multivector.search(query, limit=None)` computes exact MaxSim over every document with stored rows. Its cost grows with the number of stored documents. Stored token rows are scored in batches on the encoder's device.
 
 It returns `(id, score)` pairs in descending order and omits deleted and non-text documents. `limit=None` returns all results. This works with content enabled or disabled.
 
