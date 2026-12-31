@@ -121,5 +121,5 @@ class Explain:
             # Add data sorted in index order
             results.append(result)
 
-        # Sort score descending and return
-        return sorted(results, key=lambda x: x["score"], reverse=True)
+        # Sort by descending score, with rows matched only by a SQL filter last
+        return sorted(results, key=lambda x: (x["score"] is not None, x["score"]), reverse=True)
