@@ -27,7 +27,7 @@ class TestTextractor(unittest.TestCase):
         """
 
         # Test chonkie chunking
-        textractor = Textractor(chunker="sentence", chunk_size=5, chunk_overlap=0)
+        textractor = Textractor(chunker="sentence", chunk_size=7, chunk_overlap=0)
         self.assertEqual(textractor("This is a test. And another test."), ["This is a test.", "And another test."])
 
         # Test bad chunker throws an exception
