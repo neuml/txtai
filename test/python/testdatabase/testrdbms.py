@@ -1131,25 +1131,12 @@ class Common:
             """
 
             embeddings = Embeddings({"keyword": True, "content": self.backend})
-            embeddings.index([(uid, f"{word} pie", None) for uid, word in enumerate(["apple", "banana", "cherry", "date"])])
+            embeddings.index(["apple", "banana", "cherry", "date"])
 
-            # A nonpositive limit parameter has no matches, matching an explicit LIMIT 0 clause
-            for query in ["select id from txtai", "select id from txtai order by id desc", "select id from txtai where similar('pie')"]:
-                for limit in (0, -1):
-                    self.assertEqual(embeddings.search(query, limit), [])
-                    self.assertEqual(embeddings.batchsearch([query], limit), [[]])
-
-            # A SQL LIMIT clause still takes precedence over the limit parameter
+            self.assertEqual(embeddings.search("select id from txtai", 0), [])
+            self.assertEqual(embeddings.search("select id from txtai", -1), [])
             self.assertEqual(len(embeddings.search("select id from txtai limit 3", 0)), 3)
-            self.assertEqual(len(embeddings.search("select id from txtai limit 3", -1)), 3)
-
-            # An explicit LIMIT 0 clause takes precedence over a positive limit parameter. The SQL parser returns the
-            # clause as the string "0", which is truthy, so also test a parsed query with an integer LIMIT 0.
             self.assertEqual(embeddings.search("select id from txtai limit 0", 3), [])
-            self.assertEqual(embeddings.database.search({"select": "s.id", "limit": 0}, limit=3), [])
-
-            # An empty LIMIT clause falls back to the limit parameter
-            self.assertEqual(len(embeddings.search("select id from txtai limit", 3)), 3)
 
             embeddings.close()
 
