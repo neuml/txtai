@@ -3,11 +3,10 @@ DuckDB module tests
 """
 
 import os
-import shutil
 import tempfile
 import unittest
 
-from txtai.database import SQLError
+from txtai.database import DatabaseFactory, SQLError
 from txtai.embeddings import Embeddings
 
 from .testrdbms import Common
@@ -221,54 +220,52 @@ class TestDuckDB(Common.TestRDBMS):
         Test saving to the current path with a different spelling
         """
 
-        index = os.path.join(tempfile.gettempdir(), f"embeddings.{self.backend}.path")
+        with tempfile.TemporaryDirectory() as directory:
+            index, alias = os.path.join(directory, "index"), os.path.join(directory, "index", "..", "index")
 
-        embeddings = Embeddings(keyword=True, content=self.backend)
-        embeddings.index([(0, "apple pie", None)])
-        embeddings.save(index)
-        embeddings.upsert([(1, "banana bread", None)])
-        embeddings.save(os.path.join(index, "..", os.path.basename(index)))
-        embeddings.close()
+            database = DatabaseFactory.create({"content": self.backend})
+            os.makedirs(index)
+            for uid, path in enumerate((index, alias, index)):
+                database.insert([(uid, "apple pie", None)], uid)
+                database.save(os.path.join(path, "documents"))
 
-        embeddings = Embeddings()
-        embeddings.load(index)
+            database.close()
 
-        self.assertEqual(embeddings.search("select count(*) count from txtai"), [{"count": 2}])
-        embeddings.close()
+            database = DatabaseFactory.create({"content": self.backend})
+            database.load(os.path.join(index, "documents"))
+            self.assertEqual(database.count(), 3)
+            database.close()
 
     def testSaveReplace(self):
         """
         Test replacing a saved database that is still open
         """
 
-        index = os.path.join(tempfile.gettempdir(), f"embeddings.{self.backend}.replace")
+        with tempfile.TemporaryDirectory() as index:
+            # The first index has unsaved changes
+            first = Embeddings(keyword=True, content=self.backend)
+            first.index([(0, "apple pie", None)])
+            first.save(index)
+            first.upsert([(1, "banana bread", None)])
 
-        # The first index has unsaved changes
-        first = Embeddings(keyword=True, content=self.backend)
-        first.index([(0, "apple pie", None)])
-        first.save(index)
-        first.upsert([(1, "banana bread", None)])
+            second = Embeddings(keyword=True, content=self.backend)
+            second.index([(2, "cherry cake", None)])
+            second.save(index)
+            second.upsert([(3, "date bars", None)])
+            second.save(index)
 
-        second = Embeddings(keyword=True, content=self.backend)
-        second.index([(2, "cherry cake", None)])
-        second.save(index)
-        second.upsert([(3, "date bars", None)])
-        second.save(index)
+            # Load index while the others are open
+            embeddings = Embeddings()
+            embeddings.load(index)
+            self.assertEqual(embeddings.search("select id from txtai order by id"), [{"id": "2"}, {"id": "3"}])
 
-        # Load index while the others are open
-        embeddings = Embeddings()
-        embeddings.load(index)
-        self.assertEqual(embeddings.search("select id from txtai order by id"), [{"id": "2"}, {"id": "3"}])
+            for x in (embeddings, second, first):
+                x.close()
 
-        for x in (embeddings, second, first):
-            x.close()
-
-        # Load saved files
-        copy = f"{index}.copy"
-        shutil.copytree(index, copy, dirs_exist_ok=True)
-        embeddings.load(copy)
-        self.assertEqual(embeddings.search("select id from txtai order by id"), [{"id": "2"}, {"id": "3"}])
-        embeddings.close()
+            # Load saved files
+            embeddings.load(index)
+            self.assertEqual(embeddings.search("select id from txtai order by id"), [{"id": "2"}, {"id": "3"}])
+            embeddings.close()
 
     def testSaveTransaction(self):
         """

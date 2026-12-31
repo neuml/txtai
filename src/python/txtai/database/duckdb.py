@@ -40,6 +40,10 @@ class DuckDB(Embedded):
             raise ImportError('DuckDB is not available - install "database" extra to enable')
 
     def save(self, path):
+        # Use current path if both are the same file, i.e. a relative and an absolute path
+        if self.path and os.path.exists(self.path) and os.path.exists(path) and os.path.samefile(self.path, path):
+            path = self.path
+
         # Saving to the current path commits, which ends the transaction
         committed = self.path == path
 
