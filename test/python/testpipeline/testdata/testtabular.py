@@ -259,12 +259,11 @@ class TestTabular(unittest.TestCase):
         Keep dictionary rows and their content in order around nested batches
         """
 
-        first, middle, last = {"text": "first"}, [{"text": "middle"}], {"text": "last"}
+        first, last = {"id": 1, "text": "first"}, {"id": 2, "text": "last"}
         for content in (False, True, []):
-            tabular = Tabular(content=content)
-            rows = tabular([first, last])
-            split = len(rows) // 2
-            self.assertEqual(tabular([first, middle, last]), rows[:split] + [tabular(middle)] + rows[split:])
+            tabular = Tabular("id", ["text"], content)
+            for middle in ([{"text": "middle"}], Utils.PATH + "/tabular.csv"):
+                self.assertEqual(tabular([first, middle, last]), tabular(first) + [tabular(middle)] + tabular(last))
 
     def testNoColumns(self):
         """

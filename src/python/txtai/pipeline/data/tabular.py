@@ -63,13 +63,9 @@ class Tabular(Pipeline):
 
         # Process dictionaries together so they share columns and row indexes.
         dicts = [item for item in items if isinstance(item, dict)]
-        rows = self.process(self.fromrecords(dicts)) if dicts else []
-        if len(dicts) == len(items):
-            return rows
+        records = self._records(self.fromrecords(dicts)) if dicts else iter(())
 
-        # Each dictionary produces a text row and optionally a content row.
-        size = len(rows) // len(dicts) if dicts else 0
-        offset, results = 0, []
+        results = []
         for item in items:
             # Local CSV file
             if isinstance(item, str):
@@ -88,14 +84,13 @@ class Tabular(Pipeline):
 
             # Dict
             elif isinstance(item, dict):
-                results.extend(rows[offset : offset + size])
-                offset += size
+                results.extend(next(records, ()))
 
             # List of dicts
             elif isinstance(item, list):
                 results.append(self.process(self.fromrecords(item)))
 
-        return results[0] if not isinstance(data, list) else results
+        return results if isinstance(data, (list, dict)) else results[0]
 
     def fromcsv(self, path):
         """
@@ -139,7 +134,12 @@ class Tabular(Pipeline):
             list of (id, text, tag)
         """
 
-        rows = []
+        return [row for record in self._records(df) for row in record]
+
+    def _records(self, df):
+        """
+        Yields the text and optional content rows together for each record.
+        """
 
         # Columns to use for text
         columns = self.textcolumns
@@ -157,7 +157,7 @@ class Tabular(Pipeline):
             uid = uid if uid is not None else index
             text = self.concat(row, columns)
 
-            rows.append((uid, text, None))
+            rows = [(uid, text, None)]
 
             # Also add row for content
             if isinstance(self.content, list):
@@ -167,7 +167,7 @@ class Tabular(Pipeline):
                 row = {column: self.column(value) for column, value in row.items()}
                 rows.append((uid, row, None))
 
-        return rows
+            yield rows
 
     def concat(self, row, columns):
         """
