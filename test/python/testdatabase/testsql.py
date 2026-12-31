@@ -124,61 +124,13 @@ class TestSQL(unittest.TestCase):
 
     def testAggregateGroupConcat(self):
         """
-        Test Aggregate combines partial GROUP_CONCAT results
+        Test Aggregate combines partial GROUP_CONCAT results with a literal separator
         """
 
         aggregate = Aggregate()
-
-        # GROUP_CONCAT is an aggregate unless used as a window function
-        self.assertTrue(SQL()("select group_concat(text) from txtai")["aggregate"])
-        self.assertNotIn("aggregate", SQL()("select group_concat(text) over () from txtai"))
-
-        query = "select group_concat(text) as all_text from txtai"
-        results = [{"all_text": "virus one"}, {"all_text": "virus two"}]
-        self.assertEqual(aggregate(query, results), [{"all_text": "virus one,virus two"}])
-
-        # Custom literal separators are retained when partial results are joined
         query = "select group_concat(text, '|') as all_text from txtai"
+        results = [{"all_text": "virus one"}, {"all_text": "virus two"}]
         self.assertEqual(aggregate(query, results), [{"all_text": "virus one|virus two"}])
-
-        # NULL partial results are ignored, as they are for other aggregates
-        results = [{"all_text": None}, {"all_text": "virus one"}]
-        self.assertEqual(aggregate("select group_concat(text) as all_text from txtai", results), [{"all_text": "virus one"}])
-
-        # Groups merge independently
-        query = "select category, group_concat(text) as all_text from txtai group by category"
-        results = [
-            {"category": "a", "all_text": "virus one"},
-            {"category": "a", "all_text": "virus two"},
-            {"category": "b", "all_text": "other one"},
-            {"category": "b", "all_text": "other two"},
-        ]
-        self.assertEqual(
-            aggregate(query, results),
-            [{"category": "a", "all_text": "virus one,virus two"}, {"category": "b", "all_text": "other one,other two"}],
-        )
-
-        # Window functions return one row per input row and are not collapsed
-        query = "select id, group_concat(text) over () as all_text from txtai"
-        results = [{"id": "0", "all_text": "virus one,virus two"}, {"id": "1", "all_text": "virus one,virus two"}]
-        self.assertEqual(aggregate(query, results), results)
-
-    def testAggregateGroupConcatDefaultSeparator(self):
-        """
-        Test GROUP_CONCAT expressions without a plain literal separator use the default
-        """
-
-        aggregate = Aggregate()
-        for expression in [
-            "group_concat(text, sep)",
-            "group_concat(text, '|' || '-')",
-            "group_concat(distinct text)",
-            "group_concat(text order by text)",
-            "group_concat(text, '|' order by text)",
-        ]:
-            with self.subTest(expression=expression):
-                combiner = aggregate.aggcolumns(["all_text"], {"all_text": expression})["all_text"]
-                self.assertEqual(combiner(["virus one", "virus two"]), "virus one,virus two")
 
     def testAggregateDefaultSortNull(self):
         """

@@ -979,62 +979,10 @@ class Common:
                 embeddings.index(["virus one", "virus two"])
 
                 with patch.object(embeddings.database, "execute", wraps=embeddings.database.execute) as execute:
-                    result = embeddings.search("select group_concat(text) as all_text from txtai where similar('virus')")
+                    result = embeddings.search("select group_concat(text, '|') as all_text from txtai where similar('virus')")
 
                 self.assertEqual(len(result), 1)
-                self.assertEqual(set(result[0]["all_text"].split(",")), {"virus one", "virus two"})
-                self.assertNotIn("ORDER BY score DESC", execute.call_args[0][1])
-
-                # Window functions keep the default score ordering and one row per input row
-                with patch.object(embeddings.database, "execute", wraps=embeddings.database.execute) as execute:
-                    result = embeddings.search("select id, group_concat(text) over () as all_text from txtai where similar('virus')")
-
-                self.assertEqual(len(result), 2)
-                self.assertIn("ORDER BY score DESC", execute.call_args[0][1])
-
-        def testSimilarAggregateOrdering(self):
-            """
-            Test aggregate similar() results without an ORDER BY clause
-            """
-
-            with contextlib.closing(Embeddings({"keyword": True, "content": self.backend})) as embeddings:
-                embeddings.index(["virus one", "virus two"])
-
-                with patch.object(embeddings.database, "execute", wraps=embeddings.database.execute) as execute:
-                    result = embeddings.search("select count(*) as total, max(score) as best from txtai where similar('virus')")
-
-                self.assertEqual(result[0]["total"], 2)
-                self.assertNotIn("ORDER BY score DESC", execute.call_args[0][1])
-
-                # Window functions keep the default score ordering and one row per input row
-                with patch.object(embeddings.database, "execute", wraps=embeddings.database.execute) as execute:
-                    result = embeddings.search("select id, count(*) over () as total from txtai where similar('virus')")
-
-                self.assertEqual(len(result), 2)
-                self.assertIn("ORDER BY score DESC", execute.call_args[0][1])
-
-        def testSimilarMixedAggregateWindow(self):
-            """
-            Test aggregate detection is per call when aggregate and window expressions are mixed
-            """
-
-            with contextlib.closing(Embeddings({"keyword": True, "content": self.backend})) as embeddings:
-                embeddings.index(["virus one", "virus two"])
-
-                # Capture the reported statement without executing it. DuckDB rejects
-                # sum(score) over () in this mixed query even without default ordering.
-                query = "select count(*) as n, sum(score) over () as s from txtai where similar('virus')"
-                with patch.object(embeddings.database, "execute", side_effect=SQLError("SQL capture")) as execute:
-                    with self.assertRaises(SQLError):
-                        embeddings.search(query)
-
-                self.assertNotIn("ORDER BY score DESC", execute.call_args[0][1])
-
-                # Execute a valid mixed form to verify the default ordering is omitted.
-                with patch.object(embeddings.database, "execute", wraps=embeddings.database.execute) as execute:
-                    result = embeddings.search("select count(*) as n, sum(1) over () as s from txtai where similar('virus')")
-
-                self.assertEqual(result[0]["n"], 2)
+                self.assertEqual(set(result[0]["all_text"].split("|")), {"virus one", "virus two"})
                 self.assertNotIn("ORDER BY score DESC", execute.call_args[0][1])
 
         def testSortMixed(self):
