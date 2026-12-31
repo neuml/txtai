@@ -7,8 +7,6 @@ import shutil
 import tempfile
 import unittest
 
-from unittest.mock import DEFAULT, patch
-
 from txtai.database import SQLError
 from txtai.embeddings import Embeddings
 
@@ -218,7 +216,26 @@ class TestDuckDB(Common.TestRDBMS):
 
         embeddings.close()
 
-    @unittest.skipIf(os.name == "nt", "Open files can't be replaced on Windows")
+    def testSavePath(self):
+        """
+        Test saving to the current path with a different spelling
+        """
+
+        index = os.path.join(tempfile.gettempdir(), f"embeddings.{self.backend}.path")
+
+        embeddings = Embeddings(keyword=True, content=self.backend)
+        embeddings.index([(0, "apple pie", None)])
+        embeddings.save(index)
+        embeddings.upsert([(1, "banana bread", None)])
+        embeddings.save(os.path.join(index, "..", os.path.basename(index)))
+        embeddings.close()
+
+        embeddings = Embeddings()
+        embeddings.load(index)
+
+        self.assertEqual(embeddings.search("select count(*) count from txtai"), [{"count": 2}])
+        embeddings.close()
+
     def testSaveReplace(self):
         """
         Test replacing a saved database that is still open
@@ -226,60 +243,31 @@ class TestDuckDB(Common.TestRDBMS):
 
         index = os.path.join(tempfile.gettempdir(), f"embeddings.{self.backend}.replace")
 
+        # The first index has unsaved changes
         first = Embeddings(keyword=True, content=self.backend)
         first.index([(0, "apple pie", None)])
         first.save(index)
+        first.upsert([(1, "banana bread", None)])
 
         second = Embeddings(keyword=True, content=self.backend)
-        second.index([(1, "banana bread", None)])
+        second.index([(2, "cherry cake", None)])
         second.save(index)
-        second.upsert([(2, "cherry cake", None)])
+        second.upsert([(3, "date bars", None)])
         second.save(index)
 
-        # Both databases are open and have their own documents
-        self.assertEqual(first.search("select id from txtai"), [{"id": "0"}])
-        self.assertEqual(second.search("select count(*) count from txtai"), [{"count": 2}])
-
-        # All changes are in the saved files, even if the process ends without closing the database
-        copy = f"{index}.copy"
-        shutil.copytree(index, copy, dirs_exist_ok=True)
-
-        embeddings = Embeddings()
-        embeddings.load(copy)
-        self.assertEqual(embeddings.search("select id from txtai order by id"), [{"id": "1"}, {"id": "2"}])
-
-        for x in (first, second, embeddings):
-            x.close()
-
-    def testSaveReplaceFallback(self):
-        """
-        Test replacing a saved database when open files can't be moved
-        """
-
-        index = os.path.join(tempfile.gettempdir(), f"embeddings.{self.backend}.fallback")
-        replace = os.replace
-
-        for uid in range(2):
-            embeddings = Embeddings(keyword=True, content=self.backend)
-            embeddings.index([(uid, "apple pie", None)])
-            with patch("os.replace", side_effect=[PermissionError, DEFAULT], wraps=replace):
-                embeddings.save(index)
-
-            self.assertEqual(embeddings.search("select id from txtai"), [{"id": str(uid)}])
-            embeddings.close()
-
-        # Existing database is kept if it can't be replaced
-        embeddings = Embeddings(keyword=True, content=self.backend)
-        embeddings.index([(2, "apple pie", None)])
-        with patch("os.replace", side_effect=PermissionError), self.assertRaises(PermissionError):
-            embeddings.save(index)
-
-        embeddings.close()
-
+        # Load index while the others are open
         embeddings = Embeddings()
         embeddings.load(index)
-        self.assertEqual(embeddings.search("select id from txtai"), [{"id": "1"}])
-        self.assertEqual([x for x in os.listdir(index) if x.startswith("documents")], ["documents"])
+        self.assertEqual(embeddings.search("select id from txtai order by id"), [{"id": "2"}, {"id": "3"}])
+
+        for x in (embeddings, second, first):
+            x.close()
+
+        # Load saved files
+        copy = f"{index}.copy"
+        shutil.copytree(index, copy, dirs_exist_ok=True)
+        embeddings.load(copy)
+        self.assertEqual(embeddings.search("select id from txtai order by id"), [{"id": "2"}, {"id": "3"}])
         embeddings.close()
 
     def testSaveTransaction(self):

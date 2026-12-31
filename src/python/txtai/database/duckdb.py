@@ -7,7 +7,6 @@ import re
 
 from typing import get_type_hints
 from tempfile import TemporaryDirectory
-from uuid import uuid4
 
 # Conditional import
 try:
@@ -130,16 +129,23 @@ class DuckDB(Embedded):
         self.loadfunctions(self.connection)
 
     def copy(self, path):
-        # Write to a new file. DuckDB connections share a database per path, connecting to path could return a database that is
-        # still open, even after the file is deleted.
-        temp = f"{path}.{uuid4()}"
+        # Delete existing file, if necessary
+        shared = self.isopen(path)
+        if os.path.exists(path) and not shared:
+            os.remove(path)
 
         # Create database connection
         # pylint: disable=I1101
-        connection = duckdb.connect(temp)
+        connection = duckdb.connect(path)
 
         # List of tables
         tables = ["documents", "objects", "sections"]
+
+        # Replace the tables of an open database
+        if shared:
+            connection.begin()
+            for table in tables:
+                connection.execute(f"DROP TABLE IF EXISTS {table}")
 
         with TemporaryDirectory() as directory:
             # Export existing tables
@@ -162,10 +168,7 @@ class DuckDB(Embedded):
                 connection.execute(sql)
 
             # Sync data to database file
-            connection.execute("CHECKPOINT")
-
-        # Replace existing file
-        connection = self.replace(connection, temp, path)
+            connection.execute("COMMIT" if shared else "CHECKPOINT")
 
         # Enable implicit string-to-number casting and start transaction
         connection.execute("SET old_implicit_casting = true")
@@ -173,40 +176,29 @@ class DuckDB(Embedded):
 
         return connection
 
-    def replace(self, connection, temp, path):
+    def isopen(self, path):
         """
-        Moves a new database file to path.
+        Checks if a database file is open in this process. DuckDB connections share a database per path, connecting to path returns
+        the open database, even after the file is deleted.
 
         Args:
-            connection: connection to temp
-            temp: path to new database file
-            path: path to write database
+            path: path to database file
 
         Returns:
-            connection to path
+            True if path is open, False otherwise
         """
 
         try:
-            # Connection stays open. An open database that is replaced also keeps its file, same as with SQLite.
-            os.replace(temp, path)
-
-            # The write-ahead log has the temporary name, sync each commit to the database file
-            connection.execute("SET checkpoint_threshold = '0B'")
-        except PermissionError:
-            # Windows can't move open files
-            connection.close()
-            try:
-                os.replace(temp, path)
-            except PermissionError:
-                # Existing file is open, keep it
-                os.remove(temp)
-                raise
-
+            # Fails with this error if there is another connection that can write to path
             # pylint: disable=I1101
-            connection = duckdb.connect(path)
-            self.loadfunctions(connection)
+            duckdb.connect(path, read_only=True).close()
+        except duckdb.ConnectionException:
+            return True
+        except duckdb.Error:
+            # File doesn't exist or isn't a readable database
+            pass
 
-        return connection
+        return False
 
     def formatargs(self, args):
         """
