@@ -550,11 +550,12 @@ class Vectors:
             embeddings
         """
 
-        # Calculation is different for matrices vs vectors
-        if len(embeddings.shape) > 1:
-            embeddings /= np.linalg.norm(embeddings, axis=1)[:, np.newaxis]
-        else:
-            embeddings /= np.linalg.norm(embeddings)
+        # Zero vectors (e.g. precomputed/external vectors for empty input) are
+        # kept as zero vectors rather than dividing by a zero norm, which
+        # would turn the whole row into NaNs. Same approach as Reducer.
+        norms = np.linalg.norm(embeddings, axis=-1, keepdims=True)
+        norms[norms == 0] = 1
+        embeddings /= norms
 
         return embeddings
 
