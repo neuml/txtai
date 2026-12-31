@@ -75,7 +75,7 @@ See the [LiteLLM documentation](https://litellm.vercel.app/docs/providers) for t
 
 The OpenAI method works with the OpenAI API and any OpenAI-compatible endpoint. Client parameters such as `api_key` and `base_url` configure the client, all other parameters are passed to the API call.
 
-See the [OpenCode documentation](https://opencode.ai/docs/server/) for more on how to integrate the LLM pipeline with a running OpenCode instance.
+See the [OpenCode documentation](https://opencode.ai/docs/server/) for more on how to integrate the LLM pipeline with a running OpenCode instance. Each call starts a new OpenCode session by default. Set `session=True` to keep a single session for all calls, such as when OpenCode works like an agent. With an API service, this shares the conversation between all clients.
 
 ```python
 from txtai import LLM
@@ -124,6 +124,7 @@ llm = LLM("nvidia_nim/nvidia/nemotron-3.5-super-vl-120b-a12b")
 # Local OpenCode server started via `opencode serve`
 llm = LLM("opencode")
 llm = LLM("opencode/big-pickle", url="http://localhost:4000")
+llm = LLM("opencode", session=True)
 ```
 
 Models can be externally loaded and passed to pipelines. This is useful for models that are not yet supported by Transformers and/or need special initialization.
