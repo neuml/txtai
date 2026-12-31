@@ -86,7 +86,7 @@ scores = embeddings.multivector.score("lottery ticket", ids, limit=5)
 
 With content disabled, use `ids = [uid for uid, _ in results]`. `score` returns `(id, score)` pairs in descending order. Unknown, deleted and non-text ids are omitted. The component uses the late encoder's mean MaxSim over true query tokens.
 
-When reranking supplied ids, the NumPy backend encodes the query once and scores up to 128 candidate slots at a time. It pads each batch to the longest document in that batch. A long document therefore increases the padding only for the candidates scored alongside it.
+When reranking supplied ids, the query is encoded once and up to 128 candidate slots are scored at a time. The `numpy` backend scores rows without padding. The `torch` backend pads each batch to the longest document in that batch, so a long document only increases the padding for the candidates scored alongside it.
 
 A positive `limit` returns the best matches across all batches. The component keeps one scalar score per eligible candidate until it selects the global top results. With `limit=None`, it returns all scored candidates, including zero or negative scores.
 
@@ -94,7 +94,7 @@ When multiple indexed sections share an external id, each section is scored sepa
 
 ## Search
 
-`embeddings.multivector.search(query, limit=None)` computes exact MaxSim over every document with stored rows. Its cost grows with the number of stored documents. Stored token rows are scored in batches on the encoder's device.
+`embeddings.multivector.search(query, limit=None)` computes exact MaxSim over every document with stored rows. Its cost grows with the number of stored documents. Stored token rows are scored in batches, with NumPy for the `numpy` backend and on the encoder's device for the `torch` backend.
 
 It returns `(id, score)` pairs in descending order and omits deleted and non-text documents. `limit=None` returns all results. This works with content enabled or disabled.
 

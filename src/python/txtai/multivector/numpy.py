@@ -8,7 +8,7 @@ from ..util import Library
 from .base import MultiVector
 
 library = Library()
-np, torch, safetensors = library.numpy(), library.torch(), library.safetensors()
+np, safetensors = library.numpy(), library.safetensors()
 
 
 class NumPy(MultiVector):
@@ -35,7 +35,7 @@ class NumPy(MultiVector):
         self.encoder = LateEncoder(**{key: value for key, value in config.items() if key not in ("backend", "columns")})
 
         # Array function definitions
-        self.empty, self.promote = np.empty, np.result_type
+        self.cat, self.empty, self.promote = np.concatenate, np.empty, np.result_type
 
         # Initialize token arrays and document row boundaries
         self.tokens = self.tensor(np.empty((0, 0), dtype=np.int8))
@@ -176,25 +176,21 @@ class NumPy(MultiVector):
         if not candidates:
             return []
 
-        queries = self.encoder.encode([query], "query")
-        indices = [index for index, _ in candidates]
-        if len(indices) <= self.batchsize:
-            ranked = self.encoder.score(queries, self.unpack(indices, queries), limit)[0]
-        else:
-            # Rank scalar scores in the original candidate order to preserve tie selection at the cutoff.
-            scores = []
-            for offset in range(0, len(indices), self.batchsize):
-                batch = indices[offset : offset + self.batchsize]
-                scores.append(self.encoder.maxsim(queries, self.unpack(batch, queries)))
+        queries, indices = self.encode([query]), np.array([index for index, _ in candidates])
+        offsets = np.append(0, np.cumsum(self.offsets[indices + 1] - self.offsets[indices]))
 
-            ranked = self.encoder.rank(np.concatenate(scores, axis=1), limit)[0]
+        scores = []
+        for start, end in self.batches(queries, offsets, self.batchsize):
+            scores.append(self.interact(queries, *self.rows(indices[start:end])))
 
+        # Rank scalar scores in the original candidate order to preserve tie selection at the cutoff
+        ranked = self.encoder.rank(self.numpy(self.cat(scores, 1)), limit)[0]
         return [(candidates[index][1], score) for index, score in ranked]
 
     def search(self, query, limit=None):
         """
         Computes exact MaxSim over all documents with stored rows.
-        Scores batches of documents and merges their top results.
+        Scores batches of documents and ranks the results.
 
         Args:
             query: query text
@@ -228,105 +224,98 @@ class NumPy(MultiVector):
         if len(self.tokens) == 0 or not queries or (limit is not None and limit <= 0):
             return [[] for _ in queries]
 
-        # Encode queries and drop padded query tokens
-        queries = self.encoder.flatten(self.encoder.encode(queries, "query"))
+        queries = self.encode(queries)
 
         # Skip empty document slots, rows of the remaining documents are contiguous
         indices = np.flatnonzero(np.diff(self.offsets))
         offsets = np.append(self.offsets[indices], self.offsets[-1])
 
-        scores, positions = [], []
-        for start, end in self.batches(offsets, self.encoder.scansize // max(queries[0].shape)):
-            batch = self.interact(queries, offsets[start : end + 1])
-            scores.append(batch)
-            positions.append(torch.arange(start, end, device=batch.device).expand(len(batch), -1))
+        scores = []
+        for start, end in self.batches(queries, offsets):
+            first, last = offsets[start], offsets[end]
+            scores.append(self.interact(queries, self.tokens[first:last], self.scales[first:last], offsets[start : end + 1] - first))
 
-            # Merge with the top results of prior batches
-            if limit:
-                scores, positions = self.merge(scores, positions, limit)
+        results = self.encoder.rank(self.numpy(self.cat(scores, 1)), limit)
+        return [[(int(indices[index]), score) for index, score in result] for result in results]
 
-        scores, positions = torch.cat(scores, dim=1).cpu().numpy(), torch.cat(positions, dim=1).cpu().numpy()
-        results = self.encoder.rank(scores, limit)
-        return [[(int(indices[positions[x, index]]), score) for index, score in result] for x, result in enumerate(results)]
+    def encode(self, queries):
+        """
+        Encodes queries and drops padded query tokens.
 
-    def batches(self, offsets, rows):
+        Args:
+            queries: list of query texts
+
+        Returns:
+            (token vectors of all queries, boundaries between queries)
+        """
+
+        queries = self.encoder.encode(queries, "query").detach().cpu().numpy()
+        mask = np.abs(queries).sum(axis=-1) > 0
+        return queries[mask], np.cumsum(mask.sum(axis=1))[:-1]
+
+    def batches(self, queries, offsets, limit=None):
         """
         Splits documents into batches limited by padded rows. A batch has at least one document.
 
         Args:
+            queries: encoded queries
             offsets: row boundaries of nonempty documents
-            rows: maximum padded rows per batch
+            limit: maximum documents per batch, defaults to no limit
 
         Returns:
             iterator of (start, end) document positions
         """
 
+        rows = self.encoder.scansize // max(queries[0].shape)
         lengths, start = np.diff(offsets), 0
         while start < len(lengths):
             # Limit by stored rows first, then by rows padded to the longest document
             end = max(np.searchsorted(offsets, offsets[start] + rows, side="right") - 1, start + 1)
+            end = min(end, start + limit) if limit else end
             padded = np.maximum.accumulate(lengths[start:end]) * np.arange(1, end - start + 1)
             end = start + max(int(np.searchsorted(padded, rows, side="right")), 1)
 
             yield start, end
             start = end
 
-    def interact(self, queries, offsets):
+    def rows(self, indices):
         """
-        Computes MaxSim for a batch of contiguous documents.
-
-        Args:
-            queries: flattened queries
-            offsets: row boundaries of the documents
-
-        Returns:
-            score tensor with one row per query and one column per document
-        """
-
-        # Scale similarities instead of dequantizing each row
-        first, last = offsets[0], offsets[-1]
-        data = torch.as_tensor(self.tokens[first:last]).to(queries[0])
-        scales = torch.as_tensor(self.scales[first:last]).to(queries[0]) / 127
-        return self.encoder.interact(queries, data, torch.from_numpy(offsets - first), scales)
-
-    def merge(self, scores, positions, limit):
-        """
-        Merges batch results into the top results for each query.
-
-        Args:
-            scores: list of score tensors
-            positions: list of document position tensors
-            limit: maximum results per query
-
-        Returns:
-            (scores, positions) as single element lists
-        """
-
-        top = torch.cat(scores, dim=1)
-        top = top.topk(min(limit, top.shape[1]))
-        return [top.values], [torch.cat(positions, dim=1).gather(1, top.indices)]
-
-    def unpack(self, indices, queries):
-        """
-        Dequantizes a batch of stored documents, padding only to its longest document.
+        Gathers the stored rows of documents.
 
         Args:
             indices: nonempty internal document slots
-            queries: query tensor providing the target device and dtype
 
         Returns:
-            padded document token tensor
+            (tokens, scales, row boundaries of the documents)
         """
 
-        counts = [self.offsets[index + 1] - self.offsets[index] for index in indices]
-        data = np.zeros((len(indices), max(counts), self.tokens.shape[1]), dtype=np.float32)
-        for position, index in enumerate(indices):
-            start, end = self.offsets[index : index + 2]
-            rows = self.tokens[start:end].astype(np.float32)
-            scales = self.scales[start:end].astype(np.float32)
-            data[position, : end - start] = rows * (scales[:, None] / 127)
+        starts, counts = self.offsets[indices], self.offsets[indices + 1] - self.offsets[indices]
+        offsets = np.append(0, np.cumsum(counts))
+        rows = np.arange(offsets[-1]) + np.repeat(starts - offsets[:-1], counts)
+        return self.tokens[rows], self.scales[rows], offsets
 
-        return torch.from_numpy(data).to(queries)
+    def interact(self, queries, tokens, scales, offsets):
+        """
+        Computes mean MaxSim for a batch of documents.
+
+        Args:
+            queries: encoded queries
+            tokens: int8 token rows
+            scales: scale of each row
+            offsets: row boundaries of the documents
+
+        Returns:
+            score matrix with one row per query and one column per document
+        """
+
+        # Scale similarities instead of dequantizing each row
+        data, boundaries = queries
+        scores = data @ tokens.astype(data.dtype).T
+        scores *= scales.astype(data.dtype) / 127
+
+        # Max score per query token and document, then mean score over the tokens of each query
+        scores = np.maximum.reduceat(scores, offsets[:-1], axis=1)
+        return np.stack([x.sum(axis=0) / max(len(x), 1) for x in np.split(scores, boundaries)])
 
     def save(self, path):
         """
