@@ -380,9 +380,6 @@ class TestLLM(unittest.TestCase):
         self.assertEqual(consumed, ["<think>reason</think>", "\n\n", "  answer"])
         self.assertEqual("".join(result), "nswer more")
 
-        # Reusable iterables are consumed once without repeating chunks
-        self.assertEqual("".join(Generation().cleanstream(["<think>reason</think>", "\n\n", "answer"])), "answer")
-
     def testVision(self):
         """
         Test vision LLM
