@@ -60,7 +60,7 @@ class Reducer:
 
         # Apply LSA model
         # Calculation is different if n_components = 1
-        if pc.shape[0] == 1:
+        if pc.shape[0] == 1 and len(embeddings.shape) > 1:
             embeddings -= factor * pc
         elif len(embeddings.shape) > 1:
             # Apply model on a row-wise basis to limit memory usage
