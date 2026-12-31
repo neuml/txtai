@@ -3,6 +3,7 @@ Model module
 """
 
 import json
+import re
 
 from pydantic_ai.messages import (
     ModelResponse,
@@ -23,6 +24,9 @@ class PydanticModel(Model):
     """
     Pydantic AI model backed by a LLM pipeline.
     """
+
+    # Start of a tool call. JSON arguments can be wrapped in a code block.
+    ACTION = re.compile(r"Action:[\s*]*(?:```\w*\s*)?(?=[{\[])")
 
     def __init__(self, path=None, method=None, **kwargs):
         """
@@ -186,11 +190,13 @@ class PydanticModel(Model):
         # Remove anything generated after a stop sequence
         response = response.split("Observation:")[0]
 
-        index = response.find("Action:")
-        if index == -1:
+        # Answers can also contain "Action:" (i.e. "Recommended Action: restart the server"). Only run a tool call when it's
+        # followed by JSON or when it starts the response.
+        match = PydanticModel.ACTION.search(response)
+        if not match and not response.strip().startswith("Action:"):
             return TextPart(response.strip())
 
-        action = response[index + len("Action:") :].strip()
+        action = response[match.end() :] if match else response.split("Action:", 1)[1].strip()
         try:
             action, _ = json.JSONDecoder().raw_decode(action)
         except json.JSONDecodeError:
