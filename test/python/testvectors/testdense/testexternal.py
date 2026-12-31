@@ -144,6 +144,10 @@ class TestExternal(unittest.TestCase):
         # Single zero vector through the indexing path
         self.assertTrue(np.allclose(self.model.vectorize([data[0]], "data"), [[0.0, 0.0]]))
 
+        # Direct 1D normalize: zero vector stays zero, non-zero is unit length
+        self.assertTrue(np.allclose(self.model.normalize(np.zeros(2, dtype=np.float32)), [0.0, 0.0]))
+        self.assertTrue(np.allclose(self.model.normalize(np.array([3.0, 4.0], dtype=np.float32)), [0.6, 0.8]))
+
     def testPrecomputedOptions(self):
         """
         Test precomputed vectors are truncated and quantized the same way as encoded vectors
