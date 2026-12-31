@@ -85,6 +85,10 @@ class Terms:
         # Terms database
         self.connection, self.cursor, self.path = None, None, None
 
+        # Cache term weights per instance. A cache on the method is shared by every index: updating one clears the others
+        # and a closed index stays in memory.
+        self.weights = functools.lru_cache(maxsize=500)(self.computeweights)
+
         # Database thread lock
         self.lock = RLock()
 
@@ -520,11 +524,10 @@ class Terms:
 
         return results
 
-    @functools.lru_cache(maxsize=500)
-    def weights(self, term):
+    def computeweights(self, term):
         """
-        Computes a term weights sparse array for term. This method is wrapped with a least recently used cache,
-        which will return common term weights from the cache.
+        Computes a term weights sparse array for term. The weights attribute wraps this method with a least recently
+        used cache, which will return common term weights from the cache.
 
         Args:
             term: term

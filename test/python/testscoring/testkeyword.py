@@ -2,10 +2,12 @@
 Keyword scoring tests
 """
 
+import gc
 import os
 import sqlite3
 import tempfile
 import unittest
+import weakref
 
 from unittest.mock import patch
 
@@ -516,6 +518,36 @@ class TestKeyword(unittest.TestCase):
         scoring.index([(0, "apple banana", None)])
         scoring.delete([0])
         self.assertEqual(scoring.weights(["apple", "banana"]), [0.0, 0.0])
+
+    def testTermsCache(self):
+        """
+        Test that each terms index has its own term weights cache
+        """
+
+        first = ScoringFactory.create({"method": "bm25", "terms": True})
+        second = ScoringFactory.create({"method": "bm25", "terms": True})
+        try:
+            first.index([(0, "red maple", None), (1, "blue spruce", None)])
+            self.assertEqual([uid for uid, _ in first.search("red", 1)], [0])
+
+            # Updating another index keeps the cached weights
+            _, weights = first.terms.weights("red")
+            second.index([(0, "blue maple", None), (1, "red oak", None)])
+            self.assertIs(first.terms.weights("red")[1], weights)
+
+            # Updating the index clears its own cached weights
+            first.index([(2, "red red oak", None)])
+            self.assertEqual({uid for uid, _ in first.search("red", 3)}, {0, 2})
+            self.assertEqual([uid for uid, _ in second.search("red", 1)], [1])
+        finally:
+            first.close()
+            second.close()
+
+        # A closed index isn't kept in memory by the cache
+        reference = weakref.ref(second.terms)
+        del second
+        gc.collect()
+        self.assertIsNone(reference())
 
     def testTermsEmpty(self):
         """
