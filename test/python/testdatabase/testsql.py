@@ -122,6 +122,43 @@ class TestSQL(unittest.TestCase):
         results = [{"n": 2, "a": 100.0}, {"n": 8, "a": 10.0}]
         self.assertEqual(aggregate(query, results), [{"n": 10, "a": 28.0}])
 
+    def testAggregateGroupConcat(self):
+        """
+        Test Aggregate combines partial GROUP_CONCAT results
+        """
+
+        aggregate = Aggregate()
+
+        query = "select group_concat(text) as all_text from txtai"
+        results = [{"all_text": "virus one"}, {"all_text": "virus two"}]
+        self.assertEqual(aggregate(query, results), [{"all_text": "virus one,virus two"}])
+
+        # Custom literal separators are retained when partial results are joined
+        query = "select group_concat(text, '|') as all_text from txtai"
+        self.assertEqual(aggregate(query, results), [{"all_text": "virus one|virus two"}])
+
+        # NULL partial results are ignored, as they are for other aggregates
+        results = [{"all_text": None}, {"all_text": "virus one"}]
+        self.assertEqual(aggregate("select group_concat(text) as all_text from txtai", results), [{"all_text": "virus one"}])
+
+        # Groups merge independently
+        query = "select category, group_concat(text) as all_text from txtai group by category"
+        results = [
+            {"category": "a", "all_text": "virus one"},
+            {"category": "a", "all_text": "virus two"},
+            {"category": "b", "all_text": "other one"},
+            {"category": "b", "all_text": "other two"},
+        ]
+        self.assertEqual(
+            aggregate(query, results),
+            [{"category": "a", "all_text": "virus one,virus two"}, {"category": "b", "all_text": "other one,other two"}],
+        )
+
+        # Window functions return one row per input row and are not collapsed
+        query = "select id, group_concat(text) over () as all_text from txtai"
+        results = [{"id": "0", "all_text": "virus one,virus two"}, {"id": "1", "all_text": "virus one,virus two"}]
+        self.assertEqual(aggregate(query, results), results)
+
     def testAggregateDefaultSortNull(self):
         """
         Test default score ordering keeps NULLs last and preserves equal-score order

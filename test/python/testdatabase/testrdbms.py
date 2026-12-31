@@ -970,6 +970,49 @@ class Common:
             result = embeddings.search("select flag, count(*) as total from txtai where similar('virus cases') group by flag")
             self.assertEqual([x["total"] for x in result], [1])
 
+        def testSimilarGroupConcat(self):
+            """
+            Test GROUP_CONCAT similar() results without an ORDER BY clause
+            """
+
+            with contextlib.closing(Embeddings({"keyword": True, "content": self.backend})) as embeddings:
+                embeddings.index(["virus one", "virus two"])
+
+                with patch.object(embeddings.database, "execute", wraps=embeddings.database.execute) as execute:
+                    result = embeddings.search("select group_concat(text) as all_text from txtai where similar('virus')")
+
+                self.assertEqual(len(result), 1)
+                self.assertEqual(set(result[0]["all_text"].split(",")), {"virus one", "virus two"})
+                self.assertNotIn("ORDER BY score DESC", execute.call_args[0][1])
+
+                # Window functions keep the default score ordering and one row per input row
+                with patch.object(embeddings.database, "execute", wraps=embeddings.database.execute) as execute:
+                    result = embeddings.search("select id, group_concat(text) over () as all_text from txtai where similar('virus')")
+
+                self.assertEqual(len(result), 2)
+                self.assertIn("ORDER BY score DESC", execute.call_args[0][1])
+
+        def testSimilarAggregateOrdering(self):
+            """
+            Test aggregate similar() results without an ORDER BY clause
+            """
+
+            with contextlib.closing(Embeddings({"keyword": True, "content": self.backend})) as embeddings:
+                embeddings.index(["virus one", "virus two"])
+
+                with patch.object(embeddings.database, "execute", wraps=embeddings.database.execute) as execute:
+                    result = embeddings.search("select count(*) as total, max(score) as best from txtai where similar('virus')")
+
+                self.assertEqual(result[0]["total"], 2)
+                self.assertNotIn("ORDER BY score DESC", execute.call_args[0][1])
+
+                # Window functions keep the default score ordering and one row per input row
+                with patch.object(embeddings.database, "execute", wraps=embeddings.database.execute) as execute:
+                    result = embeddings.search("select id, count(*) over () as total from txtai where similar('virus')")
+
+                self.assertEqual(len(result), 2)
+                self.assertIn("ORDER BY score DESC", execute.call_args[0][1])
+
         def testSortMixed(self):
             """
             Test sorting and grouping by a JSON field with mixed text and document data

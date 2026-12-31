@@ -114,8 +114,60 @@ class Aggregate(SQL):
                 aggregates[column] = partial(min, key=self.sortkey)
             elif name.startswith("avg("):
                 aggregates[column] = self.avg
+            elif name.startswith("group_concat(") and not self.iswindow(expressions[column]):
+                aggregates[column] = partial(self.groupconcat, expressions[column])
 
         return aggregates
+
+    def iswindow(self, expression):
+        """
+        Checks if an expression contains a window OVER clause.
+
+        Args:
+            expression: expression to check
+
+        Returns:
+            True if the expression contains OVER, False otherwise
+        """
+
+        tokens, _ = self.tokenize(expression)
+        return any(token.lower() == "over" for token in tokens)
+
+    def groupconcat(self, expression, values):
+        """
+        Combines partial GROUP_CONCAT values using the separator in the query.
+
+        Args:
+            expression: GROUP_CONCAT select expression
+            values: partial values to combine
+
+        Returns:
+            combined string
+        """
+
+        if len(values) == 1:
+            return values[0]
+
+        tokens, _ = self.tokenize(expression)
+        separator = ","
+        parens = brackets = 0
+        for x, token in enumerate(tokens):
+            if token == "(":
+                parens += 1
+            elif token == ")":
+                parens -= 1
+            elif token == "[":
+                brackets += 1
+            elif token == "]":
+                brackets -= 1
+            elif token == "," and parens == 1 and brackets == 0:
+                separator = tokens[x + 1]
+                if not (separator.startswith(("'", '"')) and separator.endswith(separator[0])):
+                    raise SQLError("GROUP_CONCAT separator must be a string literal to combine partial results")
+                separator = separator[1:-1].replace(separator[0] * 2, separator[0])
+                break
+
+        return separator.join(values)
 
     def avg(self, column, values, counts):
         """

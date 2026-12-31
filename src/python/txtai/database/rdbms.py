@@ -204,7 +204,7 @@ class RDBMS(Database):
         where = query.get("where")
         groupby, having = query.get("groupby"), query.get("having")
         orderby, qlimit, offset = query.get("orderby"), query.get("limit"), query.get("offset")
-        similarity, aggregate = query.get("similar"), query.get("aggregate")
+        similarity = query.get("similar")
 
         # Select "indexid, score" when indexids is True
         if indexids:
@@ -225,9 +225,18 @@ class RDBMS(Database):
         if orderby is not None:
             query += f" ORDER BY {orderby}"
 
-        # Default ORDER BY if not provided and similarity scores are available. Grouped and aggregated
-        # rows don't have a single score, so skip it when the query has a GROUP BY clause or aggregates.
-        if similarity and orderby is None and groupby is None and not aggregate:
+        # Default ORDER BY if not provided and similarity scores are available. Grouped and aggregate
+        # rows don't have a single score. Window functions still return one row per input row.
+        defaultorder = similarity and orderby is None and groupby is None
+        aggregate = False
+        if defaultorder:
+            tokens, _ = self.sql.tokenize(select)
+            aggregate = any(
+                token.lower() in ("avg", "count", "group_concat", "max", "min", "sum", "total") and x + 1 < len(tokens) and tokens[x + 1] == "("
+                for x, token in enumerate(tokens)
+            ) and not any(token.lower() == "over" for token in tokens)
+
+        if defaultorder and not aggregate:
             query += " ORDER BY score DESC"
 
         # Apply query limit
