@@ -153,7 +153,8 @@ class IVFSparse(ANN):
             return [[] for _ in range(queries.shape[0])]
 
         # Iterating a CSR matrix keeps each query two-dimensional for the score and delete masks.
-        queries = csr_matrix(queries, dtype=np.float32)
+        if not isinstance(queries, csr_matrix) or queries.dtype != np.float32:
+            queries = csr_matrix(queries, dtype=np.float32)
 
         # Calculate number of threads using a thread batch size of 32
         threads = queries.shape[0] // 32
