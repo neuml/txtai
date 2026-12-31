@@ -163,24 +163,22 @@ class TestSQL(unittest.TestCase):
         results = [{"id": "0", "all_text": "virus one,virus two"}, {"id": "1", "all_text": "virus one,virus two"}]
         self.assertEqual(aggregate(query, results), results)
 
-    def testAggregateGroupConcatUnsupported(self):
+    def testAggregateGroupConcatDefaultSeparator(self):
         """
-        Test unsupported GROUP_CONCAT expressions raise one clear error
+        Test GROUP_CONCAT expressions without a plain literal separator use the default
         """
 
         aggregate = Aggregate()
-        message = "^GROUP_CONCAT expression is not supported when combining partial results$"
         for expression in [
             "group_concat(text, sep)",
             "group_concat(text, '|' || '-')",
             "group_concat(distinct text)",
             "group_concat(text order by text)",
             "group_concat(text, '|' order by text)",
-            "group_concat (text)",
         ]:
             with self.subTest(expression=expression):
-                with self.assertRaisesRegex(SQLError, message):
-                    aggregate.aggcolumns(["all_text"], {"all_text": expression})
+                combiner = aggregate.aggcolumns(["all_text"], {"all_text": expression})["all_text"]
+                self.assertEqual(combiner(["virus one", "virus two"]), "virus one,virus two")
 
     def testAggregateDefaultSortNull(self):
         """

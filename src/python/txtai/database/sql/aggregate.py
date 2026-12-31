@@ -115,23 +115,14 @@ class Aggregate(SQL):
                 aggregates[column] = partial(min, key=self.sortkey)
             elif name.startswith("avg("):
                 aggregates[column] = self.avg
-            elif name.startswith("group_concat") and name.partition("(")[0].strip() == "group_concat":
+            elif name.startswith("group_concat("):
                 tokens, _ = self.tokenize(expressions[column])
                 if any(token.lower() == "over" for token in tokens):
                     continue
 
-                valid = (
-                    len(tokens) in (4, 6)
-                    and name.startswith("group_concat(")
-                    and tokens[-1] == ")"
-                    and Token.iscolumn(tokens[2])
-                    and not Token.isdistinct(tokens[2])
-                    and (len(tokens) == 4 or (tokens[3] == "," and Token.isquoted(tokens[4]) and tokens[4].endswith(tokens[4][0])))
-                )
-                if not valid:
-                    raise SQLError("GROUP_CONCAT expression is not supported when combining partial results")
-
-                separator = tokens[4][1:-1].replace(tokens[4][0] * 2, tokens[4][0]) if len(tokens) == 6 else ","
+                separator = ","
+                if len(tokens) == 6 and tokens[3] == "," and Token.isquoted(tokens[4]):
+                    separator = tokens[4][1:-1].replace(tokens[4][0] * 2, tokens[4][0])
                 aggregates[column] = separator.join
 
         return aggregates
