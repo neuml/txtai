@@ -159,7 +159,7 @@ class TestEncoding(unittest.TestCase):
         router = APIRouter(route_class=EncodingAPIRoute)
         router.add_api_route("/binary", lambda: Response(b"\xff\xfb\x90\x00"))
         router.add_api_route("/text", lambda: PlainTextResponse("hello world"))
-        application.app.include_router(router)
+        self.client.app.include_router(router)
 
         self.assertEqual(self.client.get("/binary", headers={"Accept": "application/msgpack"}).content, b"\xff\xfb\x90\x00")
         self.assertEqual(self.client.get("/text", headers={"Accept": "application/msgpack"}).text, "hello world")
