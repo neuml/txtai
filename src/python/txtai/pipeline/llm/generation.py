@@ -177,7 +177,6 @@ class Generation:
         """
 
         # Consume "thinking" tokens
-        results = iter(results)
         text, buffer = "", ""
         for chunk in results:
             buffer += chunk
