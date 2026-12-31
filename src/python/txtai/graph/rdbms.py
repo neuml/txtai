@@ -75,7 +75,7 @@ class RDBMS(NetworkX):
         # Load topics and categories from the database, if previously saved.
         # The path argument is not used - graph data lives in the database.
         rows = self.database.execute(text(f"SELECT name, value FROM {self.createmetadata()}")).fetchall()
-        data = {name: json.loads(value) for name, value in rows}
+        data = {name: json.loads(value) if isinstance(value, str) else value for name, value in rows}
         self.categories = data.get("categories")
         self.topics = data.get("topics")
 
@@ -99,7 +99,10 @@ class RDBMS(NetworkX):
         """
 
         table = self.config.get("metadata", "metadata")
-        self.database.execute(text(f"CREATE TABLE IF NOT EXISTS {table} (name VARCHAR(255) PRIMARY KEY, value TEXT)"))
+
+        # Schema mirrors the grand node/edge tables: String(64) primary key
+        # and a JSON metadata column
+        self.database.execute(text(f"CREATE TABLE IF NOT EXISTS {table} (name VARCHAR(64) PRIMARY KEY, value JSON)"))
 
         return table
 
