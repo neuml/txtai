@@ -40,19 +40,40 @@ class DuckDB(Embedded):
             raise ImportError('DuckDB is not available - install "database" extra to enable')
 
     def save(self, path):
-        # Use current path if both are the same file, i.e. a relative and an absolute path
-        if self.path and os.path.exists(self.path) and os.path.exists(path) and os.path.samefile(self.path, path):
-            path = self.path
+        if self.path != path:
+            # Copy data to a new file and close it, so that path isn't open after the save
+            self.initialize()
+            self.check(path)
+            self.copy(f"{path}.new").close()
+            os.replace(f"{path}.new", path)
 
-        # Saving to the current path commits, which ends the transaction
-        committed = self.path == path
+            # Remove changes to the previous file
+            if os.path.exists(f"{path}.wal"):
+                os.remove(f"{path}.wal")
 
-        # Call parent method
-        super().save(path)
-
-        # Start a new transaction, so that later changes are only persisted by the next save
-        if committed:
+        # Commit and start a new transaction, so that later changes are only persisted by the next save. This doesn't apply to
+        # a loaded database that is saved to another path, its current path must not change.
+        if not self.path or self.path == path:
+            self.connection.commit()
             self.connection.begin()
+
+    def check(self, path):
+        """
+        Raises an error if a database file is open in this process, i.e. by another index that loaded it. DuckDB connections share
+        a database per path, it can't be replaced while it is open.
+
+        Args:
+            path: path to database file
+        """
+
+        try:
+            # pylint: disable=I1101
+            duckdb.connect(path, read_only=True).close()
+        except duckdb.ConnectionException:
+            raise
+        except duckdb.Error:
+            # File doesn't exist or isn't a readable database
+            pass
 
     def execute(self, function, *args):
         try:
@@ -134,8 +155,7 @@ class DuckDB(Embedded):
 
     def copy(self, path):
         # Delete existing file, if necessary
-        shared = self.isopen(path)
-        if os.path.exists(path) and not shared:
+        if os.path.exists(path):
             os.remove(path)
 
         # Create database connection
@@ -144,12 +164,6 @@ class DuckDB(Embedded):
 
         # List of tables
         tables = ["documents", "objects", "sections"]
-
-        # Replace the tables of an open database
-        if shared:
-            connection.begin()
-            for table in tables:
-                connection.execute(f"DROP TABLE IF EXISTS {table}")
 
         with TemporaryDirectory() as directory:
             # Export existing tables
@@ -172,37 +186,13 @@ class DuckDB(Embedded):
                 connection.execute(sql)
 
             # Sync data to database file
-            connection.execute("COMMIT" if shared else "CHECKPOINT")
+            connection.execute("CHECKPOINT")
 
         # Enable implicit string-to-number casting and start transaction
         connection.execute("SET old_implicit_casting = true")
         connection.begin()
 
         return connection
-
-    def isopen(self, path):
-        """
-        Checks if a database file is open in this process. DuckDB connections share a database per path, connecting to path returns
-        the open database, even after the file is deleted.
-
-        Args:
-            path: path to database file
-
-        Returns:
-            True if path is open, False otherwise
-        """
-
-        try:
-            # Fails with this error if there is another connection that can write to path
-            # pylint: disable=I1101
-            duckdb.connect(path, read_only=True).close()
-        except duckdb.ConnectionException:
-            return True
-        except duckdb.Error:
-            # File doesn't exist or isn't a readable database
-            pass
-
-        return False
 
     def formatargs(self, args):
         """

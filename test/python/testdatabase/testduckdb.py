@@ -6,6 +6,8 @@ import os
 import tempfile
 import unittest
 
+import duckdb
+
 from txtai.database import DatabaseFactory, SQLError
 from txtai.embeddings import Embeddings
 
@@ -215,57 +217,86 @@ class TestDuckDB(Common.TestRDBMS):
 
         embeddings.close()
 
-    def testSavePath(self):
+    def testSaveOpen(self):
         """
-        Test saving to the current path with a different spelling
-        """
-
-        with tempfile.TemporaryDirectory() as directory:
-            index, alias = os.path.join(directory, "index"), os.path.join(directory, "index", "..", "index")
-
-            database = DatabaseFactory.create({"content": self.backend})
-            os.makedirs(index)
-            for uid, path in enumerate((index, alias, index)):
-                database.insert([(uid, "apple pie", None)], uid)
-                database.save(os.path.join(path, "documents"))
-
-            database.close()
-
-            database = DatabaseFactory.create({"content": self.backend})
-            database.load(os.path.join(index, "documents"))
-            self.assertEqual(database.count(), 3)
-            database.close()
-
-    def testSaveReplace(self):
-        """
-        Test replacing a saved database that is still open
+        Test that a saved database isn't deleted while another index has it open
         """
 
         with tempfile.TemporaryDirectory() as index:
-            # The first index has unsaved changes
             first = Embeddings(keyword=True, content=self.backend)
             first.index([(0, "apple pie", None)])
             first.save(index)
-            first.upsert([(1, "banana bread", None)])
+            first.close()
+
+            first.load(index)
+            second = Embeddings(keyword=True, content=self.backend)
+            second.index([(1, "banana bread", None)])
+            with self.assertRaises(duckdb.ConnectionException):
+                second.save(index)
+
+            # Saved documents are still there
+            first.close()
+            first.load(index)
+            self.assertEqual(first.search("select id from txtai"), [{"id": "0"}])
+            first.close()
+
+            second.save(index)
+            second.close()
+
+            second.load(index)
+            self.assertEqual(second.search("select id from txtai"), [{"id": "1"}])
+            second.close()
+
+    def testSaveOther(self):
+        """
+        Test that changes to a loaded index saved to another path aren't persisted to the current path
+        """
+
+        with tempfile.TemporaryDirectory() as directory:
+            source, target = os.path.join(directory, "source"), os.path.join(directory, "target")
+
+            embeddings = Embeddings(keyword=True, content=self.backend)
+            embeddings.index([(0, "apple pie", None)])
+            embeddings.save(source)
+            embeddings.close()
+
+            database = DatabaseFactory.create({"content": self.backend})
+            database.load(os.path.join(source, "documents"))
+            database.insert([(1, "banana bread", None)], 1)
+            os.makedirs(target)
+            database.save(os.path.join(target, "documents"))
+            database.close()
+
+            for path, count in ((source, 1), (target, 2)):
+                database.load(os.path.join(path, "documents"))
+                self.assertEqual(database.count(), count)
+                database.close()
+
+    def testSaveReplace(self):
+        """
+        Test replacing a saved database when the index that saved it is still in use
+        """
+
+        with tempfile.TemporaryDirectory() as index:
+            first = Embeddings(keyword=True, content=self.backend)
+            first.index([(0, "apple pie", None)])
+            first.save(index)
 
             second = Embeddings(keyword=True, content=self.backend)
-            second.index([(2, "cherry cake", None)])
+            second.index([(1, "banana bread", None)])
             second.save(index)
-            second.upsert([(3, "date bars", None)])
+            second.upsert([(2, "cherry cake", None)])
             second.save(index)
 
-            # Load index while the others are open
             embeddings = Embeddings()
             embeddings.load(index)
-            self.assertEqual(embeddings.search("select id from txtai order by id"), [{"id": "2"}, {"id": "3"}])
+            self.assertEqual(embeddings.search("select id from txtai order by id"), [{"id": "1"}, {"id": "2"}])
 
-            for x in (embeddings, second, first):
+            # The first index keeps its own documents
+            self.assertEqual(first.search("select id from txtai"), [{"id": "0"}])
+
+            for x in (first, second, embeddings):
                 x.close()
-
-            # Load saved files
-            embeddings.load(index)
-            self.assertEqual(embeddings.search("select id from txtai order by id"), [{"id": "2"}, {"id": "3"}])
-            embeddings.close()
 
     def testSaveTransaction(self):
         """
@@ -282,6 +313,12 @@ class TestDuckDB(Common.TestRDBMS):
         embeddings.save(index)
 
         embeddings.upsert([(1, "banana bread", None)])
+
+        # Errors roll back to the last save
+        with self.assertRaises(SQLError):
+            embeddings.search("select invalid(text) from txtai")
+
+        self.assertEqual(embeddings.database.count(), 1)
         embeddings.close()
 
         embeddings = Embeddings()
