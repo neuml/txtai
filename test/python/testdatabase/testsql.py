@@ -159,6 +159,61 @@ class TestSQL(unittest.TestCase):
         results = [{"id": "0", "all_text": "virus one,virus two"}, {"id": "1", "all_text": "virus one,virus two"}]
         self.assertEqual(aggregate(query, results), results)
 
+    def testAggregateGroupConcatSeparatorValidation(self):
+        """
+        Test GROUP_CONCAT rejects non-literal separator expressions when merging partials
+        """
+
+        aggregate = Aggregate()
+        results = [{"all_text": "virus one"}, {"all_text": "virus two"}]
+
+        for query in [
+            "select group_concat(text, sep) as all_text from txtai",
+            "select group_concat(text, '|' || '-') as all_text from txtai",
+        ]:
+            with self.subTest(query=query):
+                with self.assertRaises(SQLError):
+                    aggregate(query, results)
+
+    def testAggregateGroupConcatSpacedName(self):
+        """
+        Test GROUP_CONCAT merges partials when the function name has space before its parenthesis
+        """
+
+        aggregate = Aggregate()
+        query = "select group_concat (text) from txtai"
+        results = [{"group_concat (text)": "virus one"}, {"group_concat (text)": "virus two"}]
+
+        self.assertEqual(aggregate(query, results), [{"group_concat (text)": "virus one,virus two"}])
+
+    def testAggregateGroupConcatDistinctPartialMerge(self):
+        """
+        Test DISTINCT GROUP_CONCAT is rejected only when combining multiple partial values
+        """
+
+        aggregate = Aggregate()
+        query = "select group_concat(distinct text) as all_text from txtai"
+        results = [{"all_text": "virus one"}, {"all_text": "virus two"}]
+
+        with self.assertRaisesRegex(SQLError, "not supported when combining partial results"):
+            aggregate(query, results)
+
+        self.assertEqual(aggregate(query, results[:1]), results[:1])
+
+    def testAggregateGroupConcatOrderedPartialMerge(self):
+        """
+        Test inner ORDER BY is rejected when combining GROUP_CONCAT partial values
+        """
+
+        aggregate = Aggregate()
+        for expression in ["group_concat(text order by text)", "group_concat(text, '|' order by text)"]:
+            with self.subTest(expression=expression):
+                with self.assertRaisesRegex(SQLError, "not supported when combining partial results"):
+                    aggregate.groupconcat(expression, ["virus one", "virus two"])
+
+        # A single partial value needs no merge and passes through unchanged.
+        self.assertEqual(aggregate.groupconcat("group_concat(text order by text)", ["virus one"]), "virus one")
+
     def testAggregateDefaultSortNull(self):
         """
         Test default score ordering keeps NULLs last and preserves equal-score order

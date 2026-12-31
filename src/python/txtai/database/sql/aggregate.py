@@ -4,6 +4,7 @@ Aggregate module
 
 import itertools
 import operator
+import re
 
 from functools import partial
 
@@ -114,7 +115,7 @@ class Aggregate(SQL):
                 aggregates[column] = partial(min, key=self.sortkey)
             elif name.startswith("avg("):
                 aggregates[column] = self.avg
-            elif name.startswith("group_concat(") and not self.iswindow(expressions[column]):
+            elif re.match(r"^group_concat\s*\(", name) and not self.iswindow(expressions[column]):
                 aggregates[column] = partial(self.groupconcat, expressions[column])
 
         return aggregates
@@ -149,6 +150,13 @@ class Aggregate(SQL):
             return values[0]
 
         tokens, _ = self.tokenize(expression)
+
+        # DISTINCT and inner ORDER BY cannot be reconstructed from partial strings.
+        distinct = any(Token.isdistinct(token) for token in tokens)
+        ordered = any(token.lower() == "order" and (Token.get(tokens, x + 1) or "").lower() == "by" for x, token in enumerate(tokens))
+        if distinct or ordered:
+            raise SQLError("GROUP_CONCAT with DISTINCT or ORDER BY is not supported when combining partial results")
+
         separator = ","
         parens = brackets = 0
         for x, token in enumerate(tokens):
@@ -161,9 +169,16 @@ class Aggregate(SQL):
             elif token == "]":
                 brackets -= 1
             elif token == "," and parens == 1 and brackets == 0:
-                separator = tokens[x + 1]
-                if not (separator.startswith(("'", '"')) and separator.endswith(separator[0])):
+                separator = Token.get(tokens, x + 1)
+                if not separator or not (separator.startswith(("'", '"')) and separator.endswith(separator[0])):
                     raise SQLError("GROUP_CONCAT separator must be a string literal to combine partial results")
+
+                nexttoken = Token.get(tokens, x + 2)
+                if nexttoken is None or (
+                    nexttoken != ")" and not (nexttoken.lower() == "order" and (Token.get(tokens, x + 3) or "").lower() == "by")
+                ):
+                    raise SQLError("GROUP_CONCAT separator must be a string literal to combine partial results")
+
                 separator = separator[1:-1].replace(separator[0] * 2, separator[0])
                 break
 

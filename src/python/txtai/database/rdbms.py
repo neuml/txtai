@@ -231,10 +231,28 @@ class RDBMS(Database):
         aggregate = False
         if defaultorder:
             tokens, _ = self.sql.tokenize(select)
-            aggregate = any(
-                token.lower() in ("avg", "count", "group_concat", "max", "min", "sum", "total") and x + 1 < len(tokens) and tokens[x + 1] == "("
-                for x, token in enumerate(tokens)
-            ) and not any(token.lower() == "over" for token in tokens)
+            for x, token in enumerate(tokens):
+                if (
+                    token.lower() not in ("avg", "count", "group_concat", "max", "min", "sum", "total")
+                    or x + 1 >= len(tokens)
+                    or tokens[x + 1] != "("
+                ):
+                    continue
+
+                # Find this call's closing paren so OVER only applies to its own call.
+                parens = 1
+                for y in range(x + 2, len(tokens)):
+                    if tokens[y] == "(":
+                        parens += 1
+                    elif tokens[y] == ")":
+                        parens -= 1
+                        if parens == 0:
+                            if y + 1 == len(tokens) or tokens[y + 1].lower() != "over":
+                                aggregate = True
+                            break
+
+                if aggregate:
+                    break
 
         if defaultorder and not aggregate:
             query += " ORDER BY score DESC"
