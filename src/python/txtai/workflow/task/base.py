@@ -4,7 +4,6 @@ Task module
 
 import logging
 import re
-import types
 
 from collections.abc import Iterator
 
@@ -345,8 +344,8 @@ class Task:
         # Execute action and get outputs
         outputs = action(inputs)
 
-        # Consume generator output, if necessary
-        if isinstance(outputs, types.GeneratorType):
+        # Consume iterator output, if necessary
+        if isinstance(outputs, Iterator):
             outputs = list(outputs)
 
         # Log outputs
