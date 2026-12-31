@@ -4,7 +4,6 @@ Aggregate module
 
 import itertools
 import operator
-import re
 
 from functools import partial
 
@@ -107,6 +106,13 @@ class Aggregate(SQL):
         for column in columns:
             # Match function names case-insensitively but keep the column name as returned
             name = expressions[column].lower()
+
+            # Normalize whitespace before GROUP_CONCAT's opening parenthesis without a regex
+            if name.startswith("group_concat"):
+                function, paren, args = name.partition("(")
+                if paren and function.strip() == "group_concat":
+                    name = f"group_concat({args}"
+
             if name.startswith(("count(", "sum(", "total(")):
                 aggregates[column] = sum
             elif name.startswith("max("):
@@ -115,47 +121,34 @@ class Aggregate(SQL):
                 aggregates[column] = partial(min, key=self.sortkey)
             elif name.startswith("avg("):
                 aggregates[column] = self.avg
-            elif re.match(r"^group_concat\s*\(", name) and not self.iswindow(expressions[column]):
-                aggregates[column] = partial(self.groupconcat, expressions[column])
+            elif name.startswith("group_concat("):
+                window, separator, error = self.groupconcatargs(expressions[column])
+                if not window:
+                    aggregates[column] = partial(self.groupconcat, separator, error)
 
         return aggregates
 
-    def iswindow(self, expression):
+    def groupconcatargs(self, expression):
         """
-        Checks if an expression contains a window OVER clause.
-
-        Args:
-            expression: expression to check
-
-        Returns:
-            True if the expression contains OVER, False otherwise
-        """
-
-        tokens, _ = self.tokenize(expression)
-        return any(token.lower() == "over" for token in tokens)
-
-    def groupconcat(self, expression, values):
-        """
-        Combines partial GROUP_CONCAT values using the separator in the query.
+        Resolves a GROUP_CONCAT expression once when building its partial combiner.
 
         Args:
             expression: GROUP_CONCAT select expression
-            values: partial values to combine
 
         Returns:
-            combined string
+            (window, separator, error) tuple. Window expressions return (True, None, None).
+            Otherwise separator is the resolved literal and error is any multi-partial merge error.
         """
 
-        if len(values) == 1:
-            return values[0]
-
         tokens, _ = self.tokenize(expression)
+        if any(token.lower() == "over" for token in tokens):
+            return True, None, None
 
         # DISTINCT and inner ORDER BY cannot be reconstructed from partial strings.
         distinct = any(Token.isdistinct(token) for token in tokens)
         ordered = any(token.lower() == "order" and (Token.get(tokens, x + 1) or "").lower() == "by" for x, token in enumerate(tokens))
         if distinct or ordered:
-            raise SQLError("GROUP_CONCAT with DISTINCT or ORDER BY is not supported when combining partial results")
+            return False, None, "GROUP_CONCAT with DISTINCT or ORDER BY is not supported when combining partial results"
 
         separator = ","
         parens = brackets = 0
@@ -171,16 +164,37 @@ class Aggregate(SQL):
             elif token == "," and parens == 1 and brackets == 0:
                 separator = Token.get(tokens, x + 1)
                 if not separator or not (separator.startswith(("'", '"')) and separator.endswith(separator[0])):
-                    raise SQLError("GROUP_CONCAT separator must be a string literal to combine partial results")
+                    return False, None, "GROUP_CONCAT separator must be a string literal to combine partial results"
 
                 nexttoken = Token.get(tokens, x + 2)
                 if nexttoken is None or (
                     nexttoken != ")" and not (nexttoken.lower() == "order" and (Token.get(tokens, x + 3) or "").lower() == "by")
                 ):
-                    raise SQLError("GROUP_CONCAT separator must be a string literal to combine partial results")
+                    return False, None, "GROUP_CONCAT separator must be a string literal to combine partial results"
 
                 separator = separator[1:-1].replace(separator[0] * 2, separator[0])
                 break
+
+        return False, separator, None
+
+    def groupconcat(self, separator, error, values):
+        """
+        Combines partial GROUP_CONCAT values using pre-resolved expression parameters.
+
+        Args:
+            separator: literal separator resolved when building the combiner
+            error: multi-partial merge error resolved when building the combiner, or None
+            values: partial values to combine
+
+        Returns:
+            combined string
+        """
+
+        if len(values) == 1:
+            return values[0]
+
+        if error:
+            raise SQLError(error)
 
         return separator.join(values)
 

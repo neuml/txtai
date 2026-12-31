@@ -206,13 +206,18 @@ class TestSQL(unittest.TestCase):
         """
 
         aggregate = Aggregate()
+
+        def merge(expression, values):
+            combiner = aggregate.aggcolumns(["all_text"], {"all_text": expression})["all_text"]
+            return combiner(values)
+
         for expression in ["group_concat(text order by text)", "group_concat(text, '|' order by text)"]:
             with self.subTest(expression=expression):
                 with self.assertRaisesRegex(SQLError, "not supported when combining partial results"):
-                    aggregate.groupconcat(expression, ["virus one", "virus two"])
+                    merge(expression, ["virus one", "virus two"])
 
         # A single partial value needs no merge and passes through unchanged.
-        self.assertEqual(aggregate.groupconcat("group_concat(text order by text)", ["virus one"]), "virus one")
+        self.assertEqual(merge("group_concat(text order by text)", ["virus one"]), "virus one")
 
     def testAggregateDefaultSortNull(self):
         """
