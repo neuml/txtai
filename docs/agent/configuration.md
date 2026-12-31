@@ -88,11 +88,13 @@ List of tools to supply to the agent. Supports the following configurations.
 
 A function tool takes the following dictionary fields.
 
-| Field       | Description              |
-|:------------|:-------------------------|
-| name        | name of the tool         |
-| description | tool description         |
-| target      | target method / callable |
+| Field       | Description                                            |
+|:------------|:-------------------------------------------------------|
+| name        | name of the tool                                       |
+| description | tool description                                       |
+| inputs      | dict of named inputs, each with a type and description |
+| output      | output type of the tool, defaults to `any`             |
+| target      | target method / callable                               |
 
 A function or callable method can also be directly supplied in the `tools` list. In this case, the fields are inferred from the method documentation.
 
