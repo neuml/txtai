@@ -232,7 +232,7 @@ class StreamingResponse:
 
     def __init__(self, pipeline, texts, stop, **kwargs):
         # Create streamer
-        self.stream = transformers.TextIteratorStreamer(pipeline.tokenizer, skip_prompt=True, skip_special_tokens=True, timeout=5)
+        self.stream = transformers.TextIteratorStreamer(pipeline.tokenizer, skip_prompt=True, skip_special_tokens=True, timeout=300)
         kwargs["streamer"] = self.stream
         kwargs["stop_strings"] = stop
 
