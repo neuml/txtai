@@ -349,8 +349,8 @@ class TestLLM(unittest.TestCase):
         def execute2(*args, **kwargs):
             yield from "<|channel|>final<|message|>you"
 
-    def execute3(*args, **kwargs):
-        yield from ["<think>test</think>", "\n\n", "you"]
+        def execute3(*args, **kwargs):
+            yield from ["<think>test</think>", "\n\n", "you"]
 
         model = LLM("hf-internal-testing/tiny-random-LlamaForCausalLM")
 
