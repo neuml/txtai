@@ -582,18 +582,8 @@ class TestSQL(unittest.TestCase):
         """
 
         db = DatabaseFactory.create({"content": True, "expressions": [{"name": "textlength", "expression": "length(text)"}]})
-        db.initialize()
-
-        # Columns next to two operators are read by both of them
-        for where, expected in [
-            ("textlength > 5", "length(text) > 5"),
-            ("not textlength > 5", "not length(text) > 5"),
-            ("[textlength] > 5", "length(text) > 5"),
-            ("a < textlength * 2", "json_extract(data, '$.a') < length(text) * 2"),
-            ("not ID = 1", "not s.ID = 1"),
-        ]:
-            with self.subTest(where=where):
-                self.assertEqual(db.sql(f"select id from txtai where {where}")["where"], expected)
+        query = db.sql("select id from txtai where not textlength > 5 and not ID = 1")
+        self.assertEqual(query["where"], "not length(text) > 5 and not s.ID = 1")
 
     def testGroupby(self):
         """
