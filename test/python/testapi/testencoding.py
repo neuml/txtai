@@ -16,10 +16,13 @@ import msgpack
 import numpy as np
 import PIL
 
+from fastapi import APIRouter, Response
+from fastapi.responses import PlainTextResponse
 from fastapi.testclient import TestClient
 
 from txtai.api import application
 from txtai.api.responses import JSONEncoder, JSONResponse, MessagePackResponse
+from txtai.api.route import EncodingAPIRoute
 
 # pylint: disable=C0411
 from utils import Utils
@@ -151,6 +154,15 @@ class TestEncoding(unittest.TestCase):
 
         # Test reading image
         self.assertIsInstance(PIL.Image.open(BytesIO(results[0]["object"])), PIL.Image.Image)
+
+        # Validate non-JSON responses are returned unchanged
+        router = APIRouter(route_class=EncodingAPIRoute)
+        router.add_api_route("/binary", lambda: Response(b"\xff\xfb\x90\x00"))
+        router.add_api_route("/text", lambda: PlainTextResponse("hello world"))
+        self.client.app.include_router(router)
+
+        self.assertEqual(self.client.get("/binary", headers={"Accept": "application/msgpack"}).content, b"\xff\xfb\x90\x00")
+        self.assertEqual(self.client.get("/text", headers={"Accept": "application/msgpack"}).text, "hello world")
 
     def testObjects(self):
         """
