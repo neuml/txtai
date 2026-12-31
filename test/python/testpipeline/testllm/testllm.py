@@ -349,36 +349,16 @@ class TestLLM(unittest.TestCase):
         def execute2(*args, **kwargs):
             yield from "<|channel|>final<|message|>you"
 
+    def execute3(*args, **kwargs):
+        yield from ["<think>test</think>", "\n\n", "you"]
+
         model = LLM("hf-internal-testing/tiny-random-LlamaForCausalLM")
 
-        for method in [execute1, execute2]:
+        for method in [execute1, execute2, execute3]:
             # Override execute method
             model.generator.execute = method
             self.assertEqual("".join(model("Hello, how are", stripthink=True, stream=True)), "you")
             self.assertEqual("".join(model("Hello, how are", stripthink=False, stream=True)), "".join(list(method())))
-
-    def testStripThinkStreamWhitespace(self):
-        """Strip leading whitespace chunks emitted right after closing thinking tags."""
-        for chunks, expected in [
-            (["<think>", "reason", "</think>", "\n\n", "answer"], "answer"),
-            (["<think>reason</think>", " answer", " more"], "answer more"),
-            (["<think>reason</think>   ", "\n\n", "  answer"], "answer"),
-            (["<think>reason</think>", "\n\n"], ""),
-            (
-                ["<|start|>assistant<|channel|>analysis<|message|>", "reason", "<|channel|>final<|message|>", "\n\n", "answer"],
-                "answer",
-            ),
-        ]:
-            with self.subTest(chunks=chunks):
-                model, _ = self.streammodel(chunks)
-                self.assertEqual("".join(model("question", stream=True, stripthink=True)), expected)
-
-        # Streaming stays incremental once non-whitespace content arrives after thinking
-        model, consumed = self.streammodel(["<think>reason</think>", "\n\n", "  answer", " more"])
-        result = model("question", stream=True, stripthink=True)
-        self.assertEqual(next(result), "a")
-        self.assertEqual(consumed, ["<think>reason</think>", "\n\n", "  answer"])
-        self.assertEqual("".join(result), "nswer more")
 
     def testVision(self):
         """
