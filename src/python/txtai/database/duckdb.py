@@ -7,7 +7,7 @@ import re
 
 from typing import get_type_hints
 from tempfile import TemporaryDirectory
-from weakref import WeakValueDictionary
+from uuid import uuid4
 
 # Conditional import
 try:
@@ -34,25 +34,13 @@ class DuckDB(Embedded):
     # Added to errors that abort the transaction
     FAILURE = "This error aborted the DuckDB transaction. Unsaved changes are lost and the transaction has been rolled back."
 
-    # All database instances
-    INSTANCES = WeakValueDictionary()
-
     def __init__(self, config):
         super().__init__(config)
 
         if not DUCKDB:
             raise ImportError('DuckDB is not available - install "database" extra to enable')
 
-        DuckDB.INSTANCES[id(self)] = self
-
-    def load(self, path):
-        # Call parent method with resolved path
-        super().load(self.realpath(path))
-
     def save(self, path):
-        # Resolve path, a database must have the same path in all instances
-        path = self.realpath(path)
-
         # Saving to the current path commits, which ends the transaction
         committed = self.path == path
 
@@ -62,20 +50,6 @@ class DuckDB(Embedded):
         # Start a new transaction, so that later changes are only persisted by the next save
         if committed:
             self.connection.begin()
-
-    def realpath(self, path):
-        """
-        Resolves the directory of a database path. The file isn't resolved, a save replaces a file that is a symbolic link.
-
-        Args:
-            path: path to database file
-
-        Returns:
-            resolved path
-        """
-
-        directory, name = os.path.split(path)
-        return os.path.join(os.path.realpath(directory), name)
 
     def execute(self, function, *args):
         try:
@@ -156,19 +130,13 @@ class DuckDB(Embedded):
         self.loadfunctions(self.connection)
 
     def copy(self, path):
-        # Close other instances using path. DuckDB connections share a database per path, even after the file is deleted.
-        for reference in DuckDB.INSTANCES.valuerefs():
-            database = reference()
-            if database is not None and database is not self and database.path == path:
-                database.close()
-
-        # Delete existing file, if necessary
-        if os.path.exists(path):
-            os.remove(path)
+        # Write to a new file. DuckDB connections share a database per path, connecting to path could return a database that is
+        # still open, even after the file is deleted.
+        temp = f"{path}.{uuid4()}"
 
         # Create database connection
         # pylint: disable=I1101
-        connection = duckdb.connect(path)
+        connection = duckdb.connect(temp)
 
         # List of tables
         tables = ["documents", "objects", "sections"]
@@ -196,9 +164,47 @@ class DuckDB(Embedded):
             # Sync data to database file
             connection.execute("CHECKPOINT")
 
+        # Replace existing file
+        connection = self.replace(connection, temp, path)
+
         # Enable implicit string-to-number casting and start transaction
         connection.execute("SET old_implicit_casting = true")
         connection.begin()
+
+        return connection
+
+    def replace(self, connection, temp, path):
+        """
+        Moves a new database file to path.
+
+        Args:
+            connection: connection to temp
+            temp: path to new database file
+            path: path to write database
+
+        Returns:
+            connection to path
+        """
+
+        try:
+            # Connection stays open. An open database that is replaced also keeps its file, same as with SQLite.
+            os.replace(temp, path)
+
+            # The write-ahead log has the temporary name, sync each commit to the database file
+            connection.execute("SET checkpoint_threshold = '0B'")
+        except PermissionError:
+            # Windows can't move open files
+            connection.close()
+            try:
+                os.replace(temp, path)
+            except PermissionError:
+                # Existing file is open, keep it
+                os.remove(temp)
+                raise
+
+            # pylint: disable=I1101
+            connection = duckdb.connect(path)
+            self.loadfunctions(connection)
 
         return connection
 
