@@ -38,6 +38,9 @@ class IVFSparse(ANN):
     See this link for more: https://github.com/facebookresearch/faiss/wiki/Faster-search
     """
 
+    # Budget one MiB of float32 scores per exact query batch
+    maxscores = 256 * 1024
+
     def __init__(self, config):
         super().__init__(config)
 
@@ -150,6 +153,12 @@ class IVFSparse(ANN):
 
         # Search with float32 queries
         queries = queries.astype(np.float32, copy=False)
+
+        # Score up to eight queries together on the same block. Keep large blocks on the per-query path.
+        if self.centroids is None and queries.ndim == 2 and queries.shape[0] > 1:
+            batchsize = self.maxscores // max(1, self.blocks[0].shape[0])
+            if batchsize > 1:
+                return self.batchscan(csr_matrix(queries), limit, min(batchsize, 8))
 
         # Calculate number of threads using a thread batch size of 32
         threads = queries.shape[0] // 32
@@ -308,6 +317,29 @@ class IVFSparse(ANN):
         indices, scores = np.take_along_axis(indices, order, axis=1), np.take_along_axis(scores, order, axis=1)
 
         return indices, scores
+
+    def batchscan(self, queries, limit, batchsize):
+        """
+        Scores exact queries in batches, resolving deleted positions once per search.
+
+        Args:
+            queries: sparse query matrix
+            limit: maximum results per query
+            batchsize: maximum queries per score matrix
+
+        Returns:
+            list of (id, score) results per query
+        """
+
+        ids, data = np.asarray(self.ids[0]), self.blocks[0]
+        deletes = np.flatnonzero(np.isin(ids, self.deletes)) if self.deletes else None
+
+        results = []
+        for offset in range(0, queries.shape[0], batchsize):
+            indices, scores = self.topn(queries[offset : offset + batchsize], data, limit, deletes)
+            results.extend(list(zip(ids[index].tolist(), score.tolist())) for index, score in zip(indices, scores))
+
+        return results
 
     def scan(self, query, limit, blockids):
         """
