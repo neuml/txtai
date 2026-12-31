@@ -133,6 +133,19 @@ class TestAnthropic(unittest.TestCase):
 
         self.assertEqual(response["content"][0]["text"], "Hello\nWorld")
 
+    def testMessagesEmpty(self):
+        """
+        Test a messages request when search or workflow returns no results
+        """
+
+        with patch.object(application.get(), "search", return_value=[]):
+            response = self.client.post("/v1/messages", json={"messages": [{"role": "user", "content": "no match"}], "model": "embeddings"}).json()
+            self.assertEqual(response["content"][0]["text"], "")
+
+        with patch.object(application.get(), "workflow", return_value=iter([])):
+            response = self.client.post("/v1/messages", json={"messages": [{"role": "user", "content": "Hello"}], "model": "echo"}).json()
+            self.assertEqual(response["content"][0]["text"], "")
+
     def testMessagesLatestMessage(self):
         """
         Test a messages request with multiple messages

@@ -55,7 +55,8 @@ def create(
 
     # Embeddings search, generation parameters don't apply
     elif model == "embeddings":
-        result = application.get().search(message, 1)[0]["text"]
+        results = application.get().search(message, 1)
+        result = results[0]["text"] if results else ""
 
     # Pipeline
     elif model in application.get().pipelines and model != "llm":
@@ -63,7 +64,8 @@ def create(
 
     # Workflow, generation parameters don't apply
     elif model in application.get().workflows:
-        result = list(application.get().workflow(model, [message]))[0]
+        results = list(application.get().workflow(model, [message]))
+        result = results[0] if results else ""
 
     # Default to running all messages through default LLM
     else:

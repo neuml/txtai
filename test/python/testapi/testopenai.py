@@ -155,6 +155,21 @@ class TestOpenAI(unittest.TestCase):
             self.assertEqual(response["choices"][0]["message"]["content"], "Hi")
             self.assertEqual(llm.call_args.args[0], nullmessages)
 
+    def testChatEmpty(self):
+        """
+        Test a chat completion when search or workflow returns no results
+        """
+
+        with patch.object(application.get(), "search", return_value=[]):
+            response = self.client.post(
+                "/v1/chat/completions", json={"messages": [{"role": "user", "content": "no match"}], "model": "embeddings"}
+            ).json()
+            self.assertEqual(response["choices"][0]["message"]["content"], "")
+
+        with patch.object(application.get(), "workflow", return_value=iter([])):
+            response = self.client.post("/v1/chat/completions", json={"messages": [{"role": "user", "content": "Hello"}], "model": "echo"}).json()
+            self.assertEqual(response["choices"][0]["message"]["content"], "")
+
     def testChatLatestMessage(self):
         """
         Test a chat completion with multiple messages
