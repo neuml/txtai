@@ -61,10 +61,15 @@ class Tabular(Pipeline):
 
         items = [data] if not isinstance(data, list) else data
 
-        # Combine all rows into single return element
-        results = []
-        dicts = []
+        # Process dictionaries together so they share columns and row indexes.
+        dicts = [item for item in items if isinstance(item, dict)]
+        rows = self.process(self.fromrecords(dicts)) if dicts else []
+        if len(dicts) == len(items):
+            return rows
 
+        # Each dictionary produces a text row and optionally a content row.
+        size = len(rows) // len(dicts) if dicts else 0
+        offset, results = 0, []
         for item in items:
             # Local CSV file
             if isinstance(item, str):
@@ -82,21 +87,13 @@ class Tabular(Pipeline):
                     raise ValueError(f"Invalid local file path or file not found: {item}")
 
             # Dict
-            if isinstance(item, dict):
-                dicts.append(item)
+            elif isinstance(item, dict):
+                results.extend(rows[offset : offset + size])
+                offset += size
 
             # List of dicts
             elif isinstance(item, list):
                 results.append(self.process(self.fromrecords(item)))
-
-        if dicts:
-            rows = self.process(self.fromrecords(dicts))
-
-            # A single dict input returns all of its rows, same as a single CSV file input
-            if not isinstance(data, list):
-                return rows
-
-            results.extend(rows)
 
         return results[0] if not isinstance(data, list) else results
 
