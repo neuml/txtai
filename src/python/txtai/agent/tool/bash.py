@@ -52,16 +52,18 @@ class BashTool(Tool):
             command: command arguments as a list
 
         Returns:
-            command output
+            command output, includes error messages
         """
 
         output = None
         if command and command[0] in self.allowed:
             try:
                 # Output isn't always valid UTF-8 (i.e. `head -c` can split a character), replace the bytes that can't be decoded
+                # Combine stdout and stderr into a single output stream
                 output = subprocess.run(
                     command,
-                    capture_output=True,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.STDOUT,
                     text=True,
                     encoding="utf-8",
                     errors="replace",

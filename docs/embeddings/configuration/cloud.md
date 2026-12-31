@@ -108,3 +108,10 @@ token: string|boolean
 ```
 
 Token to be used for the download. If set to True, the token will be read from the Hugging Face config folder.
+
+### private
+```yaml
+private: boolean
+```
+
+Creates the repository as private when it doesn't exist yet (defaults to true). Set to false to create a public repository. Existing repositories keep their current visibility.

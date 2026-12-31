@@ -108,6 +108,29 @@ class TestTools(unittest.TestCase):
         # Subprocess output must be decoded as UTF-8, not left to the locale's default encoding
         self.assertEqual(run.call_args.kwargs.get("encoding"), "utf-8")
 
+    def testToolsBashError(self):
+        """
+        Test bash tool returns error messages from failed commands
+        """
+
+        missing = os.path.join(tempfile.gettempdir(), "bashmissing.txt")
+        tool = ToolFactory.default("bash")
+
+        # Error must be returned, otherwise a missing file looks the same as an empty file
+        self.assertIn(missing, tool(["cat", missing]))
+
+        # Output is kept when only part of a command fails
+        path = os.path.join(tempfile.gettempdir(), "bashfound.txt")
+        with open(path, "w", encoding="utf-8") as output:
+            output.write("found")
+
+        output = tool(["cat", path, missing])
+        self.assertTrue(output.startswith("found"))
+        self.assertIn(missing, output)
+
+        # Commands that find nothing aren't errors
+        self.assertEqual(tool(["grep", "nomatch", path]), "")
+
     def testToolsBashInvalidEncoding(self):
         """
         Test bash tool returns command output that isn't valid UTF-8

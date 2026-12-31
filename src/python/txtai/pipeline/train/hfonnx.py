@@ -2,6 +2,8 @@
 Hugging Face Transformers ONNX export module
 """
 
+import os
+
 from collections import OrderedDict
 from io import BytesIO
 from itertools import chain
@@ -100,22 +102,27 @@ class HFOnnx(Tensors):
         """
 
         temp = None
-        if isinstance(output, BytesIO):
-            with NamedTemporaryFile(suffix=".quant", delete=False) as tmpfile:
-                temp = tmpfile.name
+        try:
+            if isinstance(output, BytesIO):
+                with NamedTemporaryFile(suffix=".quant", delete=False) as tmpfile:
+                    temp = tmpfile.name
 
-            with open(temp, "wb") as f:
-                f.write(output.getbuffer())
+                with open(temp, "wb") as f:
+                    f.write(output.getbuffer())
 
-            output = temp
+                output = temp
 
-        # Quantize model
-        quantize_dynamic(output, output, extra_options={"MatMulConstBOnly": False})
+            # Quantize model
+            quantize_dynamic(output, output, extra_options={"MatMulConstBOnly": False})
 
-        # Read file back to bytes if temp file was created
-        if temp:
-            with open(temp, "rb") as f:
-                output = f.read()
+            # Read file back to bytes if temp file was created
+            if temp:
+                with open(temp, "rb") as f:
+                    output = f.read()
+        finally:
+            # Delete temporary file, including when quantization fails
+            if temp and os.path.exists(temp):
+                os.remove(temp)
 
         return output
 
