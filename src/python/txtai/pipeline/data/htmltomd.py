@@ -194,6 +194,10 @@ class HTMLToMarkdown(Pipeline):
         # Apply emphasis and link formatting
         texts, separator = [], ""
         for x in items:
+            # Format links nested in inline elements, taking the element text below drops their targets
+            if x.name in ("b", "strong", "i", "em", "span"):
+                self.links(x)
+
             target, text = x if x.name else node, x.text
 
             if not text.strip():
@@ -233,6 +237,21 @@ class HTMLToMarkdown(Pipeline):
         text = text if node.name and text else text.strip()
 
         return text
+
+    def links(self, node):
+        """
+        Replaces links nested in a node with Markdown formatted links. Links without a target, links without text
+        and links in code are left as is.
+
+        Args:
+            node: input node
+        """
+
+        for link in node.find_all("a", href=True):
+            text, href = link.text, link["href"]
+            if text.strip() and href and not link.find_parent(("code", "pre")):
+                # Keep whitespace around the link text outside of the link
+                link.replace_with(text.replace(text.strip(), f"[{text.strip()}]({href})", 1))
 
     def header(self, node, article):
         """

@@ -429,6 +429,16 @@ class TestTextractor(unittest.TestCase):
             with self.subTest(html=html):
                 self.assertEqual(textractor(f"<html><body>{html}</body></html>"), expected)
 
+    def testHTMLNestedLinks(self):
+        """
+        Test links nested in inline elements keep their target
+        """
+
+        self.assertMarkdown("<p>See <b>all<a href='link'> docs</a></b> now.</p>", "See **all [docs](link)** now.")
+
+        # Links in code are plain text
+        self.assertMarkdown("<p>See <span><code><a href='link'>docs</a></code></span> now.</p>", "See docs now.")
+
     def testHTMLNestedTable(self):
         """
         Test a table nested in a cell stays in that cell and its rows are not repeated in the outer table
