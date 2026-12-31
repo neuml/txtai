@@ -230,39 +230,81 @@ class NumPy(MultiVector):
 
         # Encode queries and drop padded query tokens
         queries = self.encoder.flatten(self.encoder.encode(queries, "query"))
-        vectors, _, counts = queries
 
         # Skip empty document slots, rows of the remaining documents are contiguous
-        offsets = self.offsets
-        indices = np.flatnonzero(np.diff(offsets))
-        offsets = np.append(offsets[indices], offsets[-1])
-        lengths = np.diff(offsets)
+        indices = np.flatnonzero(np.diff(self.offsets))
+        offsets = np.append(self.offsets[indices], self.offsets[-1])
 
-        # Score whole documents in batches limited by padded rows
-        scores, positions, start = [], [], 0
-        rows = self.encoder.scansize // max(vectors.shape)
-        while start < len(indices):
-            end = max(np.searchsorted(offsets, offsets[start] + rows, side="right") - 1, start + 1)
-            padded = np.maximum.accumulate(lengths[start:end]) * np.arange(1, end - start + 1)
-            end = start + max(int(np.searchsorted(padded, rows, side="right")), 1)
-
-            # Stored rows are contiguous, scale similarities instead of dequantizing each row
-            first, last = offsets[start], offsets[end]
-            data = torch.as_tensor(self.tokens[first:last]).to(vectors)
-            scales = torch.as_tensor(self.scales[first:last]).to(vectors) / 127
-            scores.append(self.encoder.interact(queries, data, torch.from_numpy(offsets[start : end + 1] - first), scales))
-            positions.append(torch.arange(start, end, device=vectors.device).expand(len(counts), -1))
-            start = end
+        scores, positions = [], []
+        for start, end in self.batches(offsets, self.encoder.scansize // max(queries[0].shape)):
+            batch = self.interact(queries, offsets[start : end + 1])
+            scores.append(batch)
+            positions.append(torch.arange(start, end, device=batch.device).expand(len(batch), -1))
 
             # Merge with the top results of prior batches
             if limit:
-                top = torch.cat(scores, dim=1)
-                top = top.topk(min(limit, top.shape[1]))
-                scores, positions = [top.values], [torch.cat(positions, dim=1).gather(1, top.indices)]
+                scores, positions = self.merge(scores, positions, limit)
 
         scores, positions = torch.cat(scores, dim=1).cpu().numpy(), torch.cat(positions, dim=1).cpu().numpy()
         results = self.encoder.rank(scores, limit)
         return [[(int(indices[positions[x, index]]), score) for index, score in result] for x, result in enumerate(results)]
+
+    def batches(self, offsets, rows):
+        """
+        Splits documents into batches limited by padded rows. A batch has at least one document.
+
+        Args:
+            offsets: row boundaries of nonempty documents
+            rows: maximum padded rows per batch
+
+        Returns:
+            iterator of (start, end) document positions
+        """
+
+        lengths, start = np.diff(offsets), 0
+        while start < len(lengths):
+            # Limit by stored rows first, then by rows padded to the longest document
+            end = max(np.searchsorted(offsets, offsets[start] + rows, side="right") - 1, start + 1)
+            padded = np.maximum.accumulate(lengths[start:end]) * np.arange(1, end - start + 1)
+            end = start + max(int(np.searchsorted(padded, rows, side="right")), 1)
+
+            yield start, end
+            start = end
+
+    def interact(self, queries, offsets):
+        """
+        Computes MaxSim for a batch of contiguous documents.
+
+        Args:
+            queries: flattened queries
+            offsets: row boundaries of the documents
+
+        Returns:
+            score tensor with one row per query and one column per document
+        """
+
+        # Scale similarities instead of dequantizing each row
+        first, last = offsets[0], offsets[-1]
+        data = torch.as_tensor(self.tokens[first:last]).to(queries[0])
+        scales = torch.as_tensor(self.scales[first:last]).to(queries[0]) / 127
+        return self.encoder.interact(queries, data, torch.from_numpy(offsets - first), scales)
+
+    def merge(self, scores, positions, limit):
+        """
+        Merges batch results into the top results for each query.
+
+        Args:
+            scores: list of score tensors
+            positions: list of document position tensors
+            limit: maximum results per query
+
+        Returns:
+            (scores, positions) as single element lists
+        """
+
+        top = torch.cat(scores, dim=1)
+        top = top.topk(min(limit, top.shape[1]))
+        return [top.values], [torch.cat(positions, dim=1).gather(1, top.indices)]
 
     def unpack(self, indices, queries):
         """
