@@ -107,12 +107,6 @@ class Aggregate(SQL):
             # Match function names case-insensitively but keep the column name as returned
             name = expressions[column].lower()
 
-            # Normalize whitespace before GROUP_CONCAT's opening parenthesis without a regex
-            if name.startswith("group_concat"):
-                function, paren, args = name.partition("(")
-                if paren and function.strip() == "group_concat":
-                    name = f"group_concat({args}"
-
             if name.startswith(("count(", "sum(", "total(")):
                 aggregates[column] = sum
             elif name.startswith("max("):
@@ -121,82 +115,26 @@ class Aggregate(SQL):
                 aggregates[column] = partial(min, key=self.sortkey)
             elif name.startswith("avg("):
                 aggregates[column] = self.avg
-            elif name.startswith("group_concat("):
-                window, separator, error = self.groupconcatargs(expressions[column])
-                if not window:
-                    aggregates[column] = partial(self.groupconcat, separator, error)
+            elif name.startswith("group_concat") and name.partition("(")[0].strip() == "group_concat":
+                tokens, _ = self.tokenize(expressions[column])
+                if any(token.lower() == "over" for token in tokens):
+                    continue
+
+                valid = (
+                    len(tokens) in (4, 6)
+                    and name.startswith("group_concat(")
+                    and tokens[-1] == ")"
+                    and Token.iscolumn(tokens[2])
+                    and not Token.isdistinct(tokens[2])
+                    and (len(tokens) == 4 or (tokens[3] == "," and Token.isquoted(tokens[4]) and tokens[4].endswith(tokens[4][0])))
+                )
+                if not valid:
+                    raise SQLError("GROUP_CONCAT expression is not supported when combining partial results")
+
+                separator = tokens[4][1:-1].replace(tokens[4][0] * 2, tokens[4][0]) if len(tokens) == 6 else ","
+                aggregates[column] = separator.join
 
         return aggregates
-
-    def groupconcatargs(self, expression):
-        """
-        Resolves a GROUP_CONCAT expression once when building its partial combiner.
-
-        Args:
-            expression: GROUP_CONCAT select expression
-
-        Returns:
-            (window, separator, error) tuple. Window expressions return (True, None, None).
-            Otherwise separator is the resolved literal and error is any multi-partial merge error.
-        """
-
-        tokens, _ = self.tokenize(expression)
-        if any(token.lower() == "over" for token in tokens):
-            return True, None, None
-
-        # DISTINCT and inner ORDER BY cannot be reconstructed from partial strings.
-        distinct = any(Token.isdistinct(token) for token in tokens)
-        ordered = any(token.lower() == "order" and (Token.get(tokens, x + 1) or "").lower() == "by" for x, token in enumerate(tokens))
-        if distinct or ordered:
-            return False, None, "GROUP_CONCAT with DISTINCT or ORDER BY is not supported when combining partial results"
-
-        separator = ","
-        parens = brackets = 0
-        for x, token in enumerate(tokens):
-            if token == "(":
-                parens += 1
-            elif token == ")":
-                parens -= 1
-            elif token == "[":
-                brackets += 1
-            elif token == "]":
-                brackets -= 1
-            elif token == "," and parens == 1 and brackets == 0:
-                separator = Token.get(tokens, x + 1)
-                if not separator or not (separator.startswith(("'", '"')) and separator.endswith(separator[0])):
-                    return False, None, "GROUP_CONCAT separator must be a string literal to combine partial results"
-
-                nexttoken = Token.get(tokens, x + 2)
-                if nexttoken is None or (
-                    nexttoken != ")" and not (nexttoken.lower() == "order" and (Token.get(tokens, x + 3) or "").lower() == "by")
-                ):
-                    return False, None, "GROUP_CONCAT separator must be a string literal to combine partial results"
-
-                separator = separator[1:-1].replace(separator[0] * 2, separator[0])
-                break
-
-        return False, separator, None
-
-    def groupconcat(self, separator, error, values):
-        """
-        Combines partial GROUP_CONCAT values using pre-resolved expression parameters.
-
-        Args:
-            separator: literal separator resolved when building the combiner
-            error: multi-partial merge error resolved when building the combiner, or None
-            values: partial values to combine
-
-        Returns:
-            combined string
-        """
-
-        if len(values) == 1:
-            return values[0]
-
-        if error:
-            raise SQLError(error)
-
-        return separator.join(values)
 
     def avg(self, column, values, counts):
         """
