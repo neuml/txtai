@@ -22,6 +22,9 @@ class Token:
     # Functions that take a type name after an alias token, i.e. cast(a as integer)
     CAST = ["cast", "try_cast"]
 
+    # Aggregate functions, these collapse rows into a single row when there is no GROUP BY clause
+    AGGREGATES = ["avg", "count", "max", "min", "sum", "total"]
+
     # Default list of comparison operators
     OPERATORS = [
         "=",
@@ -86,6 +89,22 @@ class Token:
             return tokens[x]
 
         return None
+
+    @staticmethod
+    def isaggregate(tokens, x):
+        """
+        Checks if tokens[x] is an aggregate function call.
+
+        Args:
+            tokens: input tokens
+            x: current position
+
+        Returns:
+            True if tokens[x] is an aggregate function call, False otherwise
+        """
+
+        # True if an aggregate function name is followed by an open paren
+        return tokens[x].lower() in Token.AGGREGATES and Token.get(tokens, x + 1) == "("
 
     @staticmethod
     def isalias(tokens, x, alias):
