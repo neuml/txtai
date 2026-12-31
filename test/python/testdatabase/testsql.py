@@ -576,6 +576,15 @@ class TestSQL(unittest.TestCase):
         # The placeholder is unique per call, so a copy written into the query is left alone
         self.assertSql("where", prefix + "where a = 'x__ESCAPEDQUOTE__y'", "json_extract(data, '$.a') = 'x__ESCAPEDQUOTE__y'")
 
+    def testExpressions(self):
+        """
+        Test custom expressions and uppercase columns are only resolved once
+        """
+
+        db = DatabaseFactory.create({"content": True, "expressions": [{"name": "textlength", "expression": "length(text)"}]})
+        query = db.sql("select id from txtai where not textlength > 5 and not ID = 1")
+        self.assertEqual(query["where"], "not length(text) > 5 and not s.ID = 1")
+
     def testGroupby(self):
         """
         Test group by clauses

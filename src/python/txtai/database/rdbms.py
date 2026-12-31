@@ -167,7 +167,11 @@ class RDBMS(Database):
             return self.expressions[name]["expression"]
 
         # Name is already resolved, skip
-        if name.lower().startswith(self.jsonprefix().lower()) or any(f"s.{s}" == name for s in sections):
+        if name.lower().startswith(self.jsonprefix().lower()) or any(f"s.{s}" == name.lower() for s in sections):
+            return name
+
+        # Expression is already resolved, skip
+        if self.expressions and any(name == e["expression"] for e in self.expressions.values()):
             return name
 
         # Standard columns - need prefixes
