@@ -263,7 +263,7 @@ class TestLLM(unittest.TestCase):
         """
 
         response = StreamingResponse(Mock(), ["hello"], None)
-        self.assertIsNone(response.stream.timeout)
+        self.assertEqual(response.stream.timeout, 300)
 
     def testStripThink(self):
         """
