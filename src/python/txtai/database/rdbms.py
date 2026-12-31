@@ -7,6 +7,7 @@ import json
 
 from .base import Database
 from .schema import Statement
+from .sql.token import Token
 
 
 class RDBMS(Database):
@@ -204,7 +205,7 @@ class RDBMS(Database):
         where = query.get("where")
         groupby, having = query.get("groupby"), query.get("having")
         orderby, qlimit, offset = query.get("orderby"), query.get("limit"), query.get("offset")
-        similarity = query.get("similar")
+        similarity, aggregate = query.get("similar"), query.get("aggregate")
 
         # Select "indexid, score" when indexids is True
         if indexids:
@@ -228,15 +229,13 @@ class RDBMS(Database):
         # Default ORDER BY if not provided and similarity scores are available. Grouped and aggregate
         # rows don't have a single score. Window functions still return one row per input row.
         defaultorder = similarity and orderby is None and groupby is None
-        aggregate = False
-        if defaultorder:
+
+        # The parser flags plain aggregates. If its query-wide OVER check leaves that flag unset,
+        # check each call separately so mixed queries don't regain the default ordering.
+        if defaultorder and not aggregate:
             tokens, _ = self.sql.tokenize(select)
-            for x, token in enumerate(tokens):
-                if (
-                    token.lower() not in ("avg", "count", "group_concat", "max", "min", "sum", "total")
-                    or x + 1 >= len(tokens)
-                    or tokens[x + 1] != "("
-                ):
+            for x in range(len(tokens)):
+                if not Token.isaggregate(tokens, x):
                     continue
 
                 # Find this call's closing paren so OVER only applies to its own call.
@@ -247,8 +246,8 @@ class RDBMS(Database):
                     elif tokens[y] == ")":
                         parens -= 1
                         if parens == 0:
-                            if y + 1 == len(tokens) or tokens[y + 1].lower() != "over":
-                                aggregate = True
+                            nexttoken = Token.get(tokens, y + 1)
+                            aggregate = nexttoken is None or nexttoken.lower() != "over"
                             break
 
                 if aggregate:

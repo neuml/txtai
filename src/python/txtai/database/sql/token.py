@@ -23,7 +23,7 @@ class Token:
     CAST = ["cast", "try_cast"]
 
     # Aggregate functions, these collapse rows into a single row when there is no GROUP BY clause
-    AGGREGATES = ["avg", "count", "max", "min", "sum", "total"]
+    AGGREGATES = ["avg", "count", "group_concat", "max", "min", "sum", "total"]
 
     # Default list of comparison operators
     OPERATORS = [

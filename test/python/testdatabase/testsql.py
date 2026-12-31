@@ -129,6 +129,10 @@ class TestSQL(unittest.TestCase):
 
         aggregate = Aggregate()
 
+        # GROUP_CONCAT is an aggregate unless used as a window function
+        self.assertTrue(SQL()("select group_concat(text) from txtai")["aggregate"])
+        self.assertNotIn("aggregate", SQL()("select group_concat(text) over () from txtai"))
+
         query = "select group_concat(text) as all_text from txtai"
         results = [{"all_text": "virus one"}, {"all_text": "virus two"}]
         self.assertEqual(aggregate(query, results), [{"all_text": "virus one,virus two"}])
