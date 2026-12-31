@@ -474,6 +474,8 @@ class TestTextractor(unittest.TestCase):
         self.assertEqual(md("<body><h2>mc<sup>2</sup></h2></body>"), "\n## mc<sup>2</sup>")
         self.assertEqual(md("<body><table><tr><td>m<sup>2</sup></td></tr></table></body>"), "|m<sup>2</sup>|")
         self.assertEqual(md("<body><p>x<sup>i<sub>j</sub></sup></p></body>"), "x<sup>ij</sup>")
+        self.assertEqual(md("<body><p><i>10<sup>5</sup></i></p></body>"), "*10<sup>5</sup>*")
+        self.assertEqual(md("<body><blockquote><p>10<sup>5</sup></p></blockquote></body>"), "> 10<sup>5</sup>\n")
 
         # Code is kept as is
         self.assertEqual(md("<body><pre>a<sup>2</sup></pre></body>"), "```\na2\n```\n")
