@@ -199,6 +199,10 @@ class WordVectors(Vectors):
 
             raise
 
+        finally:
+            if recovery:
+                recovery.cleanup()
+
         return (ids, dimensions, batches, stream)
 
     def parallelbatch(self, pool, documents, output, checksums, recovery):

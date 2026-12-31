@@ -167,6 +167,10 @@ class Vectors:
 
             raise
 
+        finally:
+            if recovery:
+                recovery.cleanup()
+
         return (ids, dimensions, batches, stream)
 
     def vectors(self, documents, batchsize=500, checkpoint=None, buffer=None, dtype=None):
