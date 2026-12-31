@@ -107,6 +107,21 @@ class TestLLM(unittest.TestCase):
         self.assertEqual(generation([], 8, False, None, "auto", True), [])
         self.assertEqual(list(generation([], 8, True, None, "auto", True)), [])
 
+    def testEmptyChoices(self):
+        """
+        Test responses with empty or missing choices
+        """
+
+        generation = Generation()
+
+        chunks = [
+            {"choices": [{"delta": {"content": "Hello"}}]},
+            {"choices": []},
+            {"usage": {"total_tokens": 5}},
+        ]
+        self.assertEqual(list(generation.response(chunks)), ["Hello"])
+        self.assertEqual(list(generation.response([{"choices": []}])), [""])
+
     def testEmptyStream(self):
         """Return no output when the upstream stream is empty."""
         model, _ = self.streammodel([])

@@ -227,18 +227,21 @@ class Generation:
 
         streamed = False
         for chunk in result:
-            # Expects one of the following parameter paths
-            #  - text
-            #  - message.content
-            #  - delta.content
-            data = chunk["choices"][0]
-            text = data.get("text", data.get("message", data.get("delta")))
-            text = text if isinstance(text, str) else text.get("content")
+            # Skip chunks without choices (e.g. usage or content filter chunks)
+            choices = chunk.get("choices")
+            if choices:
+                # Expects one of the following parameter paths
+                #  - text
+                #  - message.content
+                #  - delta.content
+                data = choices[0]
+                text = data.get("text", data.get("message", data.get("delta")))
+                text = text if isinstance(text, str) else text.get("content")
 
-            # Yield result if there is text AND it's not leading stream whitespace
-            if text is not None and (streamed or text.strip()):
-                yield (text.lstrip() if not streamed else text)
-                streamed = True
+                # Yield result if there is text AND it's not leading stream whitespace
+                if text is not None and (streamed or text.strip()):
+                    yield (text.lstrip() if not streamed else text)
+                    streamed = True
 
         # Yield an empty result when no content was generated. This keeps one result per input.
         if not streamed:
