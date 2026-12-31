@@ -129,6 +129,21 @@ class TestExternal(unittest.TestCase):
         # Same output as the indexing path, which runs vectorize
         self.assertTrue(np.allclose(embeddings, self.model.vectorize(data, "data")))
 
+    def testPrecomputedZeroVector(self):
+        """
+        Test zero precomputed vectors stay zero instead of normalizing to NaN
+        """
+
+        data = [np.zeros(2, dtype=np.float32), np.array([3.0, 4.0], dtype=np.float32)]
+
+        # Zero row must not become NaN, non-zero rows normalize as before
+        embeddings = self.model.batchtransform([(None, x, None) for x in data])
+        self.assertTrue(np.all(np.isfinite(embeddings)))
+        self.assertTrue(np.allclose(embeddings, [[0.0, 0.0], [0.6, 0.8]]))
+
+        # Single zero vector through the indexing path
+        self.assertTrue(np.allclose(self.model.vectorize([data[0]], "data"), [[0.0, 0.0]]))
+
     def testPrecomputedOptions(self):
         """
         Test precomputed vectors are truncated and quantized the same way as encoded vectors
