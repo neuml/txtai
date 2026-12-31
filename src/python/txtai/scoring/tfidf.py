@@ -43,8 +43,12 @@ class TFIDF(Scoring):
         self.idf = {}
         self.avgidf = 0
 
-        # Tag boosting
+        # Tag boosting. tags is the filtered view used for boosting, tagcounts holds the
+        # raw counts so filtering doesn't lose counts across index/delete cycles and
+        # tagdocs records each document's tags so deletes can subtract them.
         self.tags = Counter()
+        self.tagcounts = Counter()
+        self.tagdocs = {}
 
         # Tokenizer, lazily loaded as needed
         self.tokenizer = None
@@ -87,6 +91,10 @@ class TFIDF(Scoring):
                     # Add tokens and tags to stats
                     self.addstats(tokens, tags)
 
+                    # Record tags for this document so a delete can subtract them
+                    if tags:
+                        self.tagdocs[uid] = tags
+
                 # Increment index
                 index = index + 1 if index is not None else None
 
@@ -104,7 +112,9 @@ class TFIDF(Scoring):
 
         # Subtract deleted document stats
         if documents:
-            self.deletestats(documents)
+            # Tags recorded at insert time for the deleted documents
+            tags = [self.tagdocs.pop(uid) for uid in dict.fromkeys(ids) if uid in self.tagdocs]
+            self.deletestats(documents, tags)
 
         # Delete from terms index
         if self.terms:
@@ -116,6 +126,16 @@ class TFIDF(Scoring):
                 self.index()
             else:
                 self.tokens, self.avgfreq, self.avgdl, self.avgidf, self.avgscore = 0, 0, 0, 0, 0
+
+                # No live terms remain, clear derived idf/tag state to match a fresh index
+                # (a fresh index with only empty documents has no idf or filtered tags).
+                # Clear idf in place as the terms index holds a reference to the same dict.
+                self.idf.clear()
+                self.tags = Counter()
+
+                # Clear cached term weights as index() isn't called on this path
+                if self.terms:
+                    self.terms.weights.cache_clear()
 
     def index(self, documents=None):
         # Call base method
@@ -132,8 +152,11 @@ class TFIDF(Scoring):
             # Calculate average document length in tokens
             self.avgdl = self.tokens / self.total
 
-            # Compute IDF scores
+            # Compute IDF scores. Rebuild in place so terms that no longer appear in any
+            # live document don't keep stale idf weights after a delete. Clear in place
+            # as the terms index holds a reference to the same dict.
             idfs = self.computeidf(np.array(list(self.docfreq.values())))
+            self.idf.clear()
             for x, word in enumerate(self.docfreq):
                 self.idf[word] = float(idfs[x])
 
@@ -143,8 +166,10 @@ class TFIDF(Scoring):
             # Calculate average score across index
             self.avgscore = self.score(self.avgfreq, self.avgidf, self.avgdl)
 
-            # Filter for tags that appear in at least 1% of the documents
-            self.tags = Counter({tag: number for tag, number in self.tags.items() if number >= self.total * 0.005})
+            # Filter for tags that appear in at least 0.5% of the documents. Derive the
+            # filtered view from the raw counts so counts below the threshold aren't
+            # lost across incremental index cycles.
+            self.tags = Counter({tag: number for tag, number in self.tagcounts.items() if number >= self.total * 0.005})
 
         # Index terms, if available
         if self.terms:
@@ -217,11 +242,18 @@ class TFIDF(Scoring):
         state = Serializer.load(path)
 
         # Convert to Counter instances
-        for key in ["docfreq", "wordfreq", "tags"]:
-            state[key] = Counter(state[key])
+        for key in ["docfreq", "wordfreq", "tags", "tagcounts"]:
+            if key in state:
+                state[key] = Counter(state[key])
 
         # Convert documents to dict
         state["documents"] = dict(state["documents"]) if state["documents"] else state["documents"]
+
+        # Convert per-document tags to dict. Indexes saved before tagcounts/tagdocs
+        # existed fall back to the filtered tag view as the raw counts.
+        state["tagdocs"] = dict(state["tagdocs"]) if state.get("tagdocs") else {}
+        if "tagcounts" not in state:
+            state["tagcounts"] = Counter(state["tags"])
 
         # Set parameters on this object
         self.__dict__.update(state)
@@ -243,6 +275,9 @@ class TFIDF(Scoring):
 
         # Update documents to tuples
         state["documents"] = list(state["documents"].items()) if state["documents"] else state["documents"]
+
+        # Update per-document tags to tuples
+        state["tagdocs"] = list(state["tagdocs"].items()) if state.get("tagdocs") else {}
 
         # Save scoring
         Serializer.save(state, path)
@@ -323,26 +358,32 @@ class TFIDF(Scoring):
 
         # Get list of unique tags
         if tags:
-            self.tags.update(tags.split())
+            self.tagcounts.update(tags.split())
 
         # Total document count
         self.total += 1
 
-    def deletestats(self, documents):
+    def deletestats(self, documents, tags=None):
         """
         Delete document tokens from stats.
 
         Args:
             documents: list of document token lists
+            tags: list of tag strings for the deleted documents
         """
 
         for tokens in documents:
             self.wordfreq.subtract(tokens)
             self.docfreq.subtract(set(tokens))
 
+        # Subtract deleted document tags from the raw tag counts
+        for tag in tags or []:
+            self.tagcounts.subtract(tag.split())
+
         # Clean up empty entries once for the whole batch
         self.wordfreq += Counter()
         self.docfreq += Counter()
+        self.tagcounts += Counter()
 
         if not self.terms:
             for tokens in documents:
