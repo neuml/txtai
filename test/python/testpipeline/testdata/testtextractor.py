@@ -253,6 +253,8 @@ class TestTextractor(unittest.TestCase):
         )
         self.assertEqual(textractor(html), "Functions\n\njson.dump(*obj*)\n\nSerialize obj\n\nTerm\n\nDefinition")
 
+        self.assertMarkdown("<dl><dt><code>get(id)</code></dt><dd><code>Document</code></dd></dl>", "`get(id)`\n`Document`")
+
     def testHTMLArticleListSpan(self):
         """
         Test article list items with text wrapped in inline elements

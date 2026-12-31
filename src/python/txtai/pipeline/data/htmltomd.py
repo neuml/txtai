@@ -104,7 +104,7 @@ class HTMLToMarkdown(Pipeline):
             return self.items(node, article)
 
         if node.name in ("code", "pre"):
-            # Code inside a paragraph, list item, table cell or heading is inline code, not a code block
+            # Code inside a paragraph, list item, definition term or description, table cell or heading is inline code, not a code block
             return f"`{node.text.strip()}`" if self.isinline(node) else self.code(node)
 
         if node.name == "table":
@@ -505,7 +505,7 @@ class HTMLToMarkdown(Pipeline):
 
     def isinline(self, node):
         """
-        Checks if node is an inline code node, a code element inside a paragraph, list item, table cell or heading.
+        Checks if a code element is inline based on its parent.
 
         Args:
             node: input node
@@ -514,7 +514,11 @@ class HTMLToMarkdown(Pipeline):
             True if node is an inline code node, False otherwise
         """
 
-        return node.name == "code" and node.parent is not None and (node.parent.name in ("p", "li", "td", "th", "a") or self.isheader(node.parent))
+        return (
+            node.name == "code"
+            and node.parent is not None
+            and (node.parent.name in ("p", "li", "dt", "dd", "td", "th", "a") or self.isheader(node.parent))
+        )
 
     def isheader(self, node):
         """
