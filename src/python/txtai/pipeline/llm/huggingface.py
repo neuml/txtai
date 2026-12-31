@@ -298,7 +298,8 @@ class SequencesPipeline(HFModel):
 
         results = []
         for text in self.generate(texts, **kwargs):
-            results.append({"generated_text": text})
+            # Query translation models such as t5-small-txtsql need this rule, same as Query.clean
+            results.append({"generated_text": text.replace("$=", "<=")})
 
         return results
 
