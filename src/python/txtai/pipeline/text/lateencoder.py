@@ -18,6 +18,9 @@ class LateEncoder(Pipeline):
     Computes similarity between query and list of text using a late interaction model.
     """
 
+    # Limits token values and similarities per scoring batch, a batch has at least one query and one document
+    scansize = 2**25
+
     def __init__(self, path=None, **kwargs):
         # Get device
         self.device = Models.device(Models.deviceid(kwargs.get("gpu", True)))
@@ -66,10 +69,7 @@ class LateEncoder(Pipeline):
         data = self.encode(texts, "data") if isinstance(texts[0], str) else texts
 
         # Compute maximum similarity score
-        scores = []
-        for q in queries:
-            scores.extend(self.score(q.unsqueeze(0), data, limit))
-
+        scores = self.score(queries, data, limit) if len(queries) else []
         return scores[0] if isinstance(query, str) else scores
 
     def encode(self, data, category):
@@ -113,18 +113,66 @@ class LateEncoder(Pipeline):
             NumPy score matrix with one row per query and one column per document
         """
 
+        # Split queries when a single document fills a batch
+        size = max(self.scansize // (data.shape[1] * queries.shape[1]), 1)
+        if len(queries) > size:
+            return np.concatenate([self.maxsim(batch, data) for batch in queries.split(size)])
+
+        queries = self.flatten(queries)
+        size = max(self.scansize // (data.shape[1] * max(queries[0].shape)), 1)
+        return torch.cat([self.interact(queries, batch) for batch in data.split(size)], dim=1).cpu().numpy()
+
+    def flatten(self, queries):
+        """
+        Joins the token vectors of all queries, dropping padded query tokens.
+
+        Args:
+            queries: padded query token vectors
+
+        Returns:
+            (token vectors, query index of each token vector, number of token vectors per query)
+        """
+
         # Padding rows are all zeros, true token rows are unit normalized
-        qmask, dmask = queries.abs().sum(axis=-1) > 0, data.abs().sum(axis=-1) > 0
+        mask = queries.abs().sum(axis=-1) > 0
+        owners, positions = mask.nonzero(as_tuple=True)
+        return queries[owners, positions], owners, mask.sum(axis=1, keepdim=True).clamp(min=1)
 
-        # Compute bulk dot product using einstein notation
-        scores = torch.einsum("ash,bth->abst", queries, data)
+    def interact(self, queries, data, offsets=None, scales=None):
+        """
+        Computes mean MaxSim for a batch of documents.
 
-        # Max score per query token, ignoring padded data tokens
-        scores = scores.masked_fill(~dmask[None, :, None, :], torch.finfo(scores.dtype).min).max(axis=-1).values
+        Documents are either padded token vectors or, when offsets are set, contiguous token rows without padding.
 
-        # Mean score over true query tokens, ignoring padded query tokens
-        scores = scores.masked_fill(~qmask[:, None, :], 0).sum(axis=-1) / qmask.sum(axis=-1, keepdim=True).clamp(min=1)
-        return scores.cpu().numpy()
+        Args:
+            queries: flattened queries
+            data: document token vectors
+            offsets: optional row boundaries, each document must have at least one row
+            scales: optional scale of each row
+
+        Returns:
+            score tensor with one row per query and one column per document
+        """
+
+        tokens, owners, counts = queries
+
+        # Similarity of each document token to each query token
+        scores = data @ tokens.T
+        if offsets is None:
+            # Ignore padded data tokens
+            scores = scores.masked_fill(~(data.abs().sum(axis=-1) > 0)[:, :, None], torch.finfo(scores.dtype).min)
+        else:
+            if scales is not None:
+                scores = scores * scales[:, None]
+
+            # Align rows by document, repeating the last row of shorter documents
+            positions = torch.arange(int(offsets.diff().max()), device=scores.device)
+            offsets = offsets.to(scores.device)
+            scores = scores[torch.minimum(offsets[:-1, None] + positions, offsets[1:, None] - 1)]
+
+        # Max score per document and query token, then mean score over the tokens of each query
+        scores = scores.amax(axis=1)
+        return scores.new_zeros((len(counts), len(scores))).index_add_(0, owners, scores.T) / counts
 
     def rank(self, scores, limit):
         """
