@@ -69,17 +69,21 @@ class Data:
                 for column in data.columns:
                     columns[column] = list(data[column])
             else:
-                # Iterable dicts. Materialize rows and use the union of keys so a row
-                # missing a key gets None in that column instead of shifting later
-                # rows into the wrong position.
-                rows = list(data)
-                for row in rows:
+                # Iterable dicts, consumed once so generators are not held as
+                # rows. A column first seen in a later row is backfilled with
+                # None for the rows before it, and a row missing a key gets
+                # None in that column, so later rows never shift into the
+                # wrong position.
+                count = 0
+                for row in data:
                     for column in row.keys():
                         if column not in columns:
-                            columns[column] = []
+                            columns[column] = [None] * count
 
-                for column in columns:
-                    columns[column] = [row.get(column) for row in rows]
+                    for column in columns:
+                        columns[column].append(row.get(column))
+
+                    count += 1
 
             # Process column-oriented data
             tokens = Tokens(fn(columns))
