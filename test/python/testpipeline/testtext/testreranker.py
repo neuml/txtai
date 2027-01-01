@@ -226,6 +226,27 @@ class TestReranker(unittest.TestCase):
             self.assertEqual(value.device.type, "cpu")
             self.assertTrue((value.abs().sum(dim=-1) > 0).all())
 
+    def testCacheMixedRecency(self):
+        """Keep a hit after a miss more recent than the miss."""
+
+        ranker = Reranker(self.embeddings, self.similarity, cache=2)
+        first, second, third = [{"id": i, "text": str(i)} for i in range(3)]
+        ranker.vectors([first, second], "model")
+        ranker.vectors([third, first], "model")
+        self.assertEqual([key[1] for key in ranker.cache], [2, 0])
+
+    def testCacheRepeatedMiss(self):
+        """Encode each new id/text pair once and restore every candidate position."""
+
+        ranker = Reranker(self.embeddings, self.similarity, cache=2)
+        first, changed, second = {"id": 1, "text": "a"}, {"id": 1, "text": "longer"}, {"id": 2, "text": "two"}
+        with patch.object(
+            self.similarity, "encode", side_effect=lambda texts, category: [torch.tensor([[len(text)], [0]]) for text in texts]
+        ) as encode:
+            batch = ranker.vectors([first, changed, first, second, changed], "model")
+            encode.assert_called_once_with(["a", "longer", "two"], "data")
+        self.assertEqual(batch.tolist(), [[[1]], [[6]], [[1]], [[3]], [[6]]])
+
     def testCacheShared(self):
         """Serialize cached rerankers that share a similarity pipeline on one lock."""
 
