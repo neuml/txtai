@@ -4,8 +4,6 @@ Tabular module
 
 import os
 
-from collections import deque
-
 # Conditional import
 try:
     import pandas as pd
@@ -69,34 +67,22 @@ class Tabular(Pipeline):
         if len(dicts) == len(items):
             return rows
 
-        records = deque(rows)
-
+        # A dictionary contributes its text and, if requested, its content.
+        records = iter(rows)
         results = []
         for item in items:
-            # Local CSV file
-            if isinstance(item, str):
-                _, extension = os.path.splitext(item)
-                extension = extension.replace(".", "").lower()
-
-                # Validate the path, applying safeopen confinement when enabled
-                # (raises IOError if the path is outside the safeopen directory)
-                # When safeopen is disabled this is a no-op.
-                path, exists = self.safeopen.valid(item)
-
-                if extension == "csv" and exists:
-                    results.append(self.process(self.fromcsv(path)))
-                else:
-                    raise ValueError(f"Invalid local file path or file not found: {item}")
-
-            # Dict
-            elif isinstance(item, dict):
-                results.append(records.popleft())
+            if isinstance(item, dict):
+                results.append(next(records))
                 if isinstance(self.content, list) or self.content:
-                    results.append(records.popleft())
-
-            # List of dicts
+                    results.append(next(records))
             elif isinstance(item, list):
                 results.append(self.process(self.fromrecords(item)))
+            elif isinstance(item, str):
+                path, exists = self.safeopen.valid(item)
+                if not exists or os.path.splitext(item)[1].lower() != ".csv":
+                    raise ValueError(f"Invalid local file path or file not found: {item}")
+
+                results.append(self.process(self.fromcsv(path)))
 
         return results if isinstance(data, list) else results[0]
 
