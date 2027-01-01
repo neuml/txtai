@@ -934,7 +934,7 @@ class TestGraph(unittest.TestCase):
 
         # Keywords within quotes are not parsed as clauses
         parse = query.parse("MATCH (A) WHERE SIMILAR(A, 'where to return, limit 5 skip 7') RETURN A ORDER BY A.score DESC SKIP 2 LIMIT 10")
-        self.assertEqual(parse["where"], "SIMILAR ( A , 'where to return, limit 5 skip 7' )")
+        self.assertEqual(parse["query"], "MATCH (A) WHERE __SIMILAR__0 RETURN A ORDER BY A.score DESC SKIP 2 LIMIT 10")
         self.assertEqual((parse["limit"], parse["offset"]), ("10", "2"))
         self.assertEqual(parse["similar"], [["where to return, limit 5 skip 7"]])
 

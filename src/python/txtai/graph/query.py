@@ -4,7 +4,6 @@ Query module
 
 import logging
 import re
-from shlex import shlex
 
 try:
     from grandcypher import GrandCypher
@@ -29,6 +28,9 @@ class Query:
 
     # Query pattern
     QUERY = re.compile(r"\s*match\s+.+\breturn\s+", re.DOTALL | re.IGNORECASE)
+
+    # Similar clause pattern
+    CLAUSE = re.compile(r"""\bsimilar\s*\((?:"[^"]*"|'[^']*'|[^)'"])+\)""", re.DOTALL | re.IGNORECASE)
 
     def __init__(self):
         """
@@ -92,64 +94,28 @@ class Query:
             parsed query as a dictionary
         """
 
-        # Parameters
-        where, offset, nodes, similar = None, None, [], []
+        # Parse query clauses with the SQL parser. Quoted text is a single token, so keywords within quotes are not read as clauses.
+        clauses = SQL()(f"SELECT id FROM txtai {query}")
+        similar = clauses.get("similar", [])
 
-        # Tokenize query. Quoted text is a single token, so keywords within quotes are not read as clauses.
-        tokens, positions = SQL().tokenize(query)
-        keywords = [token.lower() for token in tokens]
+        # Replace similar clauses with placeholders
+        for x in range(len(similar)):
+            query = Query.CLAUSE.sub(f"{Query.SIMILAR}{x}", query, count=1)
 
-        # Parse where clause
-        if "where" in positions and "return" in keywords[positions["where"] :]:
-            start = positions["where"] + 1
-            where = " ".join(tokens[start : keywords.index("return", start)])
-
-        # Parse limit clause
-        limit = self.number(keywords, "limit")
-
-        # Parse skip clause when results are ordered first by score desc. Graph results with no ORDER BY do not follow score order.
-        if "order" in positions:
-            start = positions["order"] + 2
-            if " ".join(keywords[start : start + 2]).endswith(".score desc"):
-                offset = self.number(keywords, "skip")
-
-        # Parse similar clauses
-        for x, match in enumerate(re.finditer(r"""similar\(((?:"[^"]*"|'[^']*'|[^)'"])+)\)""", query, flags=re.DOTALL | re.IGNORECASE)):
-            # Replace similar clause with placeholder
-            query = query.replace(match.group(0), f"{Query.SIMILAR}{x}")
-
-            # Parse similar clause parameters, commas inside quotes are kept
-            params = shlex(match.group(1), posix=True)
-            params.whitespace, params.whitespace_split = ",", True
-            params = [param.strip() for param in params]
-
-            nodes.append(params[0])
-            similar.append(params[1:])
+        # Parse skip when results are ordered first by score desc. Graph results with no ORDER BY do not follow score order.
+        # SKIP isn't a SQL clause, the SQL parser leaves it at the end of the ORDER BY clause.
+        skip = re.match(r"\w+\.score\s+desc\b.*\bskip\s+(\d+)", clauses["orderby"] or "", flags=re.DOTALL | re.IGNORECASE)
 
         # Return parsed query
         return {
             "query": query,
-            "where": where,
-            "limit": limit,
-            "offset": offset,
-            "scoreorder": offset is not None,
-            "nodes": nodes,
-            "similar": similar,
+            "where": clauses["where"],
+            "limit": clauses["limit"],
+            "offset": skip.group(1) if skip else None,
+            "scoreorder": skip is not None,
+            "nodes": [params[0] for params in similar],
+            "similar": [params[1:] for params in similar],
         }
-
-    def number(self, keywords, name):
-        """
-        Gets the number that follows a keyword.
-
-        Args:
-            keywords: lowercase query tokens
-            name: keyword name
-
-        Returns:
-            number as a string or None if not found
-        """
-
-        return next((value for keyword, value in zip(keywords, keywords[1:]) if keyword == name and value.isdigit()), None)
 
     def build(self, parse):
         """
