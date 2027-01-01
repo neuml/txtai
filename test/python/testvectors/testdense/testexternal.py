@@ -129,6 +129,18 @@ class TestExternal(unittest.TestCase):
         # Same output as the indexing path, which runs vectorize
         self.assertTrue(np.allclose(embeddings, self.model.vectorize(data, "data")))
 
+    def testPrecomputedOptions(self):
+        """
+        Test precomputed vectors are truncated and quantized the same way as encoded vectors
+        """
+
+        data = [np.array([0.3, -0.4, 0.5, 0.1], dtype=np.float32), np.array([-1.0, 2.0, 0.5, 3.0], dtype=np.float32)]
+
+        for config in [{"dimensionality": 2}, {"quantize": 8}, {"dimensionality": 2, "quantize": 1}]:
+            model = VectorsFactory.create({"method": "external", **config}, None)
+            embeddings = model.batchtransform([(None, x, None) for x in data])
+            self.assertTrue(np.array_equal(embeddings, model.vectorize(data, "data")), config)
+
     def testPrecomputedZeroVector(self):
         """
         Test zero precomputed vectors stay zero instead of normalizing to NaN
@@ -147,18 +159,6 @@ class TestExternal(unittest.TestCase):
         # Direct 1D normalize: zero vector stays zero, non-zero is unit length
         self.assertTrue(np.allclose(self.model.normalize(np.zeros(2, dtype=np.float32)), [0.0, 0.0]))
         self.assertTrue(np.allclose(self.model.normalize(np.array([3.0, 4.0], dtype=np.float32)), [0.6, 0.8]))
-
-    def testPrecomputedOptions(self):
-        """
-        Test precomputed vectors are truncated and quantized the same way as encoded vectors
-        """
-
-        data = [np.array([0.3, -0.4, 0.5, 0.1], dtype=np.float32), np.array([-1.0, 2.0, 0.5, 3.0], dtype=np.float32)]
-
-        for config in [{"dimensionality": 2}, {"quantize": 8}, {"dimensionality": 2, "quantize": 1}]:
-            model = VectorsFactory.create({"method": "external", **config}, None)
-            embeddings = model.batchtransform([(None, x, None) for x in data])
-            self.assertTrue(np.array_equal(embeddings, model.vectorize(data, "data")), config)
 
     def testQuantizeSimilarity(self):
         """
