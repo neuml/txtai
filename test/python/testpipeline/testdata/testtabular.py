@@ -254,6 +254,17 @@ class TestTabular(unittest.TestCase):
             self.assertEqual(rows[3][1]["id"], 2**53 + 1)
             self.assertIsNone(rows[5][1]["id"])
 
+    def testMixedOrder(self):
+        """
+        Keep dictionary rows and their content in order around nested batches
+        """
+
+        first, last = {"id": 1, "text": "first"}, {"id": 2, "text": "last"}
+        for content in (False, True, []):
+            tabular = Tabular("id", ["text"], content)
+            for middle in ([{"text": "middle"}], Utils.PATH + "/tabular.csv"):
+                self.assertEqual(tabular([first, middle, last]), tabular(first) + [tabular(middle)] + tabular(last))
+
     def testNoColumns(self):
         """
         Test creating text without specifying columns

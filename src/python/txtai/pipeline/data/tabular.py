@@ -61,44 +61,30 @@ class Tabular(Pipeline):
 
         items = [data] if not isinstance(data, list) else data
 
-        # Combine all rows into single return element
+        # Process dictionaries together so they share columns and row indexes.
+        dicts = [item for item in items if isinstance(item, dict)]
+        rows = self.process(self.fromrecords(dicts)) if dicts else []
+        if len(dicts) == len(items):
+            return rows
+
+        # A dictionary contributes its text and, if requested, its content.
+        records = iter(rows)
         results = []
-        dicts = []
-
         for item in items:
-            # Local CSV file
-            if isinstance(item, str):
-                _, extension = os.path.splitext(item)
-                extension = extension.replace(".", "").lower()
-
-                # Validate the path, applying safeopen confinement when enabled
-                # (raises IOError if the path is outside the safeopen directory)
-                # When safeopen is disabled this is a no-op.
-                path, exists = self.safeopen.valid(item)
-
-                if extension == "csv" and exists:
-                    results.append(self.process(self.fromcsv(path)))
-                else:
-                    raise ValueError(f"Invalid local file path or file not found: {item}")
-
-            # Dict
             if isinstance(item, dict):
-                dicts.append(item)
-
-            # List of dicts
+                results.append(next(records))
+                if isinstance(self.content, list) or self.content:
+                    results.append(next(records))
             elif isinstance(item, list):
                 results.append(self.process(self.fromrecords(item)))
+            elif isinstance(item, str):
+                path, exists = self.safeopen.valid(item)
+                if not exists or os.path.splitext(item)[1].lower() != ".csv":
+                    raise ValueError(f"Invalid local file path or file not found: {item}")
 
-        if dicts:
-            rows = self.process(self.fromrecords(dicts))
+                results.append(self.process(self.fromcsv(path)))
 
-            # A single dict input returns all of its rows, same as a single CSV file input
-            if not isinstance(data, list):
-                return rows
-
-            results.extend(rows)
-
-        return results[0] if not isinstance(data, list) else results
+        return results if isinstance(data, list) else results[0]
 
     def fromcsv(self, path):
         """
