@@ -300,8 +300,17 @@ class HTMLToMarkdown(Pipeline):
                     text += "\n"
                 newline = child.name in ("p", "div", "ul", "ol")
 
-            # Lists keep their markers, with one item per line
-            text += self.items(child, article) if child.name in ("ul", "ol") else child.text
+            if child.name in ("ul", "ol"):
+                # Lists keep their markers, with one item per line
+                text += self.items(child, article)
+            elif child.name and child.name != "pre":
+                # Keep whitespace that separates this element from the previous word, text formatting drops it
+                text += " " if child.text[:1].isspace() and text and not text[-1].isspace() else ""
+
+                # Format links, code and emphasis. Article text rules don't apply to quoted text.
+                text += self.text(child, False)
+            else:
+                text += child.text
 
         text = "\n".join(f"> {x}" for x in text.strip().split("\n"))
         return f"{text}\n\n" if self.paragraphs else f"{text}\n"
