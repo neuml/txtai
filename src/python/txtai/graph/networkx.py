@@ -157,12 +157,17 @@ class NetworkX(Graph):
         # Get community detection algorithm
         algorithm = config.get("algorithm")
 
+        # Run detection on a plain NetworkX graph. Some backends (e.g. the
+        # RDBMS grand dialect) are Graph subclasses that cannot be created
+        # with no arguments, which community algorithms may attempt.
+        graph = nx.Graph(self.backend)
+
         if algorithm == "greedy":
-            communities = greedy_modularity_communities(self.backend, weight="weight", resolution=config.get("resolution", 100))
+            communities = greedy_modularity_communities(graph, weight="weight", resolution=config.get("resolution", 100))
         elif algorithm == "lpa":
-            communities = asyn_lpa_communities(self.backend, weight="weight", seed=0)
+            communities = asyn_lpa_communities(graph, weight="weight", seed=0)
         else:
-            communities = self.louvain(config)
+            communities = self.louvain(config, graph)
 
         return communities
 
@@ -209,12 +214,14 @@ class NetworkX(Graph):
 
         return data
 
-    def louvain(self, config):
+    def louvain(self, config, graph=None):
         """
         Runs the Louvain community detection algorithm.
 
         Args:
             config: topic configuration
+            graph: graph to run detection on, defaults to a plain NetworkX
+                   copy of the backend (see communities)
 
         Returns:
             list of [ids] per community
@@ -224,7 +231,8 @@ class NetworkX(Graph):
         level = config.get("level", "best")
 
         # Run community detection
-        results = list(louvain_partitions(self.backend, weight="weight", resolution=config.get("resolution", 100), seed=0))
+        graph = graph if graph is not None else nx.Graph(self.backend)
+        results = list(louvain_partitions(graph, weight="weight", resolution=config.get("resolution", 100), seed=0))
 
         # Get partition level (first or best)
         return results[0] if level == "first" else results[-1]
