@@ -267,6 +267,10 @@ class TestPydantic(unittest.TestCase):
                 "limit": {"type": "integer", "description": "max results", "nullable": True},
                 "data": {"type": "any", "description": "any data"},
                 "order": {"type": "string", "description": "sort order", "enum": ["asc", "desc"]},
+                "identifier": {"type": ["integer", "string"], "description": "record id"},
+                "items": {"type": ["array", "array"], "description": "item lists"},
+                "mixed": {"type": ["string", "any"], "description": "mixed type"},
+                "empty": {"type": [], "description": "empty type"},
             }
         )
 
@@ -279,7 +283,11 @@ class TestPydantic(unittest.TestCase):
                     "limit": {"type": "integer", "description": "max results"},
                     "data": {"description": "any data"},
                     "order": {"type": "string", "enum": ["asc", "desc"], "description": "sort order"},
+                    "identifier": {"type": ["integer", "string"], "description": "record id"},
+                    "items": {"type": "array", "description": "item lists"},
+                    "mixed": {"description": "mixed type"},
+                    "empty": {"description": "empty type"},
                 },
-                "required": ["query", "data", "order"],
+                "required": ["query", "data", "order", "identifier", "items", "mixed", "empty"],
             },
         )
