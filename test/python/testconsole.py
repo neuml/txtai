@@ -131,6 +131,21 @@ class TestConsole(unittest.TestCase):
         self.assertIn("wins", self.command("feel good story"))
         self.assertIn("Taiwan", self.command("asia"))
 
+    def testHighlightEmpty(self):
+        """
+        Test .highlight command with rows that have no score or no text
+        """
+
+        console = Console()
+        console.app = self.embeddings
+        self.command(".highlight", console)
+
+        # Row with id = 0 is only matched by the SQL filter
+        output = self.command("select id, text, score from txtai where similar('feel good story', 1) or id = 0", console)
+        self.assertIn("confirmed virus cases", output)
+
+        self.assertEqual(console.render({"text": "", "score": 0.5, "tokens": []}, "text", ""), "")
+
     def testMarkup(self):
         """
         Test results with text that looks like console markup
