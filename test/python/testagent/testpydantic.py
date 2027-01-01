@@ -2,12 +2,15 @@
 Pydantic AI agent tests
 """
 
+import json
 import sys
 import unittest
 import warnings
 
+from enum import Enum
 from unittest.mock import patch
 
+from pydantic import BaseModel
 from pydantic_ai.exceptions import UsageLimitExceeded
 from pydantic_ai.messages import (
     ModelRequest,
@@ -179,6 +182,52 @@ class TestPydantic(unittest.TestCase):
         # Plain text answers are sent back to the LLM with validation feedback
         self.assertEqual(messages[1][2], {"role": "assistant", "content": "Five"})
         self.assertEqual(messages[1][3]["role"], "user")
+
+    def testPydanticOutputNested(self):
+        """
+        Test structured output with nested types describes the nested types in the system prompt
+        """
+
+        class Status(Enum):
+            """
+            Ticket status
+            """
+
+            OPEN = "open"
+            CLOSED = "closed"
+
+        class Customer(BaseModel):
+            """
+            Customer details
+            """
+
+            email: str
+
+        class Ticket(BaseModel):
+            """
+            Support ticket
+            """
+
+            status: Status
+            customer: Customer
+
+        agent = Agent(backend="pydantic", llm="hf-internal-testing/tiny-random-LlamaForCausalLM", max_steps=1, output_type=Ticket)
+
+        messages = []
+        response = 'Action:\n{"name": "final_result", "arguments": {"status": "open", "customer": {"email": "a@example.com"}}}'
+        agent.process.model.llm = lambda inputs, **kwargs: messages.append(inputs) or response
+
+        self.assertEqual(agent("Read the ticket"), Ticket(status=Status.OPEN, customer=Customer(email="a@example.com")))
+
+        # Each reference in the arguments has a definition
+        lines = messages[0][0]["content"].split("\n")
+        arguments = next(line for line in lines if line.startswith("  arguments: "))
+        self.assertIn('"#/$defs/Status"', arguments)
+        self.assertIn('"#/$defs/Customer"', arguments)
+
+        definitions = json.loads(next(line for line in lines if line.startswith("  $defs: "))[len("  $defs: ") :])
+        self.assertEqual(definitions["Status"]["enum"], ["open", "closed"])
+        self.assertEqual(list(definitions["Customer"]["properties"]), ["email"])
 
     def testPydanticSteps(self):
         """

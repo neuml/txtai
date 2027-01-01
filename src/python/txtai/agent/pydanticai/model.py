@@ -170,6 +170,11 @@ class PydanticModel(Model):
             lines.append(f"- {tool.name}: {tool.description or ''}")
             lines.append(f"  arguments: {json.dumps(tool.parameters_json_schema.get('properties', {}))}")
 
+            # Nested types (i.e. models and enums) are references to shared definitions
+            definitions = tool.parameters_json_schema.get("$defs")
+            if definitions:
+                lines.append(f"  $defs: {json.dumps(definitions)}")
+
         return "\n".join(lines)
 
     def parse(self, response):
