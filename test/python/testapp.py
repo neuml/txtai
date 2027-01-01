@@ -202,6 +202,16 @@ class TestApp(unittest.TestCase):
 
         self.assertEqual(calls, [("search", True), ("llm", False)] * 2 + [("search", True)])
 
+    def testRagDefaultSimilarity(self):
+        """An omitted similarity uses each application's embeddings without changing the config."""
+
+        config = {"embeddings": {"keyword": True, "content": True}, "rag": {"path": lambda prompts: prompts}}
+        apps = [Application(config), Application(config)]
+        self.assertNotIn("similarity", config["rag"])
+        for app in apps:
+            self.assertIs(app.pipelines["rag"].similarity.embeddings, app.embeddings)
+            app.embeddings.close()
+
     def testRagReranker(self):
         """
         Test a rag pipeline that uses the reranker pipeline as its similarity instance
@@ -226,6 +236,35 @@ class TestApp(unittest.TestCase):
         )
 
         self.assertIs(app.pipelines["rag"].similarity, app.pipelines["reranker"])
+
+    def testRagReusableConfig(self):
+        """A shared configuration resolves RAG references separately for each application."""
+
+        calls = []
+        tokenizer = str
+        config = {
+            "testapp.TestGenerator": {"calls": calls},
+            "testapp.TestRetriever": {"calls": calls},
+            "rag": {"path": "testapp.TestGenerator", "similarity": "testapp.TestRetriever", "tokenizer": tokenizer},
+        }
+        apps = [Application(config), Application(config)]
+
+        self.assertEqual(config["rag"], {"path": "testapp.TestGenerator", "similarity": "testapp.TestRetriever", "tokenizer": tokenizer})
+        for app in apps:
+            rag = app.pipelines["rag"]
+            self.assertIs(rag.model, app.pipelines["testapp.TestGenerator"])
+            self.assertIs(rag.similarity, app.pipelines["testapp.TestRetriever"])
+            self.assertIs(rag.tokenizer, tokenizer)
+            self.assertEqual(app.pipeline("rag", "question"), {"answer": "question context"})
+
+        self.assertIsNot(apps[0].pipelines["rag"].model, apps[1].pipelines["rag"].model)
+        self.assertIsNot(apps[0].pipelines["rag"].similarity, apps[1].pipelines["rag"].similarity)
+        self.assertEqual(calls, [("retrieve", ["question"]), ("generate", ["question context"])] * 2)
+
+        generator, retriever = TestGenerator(calls), TestRetriever(calls)
+        app = Application({"rag": {"path": generator, "similarity": retriever}})
+        self.assertIs(app.pipelines["rag"].model, generator)
+        self.assertIs(app.pipelines["rag"].similarity, retriever)
 
     def testReindexAutoId(self):
         """
@@ -288,6 +327,28 @@ class TestPipeline(Pipeline):
 
     def __init__(self, application):
         self.application = application
+
+
+class TestGenerator(Pipeline):
+    """Deterministic generator for application tests."""
+
+    def __init__(self, calls):
+        self.calls = calls
+
+    def __call__(self, prompts):
+        self.calls.append(("generate", prompts))
+        return prompts
+
+
+class TestRetriever(Pipeline):
+    """Deterministic retriever for application tests."""
+
+    def __init__(self, calls):
+        self.calls = calls
+
+    def __call__(self, queries, _limit):
+        self.calls.append(("retrieve", queries))
+        return [[{"id": "0", "text": "context", "score": 1.0}] for _ in queries]
 
 
 class TestStream:

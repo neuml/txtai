@@ -121,6 +121,9 @@ class Application:
             if pipeline in self.config:
                 config = self.config[pipeline] if self.config[pipeline] else {}
 
+                # Resolve extractor and RAG references without changing the input configuration
+                config = config.copy() if pipeline in ["extractor", "rag"] else config
+
                 # Add application reference, if requested
                 if "application" in config:
                     config["application"] = self
@@ -250,7 +253,7 @@ class Application:
             pipeline = self.pipelines.get(key)
             config = self.config.get(key)
 
-            if pipeline and config is not None and config["similarity"] is None:
+            if pipeline and config is not None and config.get("similarity") is None:
                 pipeline.similarity = LockedEmbeddings(self.embeddings, self.lock)
 
         # Attach embeddings to reranker
