@@ -105,6 +105,10 @@ class RDBMS(Database):
                     if isinstance(data, dict) and (self.text not in data or (keep and text and isinstance(data[self.text], str))):
                         data[self.text] = text
 
+                    # Objects are stored separately from the JSON data, add back for subindexes that index the object column
+                    if isinstance(data, dict) and self.encoder and obj:
+                        data[self.object] = self.encoder.decode(obj)
+
                     # Stream data if available, otherwise use section text
                     yield (uid, data if data else text, tags)
 
