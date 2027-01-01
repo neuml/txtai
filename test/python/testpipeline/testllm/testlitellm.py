@@ -119,3 +119,17 @@ class TestLiteLLM(unittest.TestCase):
 
         # Test vision
         self.assertEqual(model.isvision(), False)
+
+    @patch("txtai.pipeline.llm.litellm.api.completion")
+    def testNoChoices(self, completion):
+        """
+        Test streaming and standard responses that have no choices key
+        """
+
+        model = LLM("openai/gpt-4o")
+
+        completion.return_value = [{"choices": [{"delta": {"content": "blue"}}]}, {"usage": {"total_tokens": 5}}]
+        self.assertEqual(" ".join(model("The sky is", stream=True)), "blue")
+
+        completion.return_value = {"usage": {"total_tokens": 5}}
+        self.assertEqual(model("The sky is"), "")
