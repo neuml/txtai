@@ -662,6 +662,25 @@ class TestWorkflow(unittest.TestCase):
                         with open(path, encoding="utf-8") as result:
                             self.assertEqual(result.read(), name)
 
+    def testRetrieveMixedWorkflow(self):
+        """
+        Test that inline documents pass through alongside a retrieved file
+        """
+
+        with tempfile.TemporaryDirectory() as directory:
+            file = Path(directory) / "document.txt"
+            file.write_text("Local document", encoding="utf-8")
+            output = Path(directory) / "output"
+            document = {"text": "Inline document"}
+            tagged = ("id", {"text": "Tagged inline document"}, "tag")
+            workflow = Workflow([RetrieveTask(directory=output)])
+
+            results = list(workflow([str(file), document, tagged]))
+
+            retrieved = output / file.name
+            self.assertEqual(results, [str(retrieved), document, tagged])
+            self.assertEqual(retrieved.read_text(encoding="utf-8"), "Local document")
+
     def testRetrieveWorkflow(self):
         """
         Test a retrieve task
@@ -848,6 +867,22 @@ class TestWorkflow(unittest.TestCase):
 
         self.assertEqual(post.call_args.kwargs["json"], {"limit": 0, "stream": False, "text": "value", "query": "value"})
         self.assertEqual(params, {"limit": 0, "stream": False, "text": None, "query": ""})
+
+    def testStorageMixedWorkflow(self):
+        """
+        Test that inline documents pass through alongside files from a storage URL
+        """
+
+        with tempfile.TemporaryDirectory() as directory:
+            file = Path(directory) / "document.txt"
+            file.write_text("Stored document", encoding="utf-8")
+            document = {"text": "Inline document"}
+            tagged = ("id", {"text": "Tagged inline document"}, "tag")
+            workflow = Workflow([StorageTask()])
+
+            results = list(workflow([document, "local://" + directory, tagged]))
+
+            self.assertEqual(results, [document, str(file), tagged])
 
     def testStorageTaggedWorkflow(self):
         """

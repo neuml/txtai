@@ -43,6 +43,10 @@ class RetrieveTask(Task):
         self.safeinput = SafeOpen(headers, safeopen)
         self.safeoutput = SafeOpen(safeopen=directory if safeopen else safeopen, allowurl=False)
 
+    def accept(self, element):
+        # Only process string elements
+        return super().accept(element) and isinstance(element, str)
+
     def prepare(self, element):
         # Validate input element
         url, exists = self.safeinput.valid(element)
