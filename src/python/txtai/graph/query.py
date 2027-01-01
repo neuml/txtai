@@ -13,6 +13,8 @@ try:
 except ImportError:
     GRANDCYPHER = False
 
+from ..database.sql import SQL
+
 # Logging configuration
 logger = logging.getLogger(__name__)
 
@@ -91,27 +93,25 @@ class Query:
         """
 
         # Parameters
-        where, limit, offset, nodes, similar = None, None, None, [], []
+        where, offset, nodes, similar = None, None, [], []
 
-        # Mask quoted text, keywords within quotes aren't clauses. The masked query has the same length as the query.
-        masked = re.sub(r""""[^"]*"|'[^']*'""", lambda x: "_" * len(x.group(0)), query)
+        # Tokenize query. Quoted text is a single token, so keywords within quotes are not read as clauses.
+        tokens, positions = SQL().tokenize(query)
+        keywords = [token.lower() for token in tokens]
 
         # Parse where clause
-        match = re.search(r"where(.+?)return", masked, flags=re.DOTALL | re.IGNORECASE)
-        if match:
-            where = query[match.start(1) : match.end(1)].strip()
+        if "where" in positions and "return" in keywords[positions["where"] :]:
+            start = positions["where"] + 1
+            where = " ".join(tokens[start : keywords.index("return", start)])
 
         # Parse limit clause
-        match = re.search(r"limit\s+(\d+)", masked, flags=re.DOTALL | re.IGNORECASE)
-        if match:
-            limit = match.group(1)
+        limit = self.number(keywords, "limit")
 
         # Parse skip clause when results are ordered first by score desc. Graph results with no ORDER BY do not follow score order.
-        # Most queries have no SKIP, so check for the keyword before the regex.
-        if "skip" in masked.lower():
-            match = re.search(r"skip\s+(\d+)", masked, flags=re.DOTALL | re.IGNORECASE)
-            if match and re.search(r"order\s+by\s+\w+\.score\s+desc", masked, flags=re.DOTALL | re.IGNORECASE):
-                offset = match.group(1)
+        if "order" in positions:
+            start = positions["order"] + 2
+            if " ".join(keywords[start : start + 2]).endswith(".score desc"):
+                offset = self.number(keywords, "skip")
 
         # Parse similar clauses
         for x, match in enumerate(re.finditer(r"""similar\(((?:"[^"]*"|'[^']*'|[^)'"])+)\)""", query, flags=re.DOTALL | re.IGNORECASE)):
@@ -136,6 +136,20 @@ class Query:
             "nodes": nodes,
             "similar": similar,
         }
+
+    def number(self, keywords, name):
+        """
+        Gets the number that follows a keyword.
+
+        Args:
+            keywords: lowercase query tokens
+            name: keyword name
+
+        Returns:
+            number as a string or None if not found
+        """
+
+        return next((value for keyword, value in zip(keywords, keywords[1:]) if keyword == name and value.isdigit()), None)
 
     def build(self, parse):
         """
