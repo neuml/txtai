@@ -22,7 +22,18 @@ try:
 except ImportError:
     from mcp.server.fastmcp import FastMCP as MCPServer
 
-from mcp.types import ListToolsResult, Tool as MCPToolSchema
+from mcp.types import (
+    AudioContent,
+    BlobResourceContents,
+    CallToolResult,
+    EmbeddedResource,
+    ImageContent,
+    ListToolsResult,
+    ResourceLink,
+    TextContent,
+    TextResourceContents,
+    Tool as MCPToolSchema,
+)
 from txtai.agent.pydanticai.tool import PydanticTool
 from txtai.agent.smolagents import SmolagentsTool
 from txtai.agent.tool import MCPTool, ToolFactory
@@ -160,6 +171,66 @@ class TestMCP(unittest.TestCase):
 
         self.assertEqual([tool.name for tool in tools], ["first", "second", "third"])
         self.assertEqual(session.cursors, [None, "page2", "page3"])
+
+    def testToolsMCPResources(self):
+        """
+        Test MCP tools return resources, links and descriptions of binary data along with text
+        """
+
+        server = mcpserver()
+        status = TextContent(type="text", text="downloaded file")
+
+        # pylint: disable=W0612
+        @server.tool(description="Reads a file")
+        def read() -> CallToolResult:
+            resource = TextResourceContents(uri="repo://txtai/README.md", mimeType="text/plain", text="# txtai")
+            return CallToolResult(content=[status, EmbeddedResource(type="resource", resource=resource)])
+
+        @server.tool(description="Reads an empty file")
+        def empty() -> CallToolResult:
+            resource = TextResourceContents(uri="repo://txtai/empty.txt", text="")
+            return CallToolResult(content=[status, EmbeddedResource(type="resource", resource=resource)])
+
+        @server.tool(description="Links to a file")
+        def link() -> CallToolResult:
+            return CallToolResult(content=[status, ResourceLink(type="resource_link", name="README.md", uri="repo://txtai/README.md")])
+
+        @server.tool(description="Returns binary data")
+        def binary() -> CallToolResult:
+            return CallToolResult(
+                content=[
+                    ImageContent(type="image", data="AAAA", mimeType="image/png"),
+                    AudioContent(type="audio", data="AAAA", mimeType="audio/wav"),
+                    EmbeddedResource(type="resource", resource=BlobResourceContents(uri="repo://txtai/logo", blob="AAAA", mimeType="image/png")),
+                    EmbeddedResource(type="resource", resource=BlobResourceContents(uri="repo://txtai/data", blob="AAAA")),
+                ]
+            )
+
+        @server.tool(description="Fails with a resource")
+        def fail() -> CallToolResult:
+            resource = TextResourceContents(uri="repo://txtai/error.log", text="out of memory")
+            return CallToolResult(content=[EmbeddedResource(type="resource", resource=resource)], isError=True)
+
+        for app, path, transport in [(server.streamable_http_app(), "/mcp", "streamable-http"), (server.sse_app(), "/sse", "sse")]:
+            with self.subTest(transport=transport), Server(app) as port:
+                tools = {tool.name: tool for tool in ToolFactory.create({"tools": [f"http://127.0.0.1:{port}{path}"]})}
+
+                # Text of an embedded resource, such as a file
+                self.assertEqual(tools["read"](), "downloaded file\n# txtai")
+                self.assertEqual(tools["empty"](), "downloaded file\n")
+
+                # Links have the name and address of the resource
+                self.assertEqual(tools["link"](), "downloaded file\n[README.md](repo://txtai/README.md)")
+
+                # Binary data is described
+                self.assertEqual(
+                    tools["binary"]().split("\n"),
+                    ["[image: image/png]", "[audio: audio/wav]", "[resource: repo://txtai/logo image/png]", "[resource: repo://txtai/data]"],
+                )
+
+                # Errors have the same text
+                with self.assertRaisesRegex(RuntimeError, "out of memory"):
+                    tools["fail"]()
 
     def testToolsMCPStructured(self):
         """
