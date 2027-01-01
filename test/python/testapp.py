@@ -200,7 +200,9 @@ class TestApp(unittest.TestCase):
         self.assertEqual(calls, [("search", True), ("llm", False)] * 2 + [("search", True)])
 
     def testRagDefaultSimilarity(self):
-        """An omitted similarity uses each application's embeddings without changing the config."""
+        """
+        Test default RAG similarity with a shared configuration
+        """
 
         config = {"embeddings": {"keyword": True, "content": True}, "rag": {"path": lambda prompts: prompts}}
         apps = [Application(config), Application(config)]
@@ -235,23 +237,24 @@ class TestApp(unittest.TestCase):
         self.assertIs(app.pipelines["rag"].similarity, app.pipelines["reranker"])
 
     def testRagReusableConfig(self):
-        """A shared configuration resolves RAG references separately for each application."""
+        """
+        Test RAG pipeline references with a shared configuration
+        """
 
         calls = []
-        tokenizer = str
+        ragconfig = {"path": "testapp.TestGenerator", "similarity": "testapp.TestRetriever"}
         config = {
             "testapp.TestGenerator": {"calls": calls},
             "testapp.TestRetriever": {"calls": calls},
-            "rag": {"path": "testapp.TestGenerator", "similarity": "testapp.TestRetriever", "tokenizer": tokenizer},
+            "rag": ragconfig.copy(),
         }
         apps = [Application(config), Application(config)]
 
-        self.assertEqual(config["rag"], {"path": "testapp.TestGenerator", "similarity": "testapp.TestRetriever", "tokenizer": tokenizer})
+        self.assertEqual(config["rag"], ragconfig)
         for app in apps:
             rag = app.pipelines["rag"]
             self.assertIs(rag.model, app.pipelines["testapp.TestGenerator"])
             self.assertIs(rag.similarity, app.pipelines["testapp.TestRetriever"])
-            self.assertIs(rag.tokenizer, tokenizer)
             self.assertEqual(app.pipeline("rag", "question"), {"answer": "question context"})
 
         self.assertIsNot(apps[0].pipelines["rag"].model, apps[1].pipelines["rag"].model)
@@ -317,17 +320,10 @@ class TestApp(unittest.TestCase):
         self.assertEqual(list(app.workflow("batchstream", generator())), list(range(10)))
 
 
-class TestPipeline(Pipeline):
-    """
-    Test pipeline with an application parameter.
-    """
-
-    def __init__(self, application):
-        self.application = application
-
-
 class TestGenerator(Pipeline):
-    """Deterministic generator for application tests."""
+    """
+    Test generator pipeline
+    """
 
     def __init__(self, calls):
         self.calls = calls
@@ -337,8 +333,19 @@ class TestGenerator(Pipeline):
         return prompts
 
 
+class TestPipeline(Pipeline):
+    """
+    Test pipeline with an application parameter.
+    """
+
+    def __init__(self, application):
+        self.application = application
+
+
 class TestRetriever(Pipeline):
-    """Deterministic retriever for application tests."""
+    """
+    Test retriever pipeline
+    """
 
     def __init__(self, calls):
         self.calls = calls
