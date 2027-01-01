@@ -47,6 +47,17 @@ class TestSimilarity(unittest.TestCase):
         results = [r[0][0] for r in similarity(["Who won the lottery?", "Where did an iceberg collapse?"], self.data)]
         self.assertEqual(results, [4, 1])
 
+    def testCrossEncoderKwargs(self):
+        """
+        Test cross-encoder similarity model with additional keyword arguments
+        """
+
+        similarity = Similarity("cross-encoder/ms-marco-MiniLM-L-2-v2", crossencode=True)
+
+        # Truncate text longer than the model max length
+        uid = similarity("Who won the lottery?", ["Very long text " * 1000, self.data[4]], truncation=True)[0][0]
+        self.assertEqual(uid, 1)
+
     def testCrossEncoderLabels(self):
         """
         Test cross-encoder ranking with a multi-class model, restricted to a single label via labels
@@ -100,17 +111,6 @@ class TestSimilarity(unittest.TestCase):
         # Verify the same label is scored when requested by name and by id
         self.assertEqual(similarity(premise, texts, labels=["LABEL_1"]), expected)
         self.assertEqual(similarity(premise, texts, labels=["1"]), expected)
-
-    def testCrossEncoderKwargs(self):
-        """
-        Test cross-encoder similarity model with additional keyword arguments
-        """
-
-        similarity = Similarity("cross-encoder/ms-marco-MiniLM-L-2-v2", crossencode=True)
-
-        # Truncate text longer than the model max length
-        uid = similarity("Who won the lottery?", ["Very long text " * 1000, self.data[4]], truncation=True)[0][0]
-        self.assertEqual(uid, 1)
 
     def testCrossEncoderProbability(self):
         """
