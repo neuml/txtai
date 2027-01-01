@@ -154,15 +154,12 @@ class TestApp(unittest.TestCase):
         Test resolving application parameter
         """
 
-        app = Application(
-            """
-            testapp.TestPipeline:
-                application:
-        """
-        )
+        config = {"testapp.TestPipeline": {"application": None}}
+        apps = [Application(config), Application(config)]
 
-        # Check that application instance is not None
-        self.assertIsNotNone(app.pipelines["testapp.TestPipeline"].application)
+        self.assertIsNone(config["testapp.TestPipeline"]["application"])
+        for app in apps:
+            self.assertIs(app.pipelines["testapp.TestPipeline"].application, app)
 
     def testPipelineLock(self):
         """

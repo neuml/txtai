@@ -119,10 +119,8 @@ class Application:
         # Create pipelines
         for pipeline in pipelines:
             if pipeline in self.config:
-                config = self.config[pipeline] if self.config[pipeline] else {}
-
-                # Resolve extractor and RAG references without changing the input configuration
-                config = config.copy() if pipeline in ["extractor", "rag"] else config
+                # Resolve pipeline options without changing the input configuration
+                config = self.config[pipeline].copy() if self.config[pipeline] else {}
 
                 # Add application reference, if requested
                 if "application" in config:
