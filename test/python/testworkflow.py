@@ -493,6 +493,14 @@ class TestWorkflow(unittest.TestCase):
             task(elements)
         self.assertEqual(list(elements), [(1, 10), (2, 20)])
 
+    def testIteratorOutputs(self):
+        """
+        Test workflow with an action that returns an iterator
+        """
+
+        workflow = Workflow([Task(lambda x: map(str.upper, x))])
+        self.assertEqual(list(workflow(["hi", "bye"])), ["HI", "BYE"])
+
     def testIteratorSingleAction(self):
         """
         Test single-action and no-action tasks retain lazy iterator inputs
