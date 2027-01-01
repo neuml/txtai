@@ -251,7 +251,7 @@ class Translation(HFModel):
         rev = "main"
         api = huggingface_hub.hf_api.HfApi()
 
-        if path.startswith("Helsinki-NLP/") and not api.file_exists(path, "model.safetensors"):
+        if isinstance(path, str) and path.startswith("Helsinki-NLP/") and not api.file_exists(path, "model.safetensors"):
             for pr in api.get_repo_discussions(path, discussion_type="pull_request", discussion_status="open"):
                 if pr.author == "SFconvertbot" and "safetensors" in pr.title.lower():
                     rev = f"refs/pr/{pr.num}"

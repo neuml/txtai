@@ -112,6 +112,18 @@ class TestTranslation(unittest.TestCase):
         translation = self.translate(translation, "en")
         self.assertEqual(translation, text)
 
+    def testModelTuple(self):
+        """
+        Test a translation using a (model, tokenizer) tuple
+        """
+
+        _, model, tokenizer = self.translate.lookup("en", "es")
+        translate = Translation((model, tokenizer), findmodels=False)
+
+        # Validate translation text
+        translation = translate("This is a test translation into Spanish", "es", source="en")
+        self.assertEqual(translation, "Esta es una traducción de prueba al español")
+
     def testMultiline(self):
         """
         Test a translation with multiple lines
