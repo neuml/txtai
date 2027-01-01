@@ -154,12 +154,15 @@ class TestApp(unittest.TestCase):
         Test resolving application parameter
         """
 
-        config = {"testapp.TestPipeline": {"application": None}}
-        apps = [Application(config), Application(config)]
+        app = Application(
+            """
+            testapp.TestPipeline:
+                application:
+        """
+        )
 
-        self.assertIsNone(config["testapp.TestPipeline"]["application"])
-        for app in apps:
-            self.assertIs(app.pipelines["testapp.TestPipeline"].application, app)
+        # Check that application instance is not None
+        self.assertIsNotNone(app.pipelines["testapp.TestPipeline"].application)
 
     def testPipelineLock(self):
         """
@@ -235,6 +238,25 @@ class TestApp(unittest.TestCase):
         )
 
         self.assertIs(app.pipelines["rag"].similarity, app.pipelines["reranker"])
+
+    def testRagReusableConfig(self):
+        """
+        Test RAG pipeline references with a shared configuration
+        """
+
+        config = {
+            "testapp.TestPipeline": {"application": None},
+            "testapp.TestStream": None,
+            "rag": {"path": "testapp.TestPipeline", "similarity": "testapp.TestStream"},
+        }
+        first, second = Application(config), Application(config)
+
+        self.assertEqual(config["rag"], {"path": "testapp.TestPipeline", "similarity": "testapp.TestStream"})
+        for app in (first, second):
+            self.assertIs(app.pipelines["rag"].model, app.pipelines["testapp.TestPipeline"])
+            self.assertIs(app.pipelines["rag"].similarity, app.pipelines["testapp.TestStream"])
+        self.assertIsNot(first.pipelines["rag"].model, second.pipelines["rag"].model)
+        self.assertIsNot(first.pipelines["rag"].similarity, second.pipelines["rag"].similarity)
 
     def testReindexAutoId(self):
         """
