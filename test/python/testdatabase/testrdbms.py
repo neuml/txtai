@@ -1142,6 +1142,21 @@ class Common:
 
             embeddings.close()
 
+        def testSQLNonPositiveLimit(self):
+            """
+            Test SQL queries return no results for a nonpositive limit parameter
+            """
+
+            embeddings = Embeddings({"keyword": True, "content": self.backend})
+            embeddings.index(["apple", "banana", "cherry", "date"])
+
+            self.assertEqual(embeddings.search("select id from txtai", 0), [])
+            self.assertEqual(embeddings.search("select id from txtai", -1), [])
+            self.assertEqual(len(embeddings.search("select id from txtai limit 3", 0)), 3)
+            self.assertEqual(embeddings.search("select id from txtai limit 0", 3), [])
+
+            embeddings.close()
+
         def testSubindex(self):
             """
             Test subindex

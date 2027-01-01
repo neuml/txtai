@@ -235,8 +235,8 @@ class RDBMS(Database):
             query += " ORDER BY score DESC"
 
         # Apply query limit
-        if qlimit is not None or limit:
-            query += f" LIMIT {qlimit if qlimit else limit}"
+        if qlimit is not None or limit is not None:
+            query += f" LIMIT {qlimit if qlimit not in (None, '') else max(limit, 0) if isinstance(limit, (int, float)) else limit}"
 
             # Apply offset
             if offset is not None:
