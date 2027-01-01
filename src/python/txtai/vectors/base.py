@@ -554,7 +554,8 @@ class Vectors:
         # Guard against zero vectors, which would otherwise become NaNs
         if len(embeddings.shape) > 1:
             norms = np.linalg.norm(embeddings, axis=1)[:, np.newaxis]
-            embeddings /= np.where(norms == 0, 1, norms)
+            norms[norms == 0] = 1
+            embeddings /= norms
         else:
             norm = np.linalg.norm(embeddings)
             if norm:
