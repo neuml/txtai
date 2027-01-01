@@ -74,10 +74,11 @@ class PydanticModel(Model):
             ModelResponse
         """
 
-        _, parameters = self.prepare_request(model_settings, model_request_parameters)
+        settings, parameters = self.prepare_request(model_settings, model_request_parameters)
+        sampling = {key: settings[key] for key in ("temperature", "top_p") if settings and settings.get(key) is not None}
 
         # Build chat messages and run LLM inference
-        response = self.llm(self.messages(messages, parameters), maxlength=self.maxlength, stop=["Observation:"])
+        response = self.llm(self.messages(messages, parameters), maxlength=self.maxlength, stop=["Observation:"], **sampling)
 
         return ModelResponse(parts=[self.parse(response)], model_name=self.model_name)
 

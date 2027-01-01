@@ -22,7 +22,10 @@ from pydantic_ai.messages import (
 from pydantic_ai.models import ModelRequestParameters
 
 from txtai.agent import Agent
+from txtai.agent.pydanticai.process import PydanticProcess
 from txtai.agent.pydanticai.tool import PydanticTool
+from txtai.pipeline import LLM
+from txtai.pipeline.llm.generation import Generation
 
 
 class TestPydantic(unittest.TestCase):
@@ -179,6 +182,33 @@ class TestPydantic(unittest.TestCase):
         # Plain text answers are sent back to the LLM with validation feedback
         self.assertEqual(messages[1][2], {"role": "assistant", "content": "Five"})
         self.assertEqual(messages[1][3]["role"], "user")
+
+    def testPydanticSampling(self):
+        """
+        Test effective sampling settings reach the LLM generator
+        """
+
+        calls = []
+
+        class LocalGeneration(Generation):
+            """Deterministic local generator that records inference parameters."""
+
+            def stream(self, texts, maxlength, stream, stop, **kwargs):
+                calls.append({"maxlength": maxlength, "stop": stop, **kwargs})
+                yield "Hi"
+
+        generator = LocalGeneration("local")
+        llm = LLM.__new__(LLM)
+        llm.generator = generator
+        process = PydanticProcess(llm, [], model_settings={"temperature": 0.7, "top_p": 0.8, "seed": 19})
+        process.model.parameters(1024)
+
+        self.assertEqual(process.run("Hello"), "Hi")
+        self.assertEqual(calls[-1], {"maxlength": 1024, "stop": ["Observation:"], "temperature": 0.7, "top_p": 0.8})
+        self.assertEqual(process.run("Hello", model_settings={"temperature": 0.0, "top_p": 0.4}), "Hi")
+        self.assertEqual(calls[-1], {"maxlength": 1024, "stop": ["Observation:"], "temperature": 0.0, "top_p": 0.4})
+        self.assertEqual(process.run("Hello", model_settings={"temperature": None, "top_p": None}), "Hi")
+        self.assertEqual(calls[-1], {"maxlength": 1024, "stop": ["Observation:"]})
 
     def testPydanticSteps(self):
         """
