@@ -102,17 +102,16 @@ class Query:
         for x in range(len(similar)):
             query = Query.CLAUSE.sub(f"{Query.SIMILAR}{x}", query, count=1)
 
-        # Parse skip when results are ordered first by score desc. Graph results with no ORDER BY do not follow score order.
-        # SKIP isn't a SQL clause, the SQL parser leaves it at the end of the ORDER BY clause.
-        skip = re.match(r"\w+\.score\s+desc\b.*\bskip\s+(\d+)", clauses["orderby"] or "", flags=re.DOTALL | re.IGNORECASE)
+        # SKIP isn't a SQL clause, the SQL parser leaves it at the end of the ORDER BY clause
+        orderby, _, skip = (clauses["orderby"] or "").lower().partition(" skip ")
 
         # Return parsed query
         return {
             "query": query,
             "where": clauses["where"],
             "limit": clauses["limit"],
-            "offset": skip.group(1) if skip else None,
-            "scoreorder": skip is not None,
+            "offset": skip,
+            "scoreorder": orderby.split(",")[0].endswith(".score desc"),
             "nodes": [params[0] for params in similar],
             "similar": [params[1:] for params in similar],
         }
