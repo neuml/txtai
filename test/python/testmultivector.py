@@ -2,7 +2,6 @@
 Multi-vector module tests
 """
 
-import gc
 import os
 import sys
 import tempfile
@@ -552,7 +551,6 @@ class TestMultiVector(unittest.TestCase):
 
             # Delete keeps the earlier offsets and releases the replaced arrays
             embeddings.delete(["1"])
-            gc.collect()
             np.testing.assert_array_equal(offsets, expected)
             self.assertIsNone(tokens())
             self.assertIsNone(scales())
@@ -562,7 +560,6 @@ class TestMultiVector(unittest.TestCase):
             embeddings.save(directory)
             tokens, scales = weakref.ref(store.tokens), weakref.ref(store.scales)
             store.load(os.path.join(directory, "multivector"))
-            gc.collect()
             self.assertIsNone(tokens())
             self.assertIsNone(scales())
 
