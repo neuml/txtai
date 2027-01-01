@@ -22,8 +22,37 @@ class Token:
     # Functions that take a type name after an alias token, i.e. cast(a as integer)
     CAST = ["cast", "try_cast"]
 
+    # Aggregate functions, these collapse rows into a single row when there is no GROUP BY clause
+    AGGREGATES = ["avg", "count", "max", "min", "sum", "total"]
+
     # Default list of comparison operators
-    OPERATORS = ["=", "!=", "<>", ">", ">=", "<", "<=", "+", "-", "*", "/", "%", "||", "not", "between", "like", "is"]
+    OPERATORS = [
+        "=",
+        "==",
+        "!=",
+        "<>",
+        ">",
+        ">=",
+        "<",
+        "<=",
+        "+",
+        "-",
+        "*",
+        "/",
+        "%",
+        "||",
+        "not",
+        "between",
+        "like",
+        "is",
+        "glob",
+        "regexp",
+        "escape",
+        "collate",
+    ]
+
+    # Operator followed by a collation name, which is not a column, i.e. a collate nocase
+    COLLATE = ["collate"]
 
     # Default list of logic separators
     LOGIC_SEPARATORS = ["and", "or"]
@@ -33,6 +62,9 @@ class Token:
 
     # Default list of sort order operators
     SORT_ORDER = ["asc", "desc"]
+
+    # Nulls sort order modifiers, i.e. order by score nulls last
+    NULLS = ["nulls first", "nulls last"]
 
     # Default list of keyword literals
     LITERALS = ["true", "false", "null"]
@@ -59,6 +91,22 @@ class Token:
         return None
 
     @staticmethod
+    def isaggregate(tokens, x):
+        """
+        Checks if tokens[x] is an aggregate function call.
+
+        Args:
+            tokens: input tokens
+            x: current position
+
+        Returns:
+            True if tokens[x] is an aggregate function call, False otherwise
+        """
+
+        # True if an aggregate function name is followed by an open paren
+        return tokens[x].lower() in Token.AGGREGATES and Token.get(tokens, x + 1) == "("
+
+    @staticmethod
     def isalias(tokens, x, alias):
         """
         Checks if tokens[x] is an alias keyword.
@@ -75,14 +123,15 @@ class Token:
         prior = Token.get(tokens, x - 1)
         token = tokens[x]
 
-        # True if prior token is not a separator, grouping token, distinct token, conditional keyword or logic separator and current token is
-        # either a column token or quoted token. Conditional keywords open an expression, end closes it like ")".
+        # True if prior token is not a separator, grouping token, distinct token, operator, conditional keyword or logic separator and
+        # current token is either a column token or quoted token. Conditional keywords open an expression, end closes it like ")".
         return (
             alias
             and x > 0
             and not Token.isseparator(prior)
             and not Token.isgroupstart(prior)
             and not Token.isdistinct(prior)
+            and not Token.isoperator(prior)
             and not (Token.isconditional(prior) and prior.lower() != "end")
             and not Token.islogicseparator(prior)
             and (Token.iscolumn(token) or Token.isquoted(token))
@@ -148,6 +197,21 @@ class Token:
 
         # Token is a cast function
         return token and token.lower() in Token.CAST
+
+    @staticmethod
+    def iscollate(token):
+        """
+        Checks if token is a collate operator.
+
+        Args:
+            token: token to test
+
+        Returns:
+            True if this token is a collate operator, False otherwise
+        """
+
+        # Token is a collate operator
+        return token and token.lower() in Token.COLLATE
 
     @staticmethod
     def iscolumn(token):
@@ -279,6 +343,22 @@ class Token:
         return token and token.lower() in Token.LOGIC_SEPARATORS
 
     @staticmethod
+    def isnulls(tokens, x):
+        """
+        Checks if tokens[x] starts a nulls sort order modifier.
+
+        Args:
+            tokens: input tokens
+            x: current position
+
+        Returns:
+            True if tokens[x] and tokens[x + 1] are a nulls sort order modifier, False otherwise
+        """
+
+        # Nulls sort order modifier, i.e. nulls first or nulls last
+        return " ".join(tokens[x : x + 2]).lower() in Token.NULLS
+
+    @staticmethod
     def isoperator(token):
         """
         Checks if token is an operator token.
@@ -371,6 +451,31 @@ class Token:
 
         # Lowercase, replace and return
         return token.lower().replace("'", "").replace('"', "")
+
+    @staticmethod
+    def sortorder(clause):
+        """
+        Splits an order by clause into the expression and sort order.
+
+        Args:
+            clause: order by clause
+
+        Returns:
+            (expression, True if descending, True if NULLs sort last)
+        """
+
+        # Read nulls sort order modifier
+        nulls = None
+        if clause.lower().endswith((" nulls first", " nulls last")):
+            clause, _, nulls = clause.rsplit(None, 2)
+
+        # Read sort order
+        descending = clause.lower().endswith(" desc")
+        if descending or clause.lower().endswith(" asc"):
+            clause = clause.rsplit(None, 1)[0]
+
+        # NULLs sort first by default like in some databases (last when descending)
+        return clause.strip(), descending, nulls.lower() == "last" if nulls else descending
 
     @staticmethod
     def wrapspace(text, token):

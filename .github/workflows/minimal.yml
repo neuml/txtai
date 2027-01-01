@@ -1,10 +1,13 @@
 # GitHub Actions minimal build
 name: minimal
 
-on: ["push", "pull_request"]
+on:
+  push:
+    branches: [master]
+  pull_request:
 
 jobs:
-  deploy:
+  minimal:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code

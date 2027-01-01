@@ -7,7 +7,8 @@ import tempfile
 
 from unittest.mock import patch
 
-from scipy.sparse import random
+import numpy as np
+from scipy.sparse import csr_matrix, random
 
 from txtai.ann import SparseANNFactory
 
@@ -59,4 +60,18 @@ class TestPGSparse(SparseTest):
         self.assertEqual(ann.count(), 1)
 
         # Close ANN
+        ann.close()
+
+    def testTiedWeights(self):
+        """Keep the highest weights and fill the remaining slots when weights tie."""
+
+        ann = SparseANNFactory.create({"backend": "pgsparse", "dimensions": 1002, "pgsparse": {"url": "sqlite://"}})
+        weights = np.ones(1002, dtype=np.float32)
+        weights[-1] = 2
+        data = csr_matrix(weights.reshape(1, -1))
+        vector = ann.prepare(data)
+
+        self.assertEqual(list(vector.indices()), [*range(999), 1001])
+        self.assertEqual(list(vector.values()), [1] * 999 + [2])
+        self.assertEqual(data.nnz, 1002)
         ann.close()

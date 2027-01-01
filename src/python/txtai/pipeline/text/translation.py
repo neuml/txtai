@@ -175,8 +175,8 @@ class Translation(HFModel):
             list of translated text
         """
 
-        # Return original if already in target language
-        if source == target:
+        # Return original if already in target language or no text has content to translate
+        if source == target or not any(text.strip() for text in texts):
             return [(None, text) for text in texts] if showmodels else texts
 
         # Load model and tokenizer
@@ -202,22 +202,21 @@ class Translation(HFModel):
         # Decode translations
         translated = tokenizer.batch_decode(translated, skip_special_tokens=True)
 
-        # Combine translations - handle splits on large text from tokenizer
-        results, last = [], -1
+        # Combine translations - handle splits on newlines and large text from tokenizer
+        results = {}
         for x, i in enumerate(indices):
-            if i == last:
+            if i in results:
                 if showmodels:
                     # Concatenate text portion of (path, text) tuple
-                    prev = results[-1]
-                    results[-1] = (prev[0], prev[1] + translated[x])
+                    prev = results[i]
+                    results[i] = (prev[0], prev[1] + " " + translated[x])
                 else:
-                    results[-1] += translated[x]
+                    results[i] += " " + translated[x]
             else:
-                results.append((path, translated[x]) if showmodels else translated[x])
+                results[i] = (path, translated[x]) if showmodels else translated[x]
 
-            last = i
-
-        return results
+        # Return text without content (empty or only whitespace) as is
+        return [results[x] if x in results else (None, text) if showmodels else text for x, text in enumerate(texts)]
 
     def lookup(self, source, target):
         """
@@ -234,9 +233,31 @@ class Translation(HFModel):
         # Determine best translation model to use, load if necessary and return
         path = self.modelpath(source, target)
         if path not in self.models:
-            self.models[path] = self.load(path, "text2text-generation")
+            self.models[path] = self.load(path, "text2text-generation", use_safetensors=True, revision=self.revision(path))
 
         return (path,) + self.models[path]
+
+    def revision(self, path):
+        """
+        Finds an open safetensors PR for Helsinki-NLP models when missing from main.
+
+        Args:
+            path: model path
+
+        Returns:
+            revision string
+        """
+
+        rev = "main"
+        api = huggingface_hub.hf_api.HfApi()
+
+        if path.startswith("Helsinki-NLP/") and not api.file_exists(path, "model.safetensors"):
+            for pr in api.get_repo_discussions(path, discussion_type="pull_request", discussion_status="open"):
+                if pr.author == "SFconvertbot" and "safetensors" in pr.title.lower():
+                    rev = f"refs/pr/{pr.num}"
+                    break
+
+        return rev
 
     def modelpath(self, source, target):
         """

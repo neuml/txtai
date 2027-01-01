@@ -16,6 +16,15 @@ class TestModels(unittest.TestCase):
     Models tests.
     """
 
+    def testDevice(self):
+        """
+        Test the device method
+        """
+
+        # pylint: disable=E1101
+        self.assertEqual(Models.device("cpu"), torch.device("cpu"))
+        self.assertEqual(Models.device(torch.device("cpu")), torch.device("cpu"))
+
     @patch("torch.cuda.is_available")
     def testDeviceid(self, cuda):
         """
@@ -32,17 +41,15 @@ class TestModels(unittest.TestCase):
         # pylint: disable=E1101
         self.assertEqual(Models.deviceid(torch.device("cpu")), torch.device("cpu"))
 
+        # Test device strings
+        self.assertEqual(Models.deviceid("1"), 1)
+        self.assertEqual(Models.deviceid("-1"), -1)
+        self.assertEqual(Models.deviceid("cuda:1"), "cuda:1")
+        self.assertEqual(Models.device(Models.deviceid("cpu")), torch.device("cpu"))
+
         cuda.return_value = False
         self.assertEqual(Models.deviceid(True), -1)
         self.assertEqual(Models.deviceid(False), -1)
         self.assertEqual(Models.deviceid(0), -1)
         self.assertEqual(Models.deviceid(1), -1)
-
-    def testDevice(self):
-        """
-        Test the device method
-        """
-
-        # pylint: disable=E1101
-        self.assertEqual(Models.device("cpu"), torch.device("cpu"))
-        self.assertEqual(Models.device(torch.device("cpu")), torch.device("cpu"))
+        self.assertEqual(Models.deviceid("cuda:1"), -1)

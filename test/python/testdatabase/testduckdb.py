@@ -3,6 +3,7 @@ DuckDB module tests
 """
 
 import os
+import tempfile
 import unittest
 
 from txtai.database import SQLError
@@ -59,6 +60,72 @@ class TestDuckDB(Common.TestRDBMS):
             embeddings.search("select id from txtai where text = :x", parameters={"x": 1})
 
         self.assertIn("This error aborted the DuckDB transaction.", str(context.exception))
+        self.assertIn("the transaction has been rolled back", str(context.exception))
+
+        embeddings.close()
+
+    def testAbortedNoTransaction(self):
+        """
+        Test that a SQL error without an active transaction doesn't roll back anything
+        """
+
+        embeddings = Embeddings(keyword=True, content=self.backend)
+        embeddings.index([(0, "apple pie", None), (1, "banana bread", None)])
+
+        # End the active transaction, a failed statement outside of a transaction doesn't abort anything
+        embeddings.database.connection.commit()
+
+        with self.assertRaises(SQLError):
+            embeddings.search("select id from txtai where text = :x", parameters={"x": 1})
+
+        # Committed data is intact
+        self.assertEqual(embeddings.search("select id from txtai order by id"), [{"id": "0"}, {"id": "1"}])
+
+        embeddings.close()
+
+    def testAbortedRecover(self):
+        """
+        Test that an instance can be used again after a SQL error that aborts the transaction
+        """
+
+        index = os.path.join(tempfile.gettempdir(), f"embeddings.{self.backend}.recover")
+
+        embeddings = Embeddings(keyword=True, content=self.backend)
+        embeddings.index([(0, "apple pie", None), (1, "banana bread", None)])
+
+        # Commit data, then add an unsaved document
+        embeddings.save(index)
+        embeddings.upsert([(2, "cherry tart", None)])
+
+        with self.assertRaises(SQLError):
+            embeddings.search("select id from txtai where text = :x", parameters={"x": 1})
+
+        # Unsaved document is rolled back, committed data is intact
+        self.assertEqual(embeddings.search("select id from txtai order by id"), [{"id": "0"}, {"id": "1"}])
+
+        # Instance accepts new changes
+        embeddings.upsert([(3, "date cake", None)])
+        self.assertEqual(embeddings.search("select id from txtai order by id"), [{"id": "0"}, {"id": "1"}, {"id": "3"}])
+
+        embeddings.close()
+
+    def testAbortedUnsaved(self):
+        """
+        Test that an instance can be used again after a SQL error when the index was never saved
+        """
+
+        embeddings = Embeddings(keyword=True, content=self.backend)
+        embeddings.index([(0, "apple pie", None), (1, "banana bread", None)])
+
+        # Nothing was committed, so the rollback also removes the tables
+        with self.assertRaises(SQLError):
+            embeddings.search("select id from txtai where text = :x", parameters={"x": 1})
+
+        # Tables are recreated and the instance accepts new changes
+        self.assertEqual(embeddings.search("select id from txtai order by id"), [])
+
+        embeddings.upsert([(3, "date cake", None)])
+        self.assertEqual(embeddings.search("select id from txtai order by id"), [{"id": "3"}])
 
         embeddings.close()
 
@@ -90,6 +157,86 @@ class TestDuckDB(Common.TestRDBMS):
         result = embeddings.search("select textlength(text) length from txtai where id = 0", 1)[0]
 
         self.assertEqual(int(result["length"]), 39)
+
+    def testNumeric(self):
+        """
+        Test comparing JSON fields with numbers
+        """
+
+        embeddings = Embeddings(keyword=True, content=self.backend)
+        embeddings.index([{"id": "a", "text": "apple pie", "price": 3}, {"id": "b", "text": "banana bread", "price": 10}])
+
+        self.assertEqual(embeddings.search("select id from txtai where price > 5"), [{"id": "b"}])
+        self.assertEqual(embeddings.search("select id from txtai where price between 2 and 5"), [{"id": "a"}])
+
+        # Verify setting persists after save/copy
+        index = os.path.join(tempfile.gettempdir(), f"embeddings.{self.backend}.numeric")
+        embeddings.save(index)
+        self.assertEqual(embeddings.search("select id from txtai where price > 5"), [{"id": "b"}])
+
+        embeddings.close()
+
+    def testParameters(self):
+        """
+        Test bind parameters alongside string literals, quoted identifiers and type casts
+        """
+
+        embeddings = Embeddings(keyword=True, content=self.backend)
+        embeddings.index(
+            [
+                {"id": "0", "text": "hello :x world"},
+                {"id": "1", "text": "it's :x here"},
+            ]
+        )
+
+        # String literal containing :x must not be rewritten
+        self.assertEqual(
+            embeddings.search("select id from txtai where text = 'hello :x world' and id = :x", parameters={"x": "0"}),
+            [{"id": "0"}],
+        )
+
+        # LIKE pattern containing :x must not be rewritten
+        self.assertEqual(
+            embeddings.search("select id from txtai where text like '%:x%' and id = :x", parameters={"x": "1"}),
+            [{"id": "1"}],
+        )
+
+        # Quoted identifier containing :x must not be rewritten
+        self.assertEqual(
+            embeddings.search('select id as "id:x" from txtai where id = :x', parameters={"x": "0"}),
+            [{"id:x": "0"}],
+        )
+
+        # DuckDB :: type cast matching a parameter name must not be rewritten
+        self.assertEqual(
+            embeddings.database.formatargs(("select id::varchar from txtai where id = :varchar", {"varchar": "0"})),
+            ("select id::varchar from txtai where id = ?", ["0"]),
+        )
+
+        embeddings.close()
+
+    def testSaveTransaction(self):
+        """
+        Test changes made after a save are only persisted by the next save
+        """
+
+        index = os.path.join(tempfile.gettempdir(), f"embeddings.{self.backend}.transaction")
+
+        embeddings = Embeddings(keyword=True, content=self.backend)
+        embeddings.index([(0, "apple pie", None)])
+
+        # The second save commits to the current path
+        embeddings.save(index)
+        embeddings.save(index)
+
+        embeddings.upsert([(1, "banana bread", None)])
+        embeddings.close()
+
+        embeddings = Embeddings()
+        embeddings.load(index)
+
+        self.assertEqual(embeddings.search("select id from txtai"), [{"id": "0"}])
+        embeddings.close()
 
 
 def length(text):

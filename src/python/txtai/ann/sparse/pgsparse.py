@@ -51,8 +51,11 @@ class PGSparse(PGVector):
         # pgvector only allows 1000 non-zero values for sparse vectors
         # Trim to top 1000 values, if necessary
         if data.count_nonzero() > 1000:
-            value = -np.sort(-data[0, :].data)[1000]
-            data.data = np.where(data.data > value, data.data, 0)
+            data = data.copy()
+            data.eliminate_zeros()
+            # Keep the smallest column ids when weights tie at the cutoff
+            order = np.lexsort((data.indices, -data.data))
+            data.data[order[1000:]] = 0
             data.eliminate_zeros()
 
         # Wrap as sparse vector

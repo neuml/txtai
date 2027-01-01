@@ -4,7 +4,8 @@ Database module
 
 import logging
 import re
-import types
+
+from types import BuiltinFunctionType, FunctionType, MethodType
 
 from .encoder import EncoderFactory
 from .sql import SQL, SQLError, Token
@@ -276,8 +277,8 @@ class Database:
                 if isinstance(fn, dict):
                     name, argcount, fn, deterministic = (fn.get("name"), fn.get("argcount", -1), fn["function"], fn.get("deterministic"))
 
-                # Determine if this is a callable object or a function
-                if not isinstance(fn, types.FunctionType) and hasattr(fn, "__call__"):
+                # Determine if this is a callable object or a function. Methods and builtins are named by their own name.
+                if not isinstance(fn, (BuiltinFunctionType, FunctionType, MethodType)) and hasattr(fn, "__call__"):
                     name = name if name else fn.__class__.__name__.lower()
                     fn = fn.__call__
                 else:

@@ -69,7 +69,7 @@ class HFLLM(HFPipeline):
             text: text|list
             prefix: optional prefix to prepend to text elements
             maxlength: maximum sequence length
-            workers: number of concurrent workers to use for processing data, defaults to None
+            workers: number of concurrent workers to use for processing data, defaults to 0
             stream: stream response if True, defaults to False
             stop: list of stop strings
             kwargs: additional generation keyword arguments
@@ -124,7 +124,7 @@ class HFLLM(HFPipeline):
         Args:
             texts: input texts
             maxlength: maximum sequence length
-            workers: number of concurrent workers to use for processing data, defaults to None
+            workers: number of concurrent workers to use for processing data, defaults to 0
             stop: list of stop strings
             kwargs: additional generation keyword arguments
 
@@ -160,8 +160,9 @@ class HFLLM(HFPipeline):
                 self.pipeline.tokenizer.pad_token_id = tokenid
                 self.pipeline.tokenizer.padding_side = "left"
 
-        # Set tokenizer when stop strings is set
+        # Set stop strings and the tokenizer they require
         if stop:
+            defaults["stop_strings"] = stop
             defaults["tokenizer"] = self.pipeline.tokenizer
 
         return [texts], {**defaults, **kwargs}
@@ -231,12 +232,24 @@ class StreamingResponse:
 
     def __init__(self, pipeline, texts, stop, **kwargs):
         # Create streamer
-        self.stream = transformers.TextIteratorStreamer(pipeline.tokenizer, skip_prompt=True, skip_special_tokens=True, timeout=5)
+        self.stream = transformers.TextIteratorStreamer(pipeline.tokenizer, skip_prompt=True, skip_special_tokens=True, timeout=300)
         kwargs["streamer"] = self.stream
         kwargs["stop_strings"] = stop
 
+        def generate():
+            try:
+                pipeline(texts, **kwargs)
+            except Exception as error:  # pylint: disable=broad-exception-caught
+                if self.closed:
+                    raise
+
+                # Wake a caller waiting for the failed prompt's end marker.
+                self.error = error
+                self.stream.text_queue.put(self.stream.stop_signal)
+
         # Create thread
-        self.thread = Thread(target=pipeline, args=[texts], kwargs=kwargs)
+        self.closed, self.error = False, None
+        self.thread = Thread(target=generate)
 
         # Store number of inputs
         self.length = len(texts)
@@ -250,6 +263,14 @@ class StreamingResponse:
     def __iter__(self):
         for _ in range(self.length):
             yield from self.stream
+            # A later prompt may already have buffered text.
+            if self.error is not None and self.stream.text_queue.empty():
+                break
+
+        self.closed = True
+        if self.error is not None:
+            error, self.error = self.error, None
+            raise error
 
 
 class SequencesPipeline(HFModel):
@@ -277,7 +298,8 @@ class SequencesPipeline(HFModel):
 
         results = []
         for text in self.generate(texts, **kwargs):
-            results.append({"generated_text": text})
+            # Query translation models such as t5-small-txtsql need this rule, same as Query.clean
+            results.append({"generated_text": text.replace("$=", "<=")})
 
         return results
 
@@ -293,11 +315,18 @@ class SequencesPipeline(HFModel):
             generated output
         """
 
-        # Tokenize inputs
-        tokens = self.tokenizer(inputs, truncation=kwargs.pop("truncation", False), return_tensors="pt").to(self.device)
+        # Run one input at a time by default, same as Transformers pipelines
+        size, truncation = kwargs.pop("batch_size", 1), kwargs.pop("truncation", False)
 
-        # Generate outputs
-        outputs = self.model.generate(**tokens, **kwargs)
+        results = []
+        for batch in self.batch(inputs, size):
+            # Tokenize inputs, only pad when there are multiple inputs since not all tokenizers have a pad token
+            tokens = self.tokenizer(batch, padding=len(batch) > 1, truncation=truncation, return_tensors="pt").to(self.device)
 
-        # Decode and return
-        return [self.tokenizer.decode(x, skip_special_tokens=True) for x in outputs]
+            # Generate outputs
+            outputs = self.model.generate(**tokens, **kwargs)
+
+            # Decode outputs
+            results.extend(self.tokenizer.decode(x, skip_special_tokens=True) for x in outputs)
+
+        return results

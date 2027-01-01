@@ -63,30 +63,42 @@ The LLM pipeline automatically detects the underlying LLM framework. This can al
 - [Hugging Face Transformers](https://github.com/huggingface/transformers)
 - [llama.cpp](https://github.com/abetlen/llama-cpp-python)
 - [LLM APIs via LiteLLM](https://github.com/BerriAI/litellm)
+- [OpenAI and OpenAI-compatible APIs via the OpenAI client](https://github.com/openai/openai-python)
 - [LiteRT-LM](https://ai.google.dev/edge/litert-lm)
 - [OpenCode server](https://github.com/anomalyco/opencode)
 
 `llama.cpp` and `LiteRT-LM` support both local and remote file paths on the HF Hub.
 
+See the [llama-cpp-python documentation](https://llama-cpp-python.readthedocs.io/en/latest/api-reference/#llama_cpp.Llama) for the options available with `llama.cpp` models.
+
 See the [LiteLLM documentation](https://litellm.vercel.app/docs/providers) for the options available with LiteLLM models.
 
-See the [OpenCode documentation](https://opencode.ai/docs/server/) for more on how to integrate the LLM pipeline with a running OpenCode instance.
+The OpenAI method works with the OpenAI API and any OpenAI-compatible endpoint. Client parameters such as `api_key` and `base_url` configure the client, all other parameters are passed to the API call.
+
+See the [OpenCode documentation](https://opencode.ai/docs/server/) for more on how to integrate the LLM pipeline with a running OpenCode instance. Each call starts a new OpenCode session by default. Set `session=True` to keep a single session for all calls, such as when OpenCode works like an agent. With an API service, this shares the conversation between all clients.
 
 ```python
 from txtai import LLM
 
 # Transformers
-llm = LLM("openai/gpt-oss-20b")
-llm = LLM("openai/gpt-oss-20b", method="transformers")
+llm = LLM("thinkingmachines/Inkling-2-Mini")
+llm = LLM("thinkingmachines/Inkling-2-Mini", method="transformers")
 
 # llama.cpp
-llm = LLM("unsloth/gpt-oss-20b-GGUF/gpt-oss-20b-Q4_K_M.gguf")
-llm = LLM("unsloth/gpt-oss-20b-GGUF/gpt-oss-20b-Q4_K_M.gguf",
+llm = LLM("unsloth/Inkling-2-Mini-GGUF/Inkling-2-Mini-UD-Q4_K_M.gguf")
+llm = LLM("unsloth/Inkling-2-Mini-GGUF/Inkling-2-Mini-UD-Q4_K_M.gguf",
            method="llama.cpp")
 
 # LiteLLM
-llm = LLM("ollama/gpt-oss")
-llm = LLM("ollama/gpt-oss", method="litellm")
+llm = LLM("ollama/inkling-2-mini")
+llm = LLM("ollama/inkling-2-mini", method="litellm")
+
+# OpenAI client
+llm = LLM("openai/gpt-6-luna", method="openai")
+llm = LLM("inkling-2-mini", method="openai",
+          base_url="http://localhost:11434/v1", api_key="ollama")
+llm = LLM("default", method="openai",
+          base_url="http://localhost:8000/v1", api_key="rapid-mlx")
 
 # LiteRT-LM
 llm = LLM(
@@ -98,19 +110,21 @@ llm = LLM(
 )
 
 # Custom Ollama endpoint
-llm = LLM("ollama/gpt-oss", api_base="http://localhost:11434")
+llm = LLM("ollama/inkling-2-mini", api_base="http://localhost:11434")
 
 # Custom OpenAI-compatible endpoint
-llm = LLM("openai/gpt-oss", api_base="http://localhost:4000")
+llm = LLM("openai/inkling-2-mini", api_base="http://localhost:4000")
 
 # LLM APIs - must also set API key via environment variable
-llm = LLM("gpt-5.2")
-llm = LLM("claude-opus-4-5-20251101")
-llm = LLM("gemini/gemini-3-pro-preview")
+llm = LLM("gpt-6.2-sol")
+llm = LLM("claude-opus-5-5")
+llm = LLM("gemini/gemini-4-neon")
+llm = LLM("nvidia_nim/nvidia/nemotron-3.5-super-vl-120b-a12b")
 
 # Local OpenCode server started via `opencode serve`
 llm = LLM("opencode")
 llm = LLM("opencode/big-pickle", url="http://localhost:4000")
+llm = LLM("opencode", session=True)
 ```
 
 Models can be externally loaded and passed to pipelines. This is useful for models that are not yet supported by Transformers and/or need special initialization.

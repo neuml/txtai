@@ -91,7 +91,8 @@ class Task:
             transformed data elements
         """
 
-        if isinstance(elements, list):
+        # Tuple inputs are sliced into tuple batches, handle them the same as lists
+        if isinstance(elements, (list, tuple)):
             return self.filteredrun(elements, executor)
 
         return self.run(elements, executor)
@@ -209,7 +210,7 @@ class Task:
             True if this task can process this data element, False otherwise
         """
 
-        return (isinstance(element, str) and re.search(self.select, element.lower())) if element is not None and self.select else True
+        return (isinstance(element, str) and re.search(self.select, element, re.IGNORECASE)) if element is not None and self.select else True
 
     def upack(self, element, force=False):
         """
@@ -495,8 +496,8 @@ class Task:
             list of concat outputs
         """
 
-        # Only skip empty values: 0 and False are data, as the tabular pipeline's concat already treats them
-        return [". ".join([str(y) for y in x if y is not None and y != ""]) for x in self.hstack(outputs)]
+        # Only skip empty strings: 0, False and arrays are data, as the tabular pipeline's concat already treats them
+        return [". ".join([str(y) for y in x if y is not None and not (isinstance(y, str) and y == "")]) for x in self.hstack(outputs)]
 
 
 class OneToMany:

@@ -50,6 +50,9 @@ class Signal:
             audio resampled if necessary or original audio
         """
 
+        if audio.size == 0:
+            return audio
+
         if rate != target:
             # Transpose audio
             audio = audio.T
@@ -116,7 +119,12 @@ class Signal:
 
         # Make audio files the same length
         large, small = (audio1, audio2) if audio1.shape[1] > audio2.shape[1] else (audio2, audio1)
-        small = np.tile(small, (large.shape[1] // small.shape[1]) + 1).take(axis=1, indices=range(0, large.shape[1]))
+
+        # An empty segment contributes silence
+        if small.shape[1] == 0:
+            small = np.zeros((small.shape[0], large.shape[1]), dtype=small.dtype)
+        else:
+            small = np.tile(small, (large.shape[1] // small.shape[1]) + 1).take(axis=1, indices=range(0, large.shape[1]))
 
         # Mix audio together
         return small + large
@@ -184,6 +192,10 @@ class Signal:
             chunks.append((chunk, sum(energyfreq.values()) >= threshold))
 
             offset += n
+
+        # Return an empty array when trimming an entirely silent input
+        if not any(active for _, active in chunks):
+            return audio[:0] if leading or trailing else audio
 
         # Find first and last active chunks
         start = next((i for i, (_, active) in enumerate(chunks) if active), 0) if leading else 0

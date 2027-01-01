@@ -2,6 +2,7 @@
 Application module
 """
 
+import logging
 import os
 
 from multiprocessing.pool import ThreadPool
@@ -14,6 +15,9 @@ from ..workflow import WorkflowFactory
 
 # Core library imports
 from ..util import Library
+
+# Logging configuration
+logger = logging.getLogger(__name__)
 
 yaml = Library().yaml()
 
@@ -109,7 +113,7 @@ class Application:
                 pipelines.append(key)
 
         # Move dependent pipelines to end of list
-        dependent = ["similarity", "extractor", "rag", "reranker"]
+        dependent = ["similarity", "reranker", "extractor", "rag"]
         pipelines = sorted(pipelines, key=lambda x: dependent.index(x) + 1 if x in dependent else 0)
 
         # Create pipelines
@@ -141,7 +145,7 @@ class Application:
                     config["embeddings"] = None
                     config["similarity"] = self.pipelines["similarity"]
 
-                elif pipeline in ("textractor", "urlretrieve"):
+                elif pipeline in ("textractor", "urlretrieve", "tabular"):
                     # Default to safeopen enabled
                     config["safeopen"] = config.get("safeopen", True)
 
@@ -176,11 +180,15 @@ class Application:
 
                 # Schedule job if necessary
                 if schedule:
-                    # Create pool if necessary
+                    # Create pool if necessary. Each schedule holds a thread while it runs, so size the pool to the number of schedules.
                     if not self.pool:
-                        self.pool = ThreadPool()
+                        self.pool = ThreadPool(sum(1 for x in self.config["workflow"].values() if x.get("schedule")))
 
-                    self.pool.apply_async(self.workflows[workflow].schedule, kwds=schedule)
+                    self.pool.apply_async(
+                        self.workflows[workflow].schedule,
+                        kwds=schedule,
+                        error_callback=lambda error, name=workflow: logger.error("'%s' scheduler failed: %s", name, repr(error)),
+                    )
 
     def createagents(self):
         """
@@ -243,11 +251,11 @@ class Application:
             config = self.config.get(key)
 
             if pipeline and config is not None and config["similarity"] is None:
-                pipeline.similarity = self.embeddings
+                pipeline.similarity = LockedEmbeddings(self.embeddings, self.lock)
 
         # Attach embeddings to reranker
         if "reranker" in self.pipelines:
-            self.pipelines["reranker"].embeddings = self.embeddings
+            self.pipelines["reranker"].embeddings = LockedEmbeddings(self.embeddings, self.lock)
 
     def resolvetask(self, task):
         """
@@ -364,7 +372,7 @@ class Application:
         if function in self.workflows:
             return self.workflows[function]
 
-        if function in ("textractor", "urlretrieve"):
+        if function in ("textractor", "urlretrieve", "tabular"):
             # Default to safeopen enabled
             config["safeopen"] = config.get("safeopen", True)
 
@@ -492,8 +500,8 @@ class Application:
         if not self.config.get("writable"):
             raise ReadOnlyError("Attempting to index a read-only index (writable != True)")
 
-        if self.embeddings and self.documents:
-            with self.lock:
+        with self.lock:
+            if self.embeddings and self.documents:
                 # Reset index
                 self.indexes(False)
 
@@ -521,8 +529,8 @@ class Application:
         if not self.config.get("writable"):
             raise ReadOnlyError("Attempting to upsert a read-only index (writable != True)")
 
-        if self.embeddings and self.documents:
-            with self.lock:
+        with self.lock:
+            if self.embeddings and self.documents:
                 # Run upsert
                 self.embeddings.upsert(self.documents)
 
@@ -604,6 +612,36 @@ class Application:
             return self.embeddings.count()
 
         return None
+
+    def describe(self):
+        """
+        Describes what this application serves: a summary of the embeddings index and the names of the configured
+        pipelines, workflows and agents. The embeddings summary only has fields that describe the index, since the
+        index configuration can hold credentials such as database urls.
+
+        Returns:
+            dict with embeddings, pipelines, workflows and agents keys, embeddings is None without an index
+        """
+
+        embeddings = None
+        if self.embeddings:
+            config = self.embeddings.config if self.embeddings.config else {}
+            embeddings = {
+                "count": self.embeddings.count(),
+                "path": config.get("path"),
+                "backend": config.get("backend"),
+                "dense": bool(self.embeddings.isdense()),
+                "sparse": bool(self.embeddings.issparse()),
+                "content": bool(config.get("content")),
+                "graph": bool(config.get("graph")),
+            }
+
+        return {
+            "embeddings": embeddings,
+            "pipelines": sorted(self.pipelines),
+            "workflows": sorted(self.workflows),
+            "agents": sorted(self.agents),
+        }
 
     def similarity(self, query, texts):
         """
@@ -846,3 +884,23 @@ class ReindexDisabledError(Exception):
     """
     Error raised when trying to reindex with reindexing disabled
     """
+
+
+class LockedEmbeddings:
+    """
+    Embeddings wrapper that runs batch searches with the application lock.
+    """
+
+    def __init__(self, embeddings, lock):
+        self.embeddings, self.lock = embeddings, lock
+
+    def __getattr__(self, name):
+        return getattr(self.embeddings, name)
+
+    def batchsearch(self, *args, **kwargs):
+        """
+        Runs Embeddings.batchsearch with the lock held.
+        """
+
+        with self.lock:
+            return self.embeddings.batchsearch(*args, **kwargs)

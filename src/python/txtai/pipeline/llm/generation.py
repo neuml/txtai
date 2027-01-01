@@ -46,6 +46,10 @@ class Generation:
             generated content
         """
 
+        # Return an empty result without indexing or executing an empty batch
+        if isinstance(text, list) and not text:
+            return iter(()) if stream else []
+
         # Format inputs
         texts = [text] if isinstance(text, str) or isinstance(text[0], dict) else text
 
@@ -55,14 +59,15 @@ class Generation:
             texts = [formatter.format(self.template, text=x) if isinstance(x, str) else x for x in texts]
 
         # Run pipeline
-        results = self.execute(self.format(texts, defaultrole), maxlength, stream, stop, **kwargs)
+        inputs = self.format(texts, defaultrole)
+        results = self.execute(inputs, maxlength, stream, stop, **kwargs)
 
         # Streaming generation
         if stream:
             return self.cleanstream(results) if stripthink else results
 
-        # Clean generated content
-        results = [self.clean(texts[x], result, stripthink) for x, result in enumerate(results)]
+        # Clean generated content. Only raw prompts are echoed back in generated content, chat messages are not.
+        results = [self.clean(inputs[x] if isinstance(inputs[x], str) else None, result, stripthink) for x, result in enumerate(results)]
 
         # Extract results based on inputs
         return results[0] if isinstance(text, str) or isinstance(text[0], dict) else results
@@ -154,15 +159,14 @@ class Generation:
             clean content
         """
 
-        # Replace input prompt
-        text = result.replace(prompt, "") if isinstance(prompt, str) else result
+        text = result.removeprefix(prompt) if isinstance(prompt, str) else result
 
         # Replace thinking text, if necessary
         if stripthink:
             text = self.cleanthink(text)
 
         # Apply text cleaning rules
-        return text.replace("$=", "<=").strip()
+        return text.strip()
 
     def cleanstream(self, results):
         """
@@ -198,7 +202,10 @@ class Generation:
             text with thinking tokens removed
         """
 
-        text = re.sub(r"(?s)<think>.+?</think>", "", text)
+        # Remove thinking blocks. The opening tag is optional since models with chat templates that add it
+        # to the prompt only generate the closing tag.
+        text = re.sub(r"(?s)(?:<think>)?.*?</think>", "", text)
+
         text = text.split("<|channel|>final<|message|>", 1)
         text = text[1] if len(text) > 1 else text[0]
         return text
@@ -220,18 +227,25 @@ class Generation:
 
         streamed = False
         for chunk in result:
-            # Expects one of the following parameter paths
-            #  - text
-            #  - message.content
-            #  - delta.content
-            data = chunk["choices"][0]
-            text = data.get("text", data.get("message", data.get("delta")))
-            text = text if isinstance(text, str) else text.get("content")
+            # Skip chunks without choices (e.g. usage or content filter chunks)
+            choices = chunk.get("choices")
+            if choices:
+                # Expects one of the following parameter paths
+                #  - text
+                #  - message.content
+                #  - delta.content
+                data = choices[0]
+                text = data.get("text", data.get("message", data.get("delta")))
+                text = text if isinstance(text, str) else text.get("content")
 
-            # Yield result if there is text AND it's not leading stream whitespace
-            if text is not None and (streamed or text.strip()):
-                yield (text.lstrip() if not streamed else text)
-                streamed = True
+                # Yield result if there is text AND it's not leading stream whitespace
+                if text is not None and (streamed or text.strip()):
+                    yield (text.lstrip() if not streamed else text)
+                    streamed = True
+
+        # Yield an empty result when no content was generated. This keeps one result per input.
+        if not streamed:
+            yield ""
 
     def stream(self, texts, maxlength, stream, stop, **kwargs):
         """

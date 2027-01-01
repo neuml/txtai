@@ -2,7 +2,11 @@
 Tabular module tests
 """
 
+import os
+import tempfile
 import unittest
+
+import numpy as np
 
 from txtai.pipeline import Tabular
 
@@ -22,6 +26,26 @@ class TestTabular(unittest.TestCase):
         """
 
         cls.tabular = Tabular("id", ["text"])
+
+    def testArrayColumns(self):
+        """
+        Test rows with NumPy array values, such as list columns read from a Parquet file
+        """
+
+        tabular = Tabular("id", ["text"], True)
+
+        rows = tabular([{"id": 0, "text": "This is a test", "vector": np.array([0.1, 0.2])}])
+        _, data, _ = rows[1]
+
+        self.assertEqual(data["vector"].tolist(), [0.1, 0.2])
+
+    def testArrayText(self):
+        """
+        Test array values when all columns are used for text
+        """
+
+        row = {"id": 0, "text": "Counts", "values": np.array([1, 2])}
+        self.assertEqual(Tabular("id")(row), [(0, "Counts. [1 2]", None)])
 
     def testContent(self):
         """
@@ -62,6 +86,33 @@ class TestTabular(unittest.TestCase):
         self.assertEqual(uid, 0)
         self.assertEqual(text, "The first sentence")
 
+    def testCSVMissingID(self):
+        """
+        A missing ID in a CSV file must not turn the other IDs into floats
+        """
+
+        def write(directory, rows):
+            path = os.path.join(directory, "rows.csv")
+            with open(path, "w", encoding="utf-8") as f:
+                f.write("\n".join(["id,text,count"] + rows))
+            return path
+
+        tabular = Tabular("id", ["text"], True)
+        with tempfile.TemporaryDirectory() as directory:
+            # Integer IDs, a missing ID falls back to the row index
+            rows = tabular(write(directory, [f"{2**53},a,1", f"{2**53 + 1},b,", ",c,3"]))
+            self.assertEqual([row[0] for row in rows[::2]], [2**53, 2**53 + 1, 2])
+            self.assertTrue(all(isinstance(row[0], int) for row in rows))
+            self.assertEqual(rows[3][1], {"id": 2**53 + 1, "text": "b", "count": None})
+            self.assertIsNone(rows[5][1]["id"])
+
+            # Decimal IDs and a column without any IDs
+            rows = tabular(write(directory, ["1.5,a,1", ",b,2"]))
+            self.assertEqual([row[0] for row in rows[::2]], [1.5, 1])
+
+            rows = tabular(write(directory, [",a,1", ",b,2"]))
+            self.assertEqual([row[0] for row in rows[::2]], [0, 1])
+
     def testDict(self):
         """
         Test parsing a dict
@@ -89,7 +140,7 @@ class TestTabular(unittest.TestCase):
 
     def testFalsyIDColumn(self):
         """
-        Explicit column labels are used for IDs and excluded from default text.
+        Explicit column labels are used for IDs and excluded from default text
         """
 
         for column in ("", 0, "id"):
@@ -149,11 +200,21 @@ class TestTabular(unittest.TestCase):
 
         self.assertIsNone(data["metadata"])
 
+    def testMissingIDColumnFallsBack(self):
+        """
+        All rows omitting the configured ID column fall back to their row indexes
+        """
+
+        records = [{"text": "first"}, {"text": "second"}]
+
+        for textcolumns in (["text"], None):
+            with self.subTest(textcolumns=textcolumns):
+                rows = Tabular("id", textcolumns)(records)
+                self.assertEqual(rows, [(0, "first", None), (1, "second", None)])
+
     def testMissingIDFallsBack(self):
         """
-        Rows without an ID (missing key, None or NaN) fall back to the row index.
-        pandas coerces the missing value to NaN, which previously bypassed the
-        is-not-None fallback and indexed rows with a NaN uid.
+        Rows without an ID (missing key, None or NaN) fall back to the row index
         """
 
         tabular = Tabular("id", ["text"])
@@ -168,6 +229,30 @@ class TestTabular(unittest.TestCase):
             ]
         )
         self.assertEqual([row[0] for row in rows], ["a", 1, 2, 3, "c"])
+
+    def testMissingIDOtherColumns(self):
+        """
+        Only the configured ID column needs to retain the original record values.
+        """
+
+        records = [{"key": 2**53, "count": 4}, {"key": 2**53 + 1}, {"count": 5}]
+        tabular = Tabular("key", ["count"], True)
+        for rows in (tabular(records), tabular([records])[0]):
+            self.assertEqual([row[0] for row in rows[::2]], [2**53, 2**53 + 1, 2])
+            self.assertEqual([row[1] for row in rows[::2]], ["4.0", None, "5.0"])
+            self.assertEqual([row[1]["count"] for row in rows[1::2]], [4.0, None, 5.0])
+
+    def testMissingIDPreservesIntegers(self):
+        """
+        A missing ID must not round neighbouring integer IDs to the same float.
+        """
+
+        records = [{"id": 2**53, "text": "a"}, {"id": 2**53 + 1, "text": "b"}, {"text": "c"}]
+        tabular = Tabular("id", ["text"], True)
+        for rows in (tabular(records), tabular([records])[0]):
+            self.assertEqual([row[0] for row in rows[::2]], [2**53, 2**53 + 1, 2])
+            self.assertEqual(rows[3][1]["id"], 2**53 + 1)
+            self.assertIsNone(rows[5][1]["id"])
 
     def testNoColumns(self):
         """
@@ -198,7 +283,7 @@ class TestTabular(unittest.TestCase):
 
     def testNumericTypes(self):
         """
-        Mixed numeric rows preserve integer IDs and content without float rounding.
+        Mixed numeric rows preserve integer IDs and content without float rounding
         """
 
         data = [{"id": 2**53 + 1, "count": 2, "value": 1.5}, {"id": 2**53, "count": 3, "value": 2.5}]
@@ -212,3 +297,33 @@ class TestTabular(unittest.TestCase):
                 if content:
                     expected = data if content is True else [{"id": row["id"]} for row in data]
                     self.assertEqual([row[1] for row in rows[1::2]], expected)
+
+    def testSafeopen(self):
+        """
+        Test safeopen confines local CSV reads to the safeopen directory.
+        """
+
+        # Dedicated safeopen directory
+        directory = "/tmp/txtai-safeopen"
+        os.makedirs(directory, exist_ok=True)
+
+        tabular = Tabular("id", ["text"], safeopen=directory)
+
+        # A CSV outside the safeopen directory is blocked when safeopen is enabled
+        with self.assertRaises(IOError):
+            tabular([Utils.PATH + "/tabular.csv"])
+
+        # A CSV inside the safeopen directory is allowed
+        path = os.path.join(directory, "safeopen-tabular.csv")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write("id,text\n0,The first sentence\n")
+
+        try:
+            rows = tabular([path])
+            self.assertEqual(rows[0][0][1], "The first sentence")
+        finally:
+            os.remove(path)
+
+        # Default (safeopen disabled) is unchanged
+        rows = self.tabular([Utils.PATH + "/tabular.csv"])
+        self.assertEqual(rows[0][0][1], "The first sentence")

@@ -21,6 +21,10 @@ class MilvusSparse(Milvus):
     """
 
     def search(self, queries, limit):
+        # Nonpositive limits have no matches
+        if limit <= 0:
+            return [[] for _ in queries]
+
         results = []
         for query in queries:
             # Empty queries have no matches

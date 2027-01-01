@@ -113,6 +113,20 @@ class Common:
             result = embeddings.search("select id from txtai where cast(n as integer) > 9 order by id")
             self.assertEqual([x["id"] for x in result], ["0", "2"])
 
+        def testCastSection(self):
+            """
+            Test a cast in a query doesn't exclude rows without a JSON document
+            """
+
+            embeddings = Embeddings({"keyword": True, "content": self.backend})
+            embeddings.index(["first", {"text": "second", "flag": 1}])
+
+            for cast in ["cast", "CAST"]:
+                result = embeddings.search(f"select text from txtai where {cast}(id as integer) = 0")
+                self.assertEqual(result, [{"text": "first"}])
+
+            embeddings.close()
+
         def testCheckpoint(self):
             """
             Test embeddings index checkpoints
@@ -129,19 +143,6 @@ class Common:
 
             # Search for best match
             result = self.embeddings.search("feel good story", 1)[0]
-            self.assertEqual(result["text"], self.data[4])
-
-        def testColumns(self):
-            """
-            Test custom text/object columns
-            """
-
-            embeddings = Embeddings({"keyword": True, "content": self.backend, "columns": {"text": "value"}})
-            data = [{"value": x} for x in self.data]
-            embeddings.index([(uid, text, None) for uid, text in enumerate(data)])
-
-            # Run search
-            result = embeddings.search("lottery", 1)[0]
             self.assertEqual(result["text"], self.data[4])
 
         def testClose(self):
@@ -170,6 +171,19 @@ class Common:
             # Test embeddings is empty
             self.assertIsNone(embeddings.ann)
             self.assertIsNone(embeddings.database)
+
+        def testColumns(self):
+            """
+            Test custom text/object columns
+            """
+
+            embeddings = Embeddings({"keyword": True, "content": self.backend, "columns": {"text": "value"}})
+            data = [{"value": x} for x in self.data]
+            embeddings.index([(uid, text, None) for uid, text in enumerate(data)])
+
+            # Run search
+            result = embeddings.search("lottery", 1)[0]
+            self.assertEqual(result["text"], self.data[4])
 
         def testData(self):
             """
@@ -220,6 +234,40 @@ class Common:
             embeddings.upsert([])
             self.assertIsNotNone(embeddings.ann)
 
+        def testEmptyIndex(self):
+            """
+            Test searching an index built with no documents and content storage enabled.
+
+            Indexing an empty list never inserts into the document database, so
+            search must initialize it instead of failing on a missing connection.
+            """
+
+            embeddings = Embeddings({"keyword": True, "content": self.backend})
+            embeddings.index([])
+
+            self.assertEqual(embeddings.count(), 0)
+            self.assertEqual(embeddings.search("feel good story", 1), [])
+            self.assertEqual(embeddings.search("select id, text from txtai"), [])
+
+            # Database reads, deletes and similarity searches also return empty
+            # results without a connection
+            self.assertEqual(embeddings.database.count(), 0)
+            self.assertEqual(embeddings.delete([0]), [])
+            self.assertEqual(
+                embeddings.database.search("select id, text, score from txtai where similar('lottery ticket')", similarity=[[(0, 1.0)]]), []
+            )
+
+            # Search returns before opening a connection, since there is nothing to query
+            self.assertIsNone(embeddings.database.cursor)
+
+            # Index remains usable after the empty build
+            embeddings.upsert([(0, self.data[4], None)])
+            self.assertIsNotNone(embeddings.database.cursor)
+            result = embeddings.search("lottery ticket", 1)[0]
+            self.assertEqual(result["text"], self.data[4])
+
+            embeddings.close()
+
         def testEmptyString(self):
             """
             Test empty string indexing
@@ -232,6 +280,33 @@ class Common:
             # Test empty string with dict
             self.embeddings.index([(0, {"text": ""}, None)])
             self.assertTrue(self.embeddings.search("test"))
+
+        def testEscapedQuote(self):
+            """
+            Test queries with an escaped quote in a string literal
+            """
+
+            self.embeddings.index(self.data)
+
+            # A value with a single quote is one literal, the query must not be rewritten into invalid SQL
+            result = self.embeddings.search(f"SELECT text FROM txtai WHERE text = '{self.data[1].replace(chr(39), chr(39) * 2)}'", 1)
+
+            self.assertEqual(result[0]["text"], self.data[1])
+
+        def testEscapedQuoteSimilar(self):
+            """
+            Test similar queries with an escaped quote in a string literal
+            """
+
+            data = ["O'Brien signed the contract", "The Brien town council met"]
+
+            with contextlib.closing(Embeddings(keyword=True, content=self.backend)) as embeddings:
+                embeddings.index(data)
+
+                # An escaped quote searches for the same text as a bind parameter
+                result = embeddings.search("SELECT text FROM txtai WHERE similar('O''Brien')")
+                self.assertEqual(result, embeddings.search("SELECT text FROM txtai WHERE similar(:query)", parameters={"query": "O'Brien"}))
+                self.assertEqual(result, [{"text": data[0]}])
 
         def testExplain(self):
             """
@@ -255,6 +330,34 @@ class Common:
             self.assertEqual(result["text"], self.data[4])
             self.assertEqual(len(result.get("tokens")), 8)
 
+        def testExplainEmpty(self):
+            """
+            Test query explain with no filtering criteria
+            """
+
+            self.assertEqual(self.embeddings.explain("select * from txtai limit 1")[0]["id"], "0")
+
+        def testExplainHybrid(self):
+            """
+            Test query explain with a hybrid index
+            """
+
+            embeddings = Embeddings({"path": "sentence-transformers/nli-mpnet-base-v2", "hybrid": True, "content": self.backend})
+            embeddings.index([(uid, text, None) for uid, text in enumerate(self.data)])
+
+            # Hybrid search score combines dense and keyword scores
+            result = embeddings.explain("lottery ticket", limit=1)[0]
+            self.assertEqual(result["text"], self.data[4])
+            self.assertNotAlmostEqual(result["score"], embeddings.similarity("lottery ticket", [self.data[4]])[0][1], places=3)
+
+            # Token importance is the same as when explaining the text with the dense vector model
+            expected = [row for row in embeddings.explain("lottery ticket", self.data) if row["id"] == 4][0]
+            for (token, score), (etoken, escore) in zip(result["tokens"], expected["tokens"]):
+                self.assertEqual(token, etoken)
+                self.assertAlmostEqual(score, escore, places=5)
+
+            embeddings.close()
+
         def testExplainSimilarArgs(self):
             """
             Test query explain ignores extra similar clause arguments
@@ -269,13 +372,6 @@ class Common:
                 result = self.embeddings.explain(f"select id, text, score from txtai where {query}", limit=1)[0]
                 self.assertEqual(result["text"], self.data[4])
                 self.assertEqual(result["tokens"], expected["tokens"])
-
-        def testExplainEmpty(self):
-            """
-            Test query explain with no filtering criteria
-            """
-
-            self.assertEqual(self.embeddings.explain("select * from txtai limit 1")[0]["id"], "0")
 
         def testExpressions(self):
             """
@@ -429,7 +525,7 @@ class Common:
 
         def testInstructions(self):
             """
-            Test indexing with instruction prefixes.
+            Test indexing with instruction prefixes
             """
 
             embeddings = Embeddings(
@@ -547,6 +643,27 @@ class Common:
             self.embeddings.load(indexupdate)
             result = self.embeddings.search("feel good story", 1)[0]
             self.assertEqual(result["text"], self.data[4])
+
+        def testNested(self):
+            """
+            Test querying nested JSON fields
+            """
+
+            embeddings = Embeddings({"keyword": True, "content": self.backend})
+            embeddings.index(
+                [
+                    {"text": "first", "my field": "x", "parent": {"child element": "abc"}},
+                    {"text": "second", "my field": "y", "parent": {"child element": "def"}},
+                ]
+            )
+
+            result = embeddings.search("select text, [parent.child element] from txtai where [parent.child element] = 'abc'")
+            self.assertEqual(result, [{"text": "first", "parent.child element": "abc"}])
+
+            result = embeddings.search("select text from txtai where [my field] = 'y'")
+            self.assertEqual(result, [{"text": "second"}])
+
+            embeddings.close()
 
         def testNoIndex(self):
             """
@@ -693,6 +810,57 @@ class Common:
             result = embeddings.search("lottery ticket", 1)[0]
             self.assertEqual(result["text"], self.data[4])
 
+        def testReindexSave(self):
+            """
+            Test save to the same path after a reindex
+            """
+
+            # Generate temp file path
+            index = os.path.join(tempfile.gettempdir(), f"embeddings.{self.category()}.reindex")
+
+            # Create and save a keyword index
+            embeddings = Embeddings({"keyword": True, "content": self.backend})
+            embeddings.index([(uid, text, None) for uid, text in enumerate(self.data)])
+            embeddings.save(index)
+
+            # Saving over the previous terms database requires it to be closed
+            embeddings.reindex({"keyword": True})
+            embeddings.save(index)
+            embeddings.close()
+
+            # Search for best match
+            embeddings = Embeddings()
+            embeddings.load(index)
+            result = embeddings.search("lottery ticket", 1)[0]
+            self.assertEqual(result["text"], self.data[4])
+            embeddings.close()
+
+        def testReindexSections(self):
+            """
+            Test reindex keeps the text of each section when sections share an id
+            """
+
+            for column in ["text", "body"]:
+                # Index multiple sections per id
+                config = {"keyword": True, "columns": {"text": column}}
+                embeddings = Embeddings({**config, "content": self.backend})
+                embeddings.index([(uid // 2, {column: text, "section": uid}) for uid, text in enumerate(self.data)])
+
+                # Reindex
+                embeddings.reindex(config)
+
+                # Test section text is unchanged
+                results = embeddings.search("select text from txtai order by indexid", len(self.data))
+                self.assertEqual([result["text"] for result in results], self.data)
+
+                # Search for best match, this is the first of two sections
+                result = embeddings.search("select id, text from txtai where similar('lottery ticket')", 1)[0]
+                self.assertEqual(result["id"], "2")
+                self.assertEqual(result["text"], self.data[4])
+
+                # Release the database before the next index is created
+                embeddings.close()
+
         def testReindexStore(self):
             """
             Test reindex when the JSON data doesn't store the text column
@@ -773,6 +941,35 @@ class Common:
 
             self.assertEqual(result["text"], self.data[4])
 
+        def testSimilarAggregate(self):
+            """
+            Test aggregating similar() results without a GROUP BY or ORDER BY clause
+            """
+
+            embeddings = Embeddings({"keyword": True, "content": self.backend})
+            embeddings.index(self.data)
+
+            # The default score ordering can't be applied to aggregate rows
+            result = embeddings.search("select count(*) as total, max(score) as best from txtai where similar('virus cases')")
+            self.assertEqual(result[0]["total"], 1)
+            self.assertGreater(result[0]["best"], 0)
+
+            # Window functions don't aggregate rows, results keep the default score ordering
+            result = embeddings.search("select id, count(*) over () as total from txtai where similar('wins profits work')")
+            self.assertEqual([(x["id"], x["total"]) for x in result], [("5", 2), ("4", 2)])
+
+        def testSimilarGroupBy(self):
+            """
+            Test grouping similar() results without an ORDER BY clause
+            """
+
+            embeddings = Embeddings({"keyword": True, "content": self.backend})
+            embeddings.index([(uid, {"text": text, "flag": uid % 2}, None) for uid, text in enumerate(self.data)])
+
+            # The default score ordering can't be applied to grouped rows
+            result = embeddings.search("select flag, count(*) as total from txtai where similar('virus cases') group by flag")
+            self.assertEqual([x["total"] for x in result], [1])
+
         def testSortMixed(self):
             """
             Test sorting and grouping by a JSON field with mixed text and document data
@@ -790,6 +987,44 @@ class Common:
 
             # Filtering on the field still drops those rows
             self.assertEqual([x["id"] for x in embeddings.search("select id from txtai where length is not null")], ["1"])
+
+        def testSparse(self):
+            """
+            Test sparse vector search
+            """
+
+            # Build data array
+            data = [(uid, text, None) for uid, text in enumerate(self.data)]
+
+            # Index data with sparse vectors
+            embeddings = Embeddings({"sparse": "sparse-encoder-testing/splade-bert-tiny-nq", "content": self.backend})
+            embeddings.index(data)
+
+            # Run search
+            result = embeddings.search("lottery ticket", 1)[0]
+            self.assertEqual(result["text"], data[4][1])
+
+            # Test count method
+            self.assertEqual(embeddings.count(), len(data))
+
+            # Generate temp file path
+            index = os.path.join(tempfile.gettempdir(), f"embeddings.{self.category()}.sparse")
+
+            # Test load/save
+            embeddings.save(index)
+            embeddings.load(index)
+
+            # Run search
+            result = embeddings.search("lottery ticket", 1)[0]
+            self.assertEqual(result["text"], data[4][1])
+
+            # Update data
+            data[0] = (0, "Feel good story: baby panda born", None)
+            embeddings.upsert([data[0]])
+
+            # Search for best match
+            result = embeddings.search("feel good story", 1)[0]
+            self.assertEqual(result["text"], data[0][1])
 
         def testSQL(self):
             """
@@ -832,6 +1067,25 @@ class Common:
             # Test SQL parse error
             with self.assertRaises(SQLError):
                 self.embeddings.search("select * from txtai where bad,query")
+
+        def testSQLBatchLimit(self):
+            """
+            Test each query in a batch keeps its own limit
+            """
+
+            embeddings = Embeddings({"keyword": True, "content": self.backend})
+            embeddings.index([f"{word} pie" for word in ["apple", "banana", "cherry", "date", "elder", "fig"]])
+
+            # The largest query limit must not be applied to the other queries in the batch
+            queries = [
+                "select id from txtai where similar('pie') limit 5",
+                "select id from txtai where similar('pie')",
+                "select id from txtai",
+            ]
+            results = embeddings.batchsearch(queries, 2)
+            embeddings.close()
+
+            self.assertEqual([len(result) for result in results], [5, 2, 2])
 
         def testSQLBind(self):
             """
@@ -887,44 +1141,6 @@ class Common:
             self.assertEqual(sorted(int(x["id"]) for x in results), list(range(11)))
 
             embeddings.close()
-
-        def testSparse(self):
-            """
-            Test sparse vector search
-            """
-
-            # Build data array
-            data = [(uid, text, None) for uid, text in enumerate(self.data)]
-
-            # Index data with sparse vectors
-            embeddings = Embeddings({"sparse": "sparse-encoder-testing/splade-bert-tiny-nq", "content": self.backend})
-            embeddings.index(data)
-
-            # Run search
-            result = embeddings.search("lottery ticket", 1)[0]
-            self.assertEqual(result["text"], data[4][1])
-
-            # Test count method
-            self.assertEqual(embeddings.count(), len(data))
-
-            # Generate temp file path
-            index = os.path.join(tempfile.gettempdir(), f"embeddings.{self.category()}.sparse")
-
-            # Test load/save
-            embeddings.save(index)
-            embeddings.load(index)
-
-            # Run search
-            result = embeddings.search("lottery ticket", 1)[0]
-            self.assertEqual(result["text"], data[4][1])
-
-            # Update data
-            data[0] = (0, "Feel good story: baby panda born", None)
-            embeddings.upsert([data[0]])
-
-            # Search for best match
-            result = embeddings.search("feel good story", 1)[0]
-            self.assertEqual(result["text"], data[0][1])
 
         def testSubindex(self):
             """
@@ -1095,6 +1311,33 @@ class Common:
                 self.assertEqual(result["text"], data[0][1])
             finally:
                 del self.embeddings.config["batch"]
+
+        def testUpsertDocuments(self):
+            """
+            Test index and upsert with documents that share the same id
+            """
+
+            embeddings = Embeddings({"path": "sentence-transformers/nli-mpnet-base-v2", "content": self.backend})
+
+            # Create an index with two documents for the same id in the same batch
+            data = [{"id": uid, "text": text} for uid, text in enumerate(self.data)]
+            data.append({"id": 5, "text": "Make huge profits without work", "category": "spam"})
+            embeddings.index(data)
+
+            # Update data, with documents for the same id in separate batches
+            embeddings.config["batch"] = 1
+            data = [{"id": 0, "text": "Feel good story: baby panda born", "category": "old"}, {"id": 0, "text": "Not good news", "category": "new"}]
+            embeddings.upsert(data)
+
+            # Search for best match
+            result = embeddings.search("select text, category from txtai where similar('feel good story')", 1)[0]
+            self.assertEqual(result["text"], "Feel good story: baby panda born")
+            self.assertEqual(result["category"], "new")
+
+            # Each id has a single document
+            self.assertEqual(embeddings.search("select category from txtai where id = '5'"), [{"category": "spam"}] * 2)
+
+            embeddings.close()
 
         def category(self):
             """

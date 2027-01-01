@@ -170,13 +170,10 @@ class Segmentation(Pipeline):
             clean text
         """
 
-        # Text cleaning disabled, return original text
-        if not self.cleantext:
-            return text
-
-        # Collapse and remove excess whitespace
-        text = re.sub(r" +", " ", text)
-        text = text.strip()
+        # Text cleaning enabled, collapse and remove excess whitespace
+        if self.cleantext:
+            text = re.sub(r" +", " ", text)
+            text = text.strip()
 
         # If minlength enabled, require at least minlength chars
         return text if not self.minlength or len(text) >= self.minlength else None

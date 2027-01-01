@@ -158,11 +158,15 @@ class TextToSpeech(Pipeline):
 
             if x == "\n" or (x.strip().endswith(".") and len([y for y in buffer if y]) > 2):
                 data, buffer = "".join(buffer), []
-                yield self.execute(data, speaker, encoding, **kwargs)
+                audio = self.execute(data, speaker, encoding, **kwargs)
+                if len(audio if encoding else audio[0]):
+                    yield audio
 
         if buffer:
             data = "".join(buffer)
-            yield self.execute(data, speaker, encoding, **kwargs)
+            audio = self.execute(data, speaker, encoding, **kwargs)
+            if len(audio if encoding else audio[0]):
+                yield audio
 
     def execute(self, text, speaker, encoding, **kwargs):
         """
@@ -181,6 +185,10 @@ class TextToSpeech(Pipeline):
 
         # Run pipeline model
         audio, rate = self.pipeline(text, speaker, **kwargs)
+
+        # Return empty result if no audio generated
+        if len(audio) == 0:
+            return b"" if encoding else (audio, self.rate if self.rate else rate)
 
         # Resample, if necessary and return
         audio, rate = (Signal.resample(audio, rate, self.rate), self.rate) if self.rate else (audio, rate)
@@ -299,14 +307,17 @@ class ESPnet(SpeechPipeline):
         for i, x in enumerate(self.chunk(tokens, self.maxtokens, self.tokenizer.punctuation())):
             # Format input parameters
             params = {self.input: x}
-            params = {**params, **{"sids": np.array([speaker])}} if "sids" in self.params else params
+
+            # Add speaker id, if supported. Support string speaker ids, default to speaker 1 when not set.
+            if "sids" in self.params:
+                params["sids"] = np.array([int(speaker) if speaker is not None else 1], dtype=np.int64)
 
             # Run text through TTS model and save waveform
             output = self.model.run(None, params)
             results.append(Signal.trim(output[0], rate, trailing=False) if i > 0 else output[0])
 
-        # Concatenate results and return
-        return (np.concatenate(results), rate)
+        # Concatenate results and return, text without any tokens has no audio
+        return (np.concatenate(results) if results else np.array([], dtype=np.float32), rate)
 
 
 class Kokoro(SpeechPipeline):
@@ -386,8 +397,8 @@ class Kokoro(SpeechPipeline):
             output = self.model.run(None, params)
             results.append(Signal.trim(output[0], rate, trailing=False) if i > 0 else output[0])
 
-        # Concatenate results and return
-        return (np.concatenate(results), rate)
+        # Concatenate results and return, text without any tokens has no audio
+        return (np.concatenate(results) if results else np.array([], dtype=np.float32), rate)
 
 
 class SpeechT5(SpeechPipeline):

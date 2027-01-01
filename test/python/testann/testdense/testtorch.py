@@ -43,8 +43,8 @@ class TestTorch(DenseTest):
                 ann.delete([0])
                 results = ann.search(np.array([data[0]]), 4)[0]
 
-                # Deleted row must score 0 so the caller's score > 0 filter drops it and the data type must be unchanged
-                self.assertEqual(dict(results).get(0), 0)
+                # Deleted row is not returned and the data type must be unchanged
+                self.assertEqual(sorted(uid for uid, _ in results), [1, 2, 3])
                 self.assertEqual(ann.count(), 3)
                 self.assertEqual(str(ann.backend.dtype), f"torch.{dtype.__name__}")
 

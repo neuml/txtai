@@ -58,17 +58,20 @@ class ObjectStorage(Cloud):
         try:
             # If this is an archive path, check if file exists
             if self.isarchive(path):
-                return self.client.get_object(self.config["container"], self.objectname(path))
+                return self.client.get_object(self.config["container"], self.objectname(os.path.basename(path)))
 
-            # Otherwise check if container exists
-            return self.client.get_container(self.config["container"])
+            # Otherwise get container metadata
+            container = self.client.get_container(self.config["container"])
+
+            # When checking a path, the container must also have files under the prefix to load
+            return container if path is None or next(self.objects(container), None) else None
         except (ContainerDoesNotExistError, ObjectDoesNotExistError):
             return None
 
     def load(self, path=None):
         # Download archive file
         if self.isarchive(path):
-            obj = self.client.get_object(self.config["container"], self.objectname(path))
+            obj = self.client.get_object(self.config["container"], self.objectname(os.path.basename(path)))
 
             # Create local directory, if necessary
             directory = os.path.dirname(path)
@@ -81,9 +84,9 @@ class ObjectStorage(Cloud):
         else:
             root = Path(path).resolve()
             container = self.client.get_container(self.config["container"])
-            for obj in container.list_objects(prefix=self.config.get("prefix")):
+            for obj, name in self.objects(container):
                 # Validate the resolved file destination
-                localpath = (root / obj.name).resolve()
+                localpath = (root / name).resolve()
                 if root not in localpath.parents or localpath.is_dir():
                     raise IOError(f"Invalid object path: {obj.name}")
 
@@ -105,7 +108,28 @@ class ObjectStorage(Cloud):
         # Upload files
         for f in self.listfiles(path):
             with open(f, "rb") as iterator:
-                self.client.upload_object_via_stream(iterator=iterator, container=container, object_name=self.objectname(f))
+                self.client.upload_object_via_stream(iterator=iterator, container=container, object_name=self.objectname(self.filename(path, f)))
+
+    def objects(self, container):
+        """
+        Iterates over the objects in container under the optional prefix.
+
+        Args:
+            container: storage container
+
+        Returns:
+            generator of (object, name relative to the prefix)
+        """
+
+        # Providers such as the local one report names with the OS path separator
+        start = self.objectname("").replace(os.sep, "/")
+        for obj in container.list_objects(prefix=self.config.get("prefix")):
+            # Names are relative to the prefix. Skip objects outside it (e.g. "index-old/..." when prefix is "index")
+            # and the prefix folder object itself.
+            objname = obj.name.replace(os.sep, "/")
+            name = objname[len(start) :] if objname.startswith(start) else None
+            if name:
+                yield obj, name
 
     def objectname(self, name):
         """
@@ -118,9 +142,6 @@ class ObjectStorage(Cloud):
         Returns:
             object name
         """
-
-        # Get base name
-        name = os.path.basename(name)
 
         # Get optional prefix/folder
         prefix = self.config.get("prefix")

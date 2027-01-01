@@ -2,6 +2,8 @@
 Graph module
 """
 
+import re
+
 from collections import Counter
 
 from .topics import Topics
@@ -430,7 +432,7 @@ class Graph:
                     document = " ".join(document)
 
                 # Create node
-                nodes.append((index, {**{"id": uid, "data": document}, **attributes}))
+                nodes.append((index, {**attributes, "id": uid, "data": document}))
 
                 # Add relationships
                 self.addrelations(index, relations)
@@ -448,25 +450,36 @@ class Graph:
             ids: node ids to delete
         """
 
+        # Nodes to remove from each topic
+        removed = {}
+
         for node in ids:
             # Remove existing node, if it exists
             if self.hasnode(node):
                 # Delete from topics
                 topic = self.attribute(node, "topic")
                 if topic and self.topics:
-                    # Delete id from topic
-                    self.topics[topic].remove(node)
-
-                    # Also delete topic, if it's empty
-                    if not self.topics[topic]:
-                        # Categories are stored by topic position
-                        if self.categories:
-                            self.categories.pop(list(self.topics).index(topic))
-
-                        self.topics.pop(topic)
+                    removed.setdefault(topic, set()).add(node)
 
                 # Delete node
                 self.removenode(node)
+
+        # Filter each changed topic once, removing ids one at a time is quadratic
+        for topic, nodes in removed.items():
+            self.topics[topic] = [node for node in self.topics[topic] if node not in nodes]
+
+            # Delete topic, if it's empty
+            if not self.topics[topic]:
+                # Categories are stored by topic position
+                if self.categories:
+                    self.categories.pop(list(self.topics).index(topic))
+
+                self.topics.pop(topic)
+
+            # Topic ranks are topic positions, update nodes that moved up
+            for r, node in enumerate(self.topics.get(topic, [])):
+                if self.attribute(node, "topicrank") != r:
+                    self.addattribute(node, "topicrank", r)
 
     def index(self, search, ids, similarity):
         """
@@ -684,8 +697,11 @@ class Graph:
             minscore: min score to add node edge
         """
 
+        # Escape hyphens at the start of words, these are query operators
+        queries = [re.sub(r"(?<!\S)-", r"\\-", data) if isinstance(data, str) else data for _, data in batch]
+
         edges = []
-        for x, result in enumerate(search([data for _, data in batch], limit)):
+        for x, result in enumerate(search(queries, limit)):
             # Get input node id
             x, _ = batch[x]
 
@@ -759,8 +775,8 @@ class Graph:
             ids = self.edges(node)
             ids = ids.keys() if ids else None
 
-            # Infer topic
-            topic = self.commonattribute(ids, "topic")
+            # Infer topic, if the node doesn't already have one
+            topic = self.commonattribute(ids, "topic") if not self.attribute(node, "topic") else None
             if topic:
                 # Add id to topic list and set topic attribute
                 self.topics[topic].append(node)

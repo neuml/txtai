@@ -47,8 +47,8 @@ class Summary(HFModel):
         texts = text if isinstance(text, list) else [text]
         params = [(x, text if len(text) >= check else None) for x, text in enumerate(texts)]
 
-        # Build keyword arguments
-        kwargs = self.args(minlength, maxlength)
+        # Build keyword arguments, call arguments take precedence over defaults
+        kwargs = {**self.args(minlength, maxlength), **kwargs}
 
         inputs = [text for _, text in params if text]
         if inputs:
@@ -117,7 +117,9 @@ class Summary(HFModel):
             clean text
         """
 
-        text = re.sub(r"\s*\.\s*", ". ", text)
+        # Normalize spacing after periods. Skip periods followed by a word character such as in decimals, abbreviations and domains.
+        # Also skip periods followed by another period (ellipses) or a closing quote or bracket.
+        text = re.sub(r"\s*\.(?![\w.'\")\]])\s*", ". ", text)
         text = text.strip()
 
         return text

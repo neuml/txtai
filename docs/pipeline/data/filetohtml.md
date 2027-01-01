@@ -23,6 +23,12 @@ See [this link](https://github.com/DS4SD/docling?tab=readme-ov-file#features) fo
 
 See [this link](https://github.com/run-llama/liteparse#multi-format-input-support) for more.
 
+## OpenDocKit
+
+[OpenDocKit](https://github.com/hyeonsang010716/OpenDocKit) is a Python document converter that needs no Java or machine learning models. It reads Office, OpenDocument and legacy Office formats, PDF, RTF, EPUB, email and Hangul (HWP/HWPX) documents. Scanned PDFs and images need OCR, which it does not do.
+
+See [this link](https://github.com/hyeonsang010716/OpenDocKit#supported-formats) for a list of supported document formats.
+
 ## Example
 
 The following shows a simple example using this pipeline.

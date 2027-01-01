@@ -89,8 +89,8 @@ class Models:
         if isinstance(gpu, bool):
             return 0 if gpu else -1
 
-        # Return gpu as device id if gpu flag is an int
-        return int(gpu)
+        # Return gpu as device id if gpu flag is an int, otherwise return the device string (i.e. "cuda:1")
+        return int(gpu) if not isinstance(gpu, str) or gpu.lstrip("-").isdigit() else gpu
 
     @staticmethod
     def device(deviceid):

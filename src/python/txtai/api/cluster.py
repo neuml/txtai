@@ -8,7 +8,13 @@ import random
 import urllib.parse
 import zlib
 
-import aiohttp
+# Conditional import
+try:
+    import aiohttp
+
+    AIOHTTP = True
+except ImportError:
+    AIOHTTP = False
 
 from ..database.sql import Aggregate, SQL
 
@@ -26,6 +32,9 @@ class Cluster:
         Args:
             config: cluster configuration
         """
+
+        if not AIOHTTP:
+            raise ImportError('Clustering is not available - install "api-cluster" extra to enable')
 
         # Configuration
         self.config = config
@@ -55,9 +64,12 @@ class Cluster:
             list of {id: value, score: value} for index search, list of dict for an index + database search
         """
 
+        # Shards run the query without OFFSET, which is applied to the merged results
+        shardquery, window = self.window(query, limit, parameters)
+
         # Build URL
-        params = {"query": query}
-        if limit:
+        params = {"query": shardquery}
+        if limit is not None:
             params["limit"] = limit
         if weights is not None:
             params["weights"] = weights
@@ -79,7 +91,7 @@ class Cluster:
         results = self.aggregate(query, results)
 
         # Limit results
-        return results[: self.limit(query, limit)]
+        return results[window]
 
     def batchsearch(self, queries, limit=None, weights=None, index=None, parameters=None, graph=False):
         """
@@ -98,9 +110,12 @@ class Cluster:
             list of {id: value, score: value} per query for index search, list of dict per query for an index + database search
         """
 
+        # Shards run each query without OFFSET, which is applied to the merged results
+        windows = [self.window(query, limit, parameters[x] if parameters else None) for x, query in enumerate(queries)]
+
         # POST parameters
-        params = {"queries": queries}
-        if limit:
+        params = {"queries": [shardquery for shardquery, _ in windows]}
+        if limit is not None:
             params["limit"] = limit
         if weights is not None:
             params["weights"] = weights
@@ -122,25 +137,45 @@ class Cluster:
                 result.extend(section[x])
 
             # Aggregate, sort and limit results
-            results.append(self.aggregate(query, result)[: self.limit(query, limit)])
+            results.append(self.aggregate(query, result)[windows[x][1]])
 
         return results
 
-    def limit(self, query, limit):
+    def window(self, query, limit, parameters=None):
         """
-        Gets the maximum number of results for a query. A SQL LIMIT clause takes precedence over the
-        limit parameter, which matches how each shard runs the query.
+        Gets the query to run on each shard and the slice of merged results to return. A SQL LIMIT clause takes precedence
+        over the limit parameter, same as a single shard. ":name" LIMIT and OFFSET values resolve to their bound values.
+        Shards only hold part of the data, so they skip no rows and the OFFSET is applied to the merged results.
 
         Args:
             query: input query
             limit: maximum results
+            parameters: dict of named parameters to bind to placeholders
 
         Returns:
-            maximum number of results
+            (shard query, results slice)
         """
 
-        qlimit = SQL()(query).get("limit")
-        return int(qlimit) if qlimit and qlimit.isdigit() else (limit if limit else 10)
+        sql = SQL()
+        clauses = sql(query)
+        qlimit, offset = [
+            str(parameters.get(value[1:], "")) if value and value.startswith(":") and isinstance(parameters, dict) else value
+            for value in (clauses.get("limit"), clauses.get("offset"))
+        ]
+
+        # A SQL LIMIT clause takes precedence over the request limit, same as a single shard
+        limit = int(qlimit) if qlimit and qlimit.isdigit() else (limit if limit is not None else 10)
+
+        # Return between 1 and 250 results, defaults to 10
+        limit = max(1, min(250, int(limit)))
+
+        # Shards return the first OFFSET + LIMIT rows
+        offset = int(offset) if offset and offset.isdigit() else 0
+        if offset:
+            tokens, positions = sql.tokenize(query.strip().rstrip(";"))
+            query = f"{' '.join(tokens[:positions.get('limit', positions['offset'])])} limit {offset + limit}"
+
+        return query, slice(offset, offset + limit)
 
     def add(self, documents):
         """

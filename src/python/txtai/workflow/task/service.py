@@ -16,7 +16,7 @@ from .base import Task
 
 class ServiceTask(Task):
     """
-    Task to runs requests against remote service urls.
+    Task that runs requests against remote service urls.
     """
 
     def register(self, url=None, method=None, params=None, batch=True, extract=None, timeout=30):
@@ -53,6 +53,9 @@ class ServiceTask(Task):
             self.extract = [self.extract] if isinstance(self.extract, str) else self.extract
 
     def execute(self, elements, executor=None):
+        if self.select and isinstance(elements, list) and not elements:
+            return super().execute(elements, executor)
+
         if self.batch:
             response = self.request(elements)
 

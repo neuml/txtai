@@ -16,6 +16,36 @@ embeddings.search("wildlife")
 
 The queries above [search](../methods#txtai.embeddings.base.Embeddings.search) the index for similarity matches on `feel good story` and `wildlife`. If content storage is enabled, a list of `{**query columns}` is returned. Otherwise, a list of `(id, score)` tuples are returned.
 
+### Dissimilar search
+
+A query that starts with `-` runs a dissimilar search with dense indexes. The results are the least similar to the query text and the score is `1 - similarity`. Escape a leading hyphen with a backslash to search for it.
+
+```python
+# Least similar to feel good story
+embeddings.search("-feel good story")
+
+# Search for -1 degrees
+embeddings.search("\\-1 degrees")
+```
+
+Dissimilar search isn't supported with quantized indexes. Keyword indexes [exclude words](#excluded-words) instead. Other sparse indexes search a leading `-` as text. Approximate nearest neighbor backends such as `hnsw` and `annoy` are tuned for nearest matches and may need higher search settings (`efsearch`, `searchk`) for good results.
+
+### Excluded words
+
+Words that start with `-` are excluded with keyword indexes. Results that contain an excluded word are removed. Hyphens inside a word, such as `well-known`, are searched as-is.
+
+```python
+# Matches apple without lottery
+embeddings.search("apple -lottery")
+
+# Matches apple and lottery
+embeddings.search("apple \\-lottery")
+```
+
+This also applies to numbers. `apple -5` excludes results with `5`, use `\-5` to search for it. A query with only excluded words returns no results.
+
+With hybrid indexes, the keyword index excludes words and the dense index searches the full query, so results with an excluded word can still be returned. A leading `-` runs a dissimilar search for the full query with the dense index. Put excluded words last, such as `apple -lottery`, to avoid this.
+
 ## SQL
 
 txtai supports more complex queries with SQL. This is only supported if [content storage](../configuration/database#content) is enabled. txtai has a translation layer that analyzes input SQL statements and combines similarity results with content stored in a relational database.
@@ -59,6 +89,8 @@ When a query orders results by score, its `offset` adds to the query limit.
 The index name is only applicable when [subindexes](../configuration/general/#indexes) are enabled. This specifies the index to use for the query.
 
 Weights sets the hybrid score weights when an index has both a sparse and dense index.
+
+When sparse scores are normalized, hybrid scores are a weighted sum of the dense and sparse scores (log-odds fusion with `bb25` normalization). Without normalization, results are combined with weighted [Reciprocal Rank Fusion](https://dl.acm.org/doi/10.1145/1571941.1572114), where each index adds `weight / (k + rank)`. `k` is set with the scoring [rrf](../configuration/scoring/#rrf) parameter and defaults to `0`.
 
 ### Dynamic columns
 
@@ -160,7 +192,7 @@ translate = Translation()
 # Create embeddings index
 embeddings = Embeddings(path="sentence-transformers/nli-mpnet-base-v2",
                         content=True,
-                        functions=[translate]})
+                        functions=[translate])
 
 # Run a search using a custom SQL function
 embeddings.search("""
@@ -173,6 +205,31 @@ FROM txtai WHERE similar('feel good story')
 LIMIT 1
 """)
 ```
+
+### Regular expressions
+
+`REGEXP` is a supported operator. SQLite internally maps it as a function
+that is to be user defined. The SQLite content database provides `REGEXP`
+using Python regular-expression syntax. NULL values do not match and numeric
+values are matched against their text form. A custom function named `regexp`
+can override the default; SQLite passes the pattern first and the column value
+second:
+
+```python
+import re
+from txtai import Embeddings
+
+def regexp(pattern, value):
+    return value is not None and re.search(pattern, value) is not None
+
+embeddings = Embeddings(content=True, keyword=True, functions=[regexp])
+embeddings.index([("a", "alpha", None), ("b", "beta", None)])
+results = embeddings.search("SELECT id, text FROM txtai WHERE text REGEXP '^a'")
+# results: [{'id': 'a', 'text': 'alpha'}]
+```
+
+This example uses Python's regular-expression syntax. Other database backends
+may provide their own `REGEXP` behavior.
 
 ## Expressions
 

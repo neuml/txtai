@@ -16,6 +16,20 @@ class TestTextToSpeech(unittest.TestCase):
     TextToSpeech tests.
     """
 
+    def testEmpty(self):
+        """
+        Test generating speech for text with no speakable content
+        """
+
+        for path in [None, "neuml/kokoro-int8-onnx"]:
+            tts = TextToSpeech(path)
+
+            for text in ["", "\n", "---"]:
+                speech, rate = tts(text)
+
+                self.assertEqual(len(speech), 0)
+                self.assertEqual(rate, 22050)
+
     def testESPnet(self):
         """
         Test generating speech for text with an ESPnet model
@@ -28,6 +42,20 @@ class TestTextToSpeech(unittest.TestCase):
 
         self.assertGreater(len(speech), 0)
         self.assertEqual(rate, 22050)
+
+    def testESPnetSpeaker(self):
+        """
+        Test generating speech for text with a multi-speaker ESPnet model
+        """
+
+        tts = TextToSpeech("neuml/vctk-vits-onnx")
+
+        # Check that data is generated for integer and string speaker ids and when speaker isn't set
+        for speaker in [15, "15", None]:
+            speech, rate = tts("This is a test", speaker=speaker)
+
+            self.assertGreater(len(speech), 0)
+            self.assertEqual(rate, 22050)
 
     def testKokoro(self):
         """
@@ -82,6 +110,26 @@ class TestTextToSpeech(unittest.TestCase):
         # Check that data is generated
         self.assertGreater(len(speech), 0)
         self.assertEqual(rate, 22050)
+
+    def testStreamingEmpty(self):
+        """
+        Test streaming speech generation skips empty segments
+        """
+
+        tts = TextToSpeech()
+
+        # Newlines without text are skipped
+        chunks = list(tts(iter(["Hello", " there", ".", "\n", "\n", "Second", " line", "."]), stream=True))
+        self.assertEqual(len(chunks), 2)
+        for speech, rate in chunks:
+            self.assertGreater(len(speech), 0)
+            self.assertEqual(rate, 22050)
+
+        # Encoded stream also skips empty segments
+        encoded = list(tts(iter(["Hello", " there", ".", "\n", "---", "\n", "Second", " line", "."]), stream=True, encoding="wav"))
+        self.assertEqual(len(encoded), 2)
+        for chunk in encoded:
+            self.assertGreater(len(chunk), 0)
 
     @patch("txtai.pipeline.audio.texttospeech.Kokoro")
     @patch.object(TextToSpeech, "hasfile")

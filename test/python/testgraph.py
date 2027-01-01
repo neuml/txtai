@@ -93,6 +93,44 @@ class TestGraph(unittest.TestCase):
         graph.addtopics()
         self.assertEqual(sum((len(graph.topics[x]) for x in graph.topics)), 6)
 
+    def testCommunityStopwords(self):
+        """
+        Test communities where every term is a configured stopword get a generated topic name
+        """
+
+        graph = GraphFactory.create({"topics": {"resolution": 1, "stopwords": ["data"]}})
+        graph.initialize()
+
+        # Two separate communities that only contain the stopword
+        graph.addnodes([(0, {"text": "data data"}), (1, {"text": "data"}), (2, {"text": "data data data"}), (3, {"text": "data"})])
+        graph.addedges([(0, 1, {"weight": 1.0}), (2, 3, {"weight": 1.0})])
+
+        graph.addtopics()
+
+        # Communities aren't merged under an empty topic name
+        self.assertEqual(sorted(graph.topics), ["topic_0", "topic_1"])
+        self.assertEqual(sorted(sorted(x) for x in graph.topics.values()), [[0, 1], [2, 3]])
+
+        # Deleted nodes are removed from their topic
+        graph.delete([0])
+        self.assertEqual(sorted(sorted(x) for x in graph.topics.values()), [[1], [2, 3]])
+
+    def testCommunityStopwordsCase(self):
+        """
+        Test configured stopwords are matched case-insensitively
+        """
+
+        graph = GraphFactory.create({"topics": {"stopwords": ["Python"]}})
+        graph.initialize()
+
+        graph.addnodes([(0, {"text": "Python programming"}), (1, {"text": "Python code"})])
+        graph.addedges([(0, 1, {"weight": 1.0})])
+
+        graph.addtopics()
+
+        self.assertTrue(graph.topics)
+        self.assertFalse([name for name in graph.topics if "python" in name])
+
     def testCommunityUnmatchedNodes(self):
         """
         Test that nodes matching none of their community's topic terms are still kept
@@ -123,27 +161,18 @@ class TestGraph(unittest.TestCase):
         # Scored nodes still rank ahead of unmatched ones
         self.assertEqual(members[-1], "unmatched")
 
-    def testCommunityStopwords(self):
+    def testCopyAttributesReserved(self):
         """
-        Test communities where every term is a configured stopword get a generated topic name
+        Test copied attributes don't replace the node id and data fields
         """
 
-        graph = GraphFactory.create({"topics": {"resolution": 1, "stopwords": ["data"]}})
-        graph.initialize()
+        graph = GraphFactory.create({"copyattributes": True})
+        graph.insert([("a", {"text": "red apple", "id": "other", "data": {"x": 1}, "info": 2}, None)])
 
-        # Two separate communities that only contain the stopword
-        graph.addnodes([(0, {"text": "data data"}), (1, {"text": "data"}), (2, {"text": "data data data"}), (3, {"text": "data"})])
-        graph.addedges([(0, 1, {"weight": 1.0}), (2, 3, {"weight": 1.0})])
-
-        graph.addtopics()
-
-        # Communities aren't merged under an empty topic name
-        self.assertEqual(sorted(graph.topics), ["topic_0", "topic_1"])
-        self.assertEqual(sorted(sorted(x) for x in graph.topics.values()), [[0, 1], [2, 3]])
-
-        # Deleted nodes are removed from their topic
-        graph.delete([0])
-        self.assertEqual(sorted(sorted(x) for x in graph.topics.values()), [[1], [2, 3]])
+        node = graph.node(0)
+        self.assertEqual(node["id"], "a")
+        self.assertEqual(node["data"], "red apple")
+        self.assertEqual(node["info"], 2)
 
     def testCustomBackend(self):
         """
@@ -172,6 +201,21 @@ class TestGraph(unittest.TestCase):
             graph = GraphFactory.create({"backend": "notfound.graph"})
             graph.initialize()
 
+    def testCypherKeywordFormatting(self):
+        """
+        Test that valid Cypher formatting variants reach the graph search
+        """
+
+        embeddings = Embeddings(keyword=True, content=True, graph={"backend": "networkx", "limit": 1})
+        embeddings.index([("0", "machine learning", None), ("1", "machine learning applications", None)])
+
+        for query in ("match (n) return n.id", "MATCH\t(n)\nRETURN\n n.id"):
+            with self.subTest(query=query):
+                self.assertCountEqual(embeddings.search(query), [{"n.id": "0"}, {"n.id": "1"}])
+
+        results = embeddings.search("machine learning")
+        self.assertCountEqual([row["id"] for row in results], ["0", "1"])
+
     def testDatabase(self):
         """
         Test creating a Graph backed by a relational database
@@ -198,12 +242,16 @@ class TestGraph(unittest.TestCase):
         # Attribute changes must be written through to the database
         graph.addattribute(0, "field", "updated")
         graph.addattribute(0, "label", "new")
+        graph.addattribute(1, "label", "removed")
+        self.assertEqual(graph.removeattribute(1, "label"), "removed")
+        self.assertIsNone(graph.removeattribute(1, "label"))
 
         # Test save/load
         graph.save(None)
         graph.load(None)
         self.assertEqual(list(graph.scan()), [str(x) for x in range(5)])
         self.assertEqual(graph.node(0), {"field": "updated", "label": "new"})
+        self.assertEqual(graph.node(1), {"field": 1})
         self.assertEqual(graph.edgecount(), 10)
 
         # Test remove node
@@ -303,6 +351,61 @@ class TestGraph(unittest.TestCase):
         self.assertEqual(embeddings.graph.categories, ["vehicle", "animal"])
         self.assertEqual(embeddings.search("animal dog", 1, graph=True).categories, ["animal"])
 
+    def testDeleteTopicRank(self):
+        """
+        Test topic ranks match topic positions after a delete
+        """
+
+        embeddings = Embeddings(
+            {
+                "method": "external",
+                "transform": lambda texts: [[1.0, 0.0] for _ in texts],
+                "content": True,
+                "functions": [{"name": "graph", "function": "graph.attribute"}],
+                "expressions": [{"name": "topicrank", "expression": "graph(indexid, 'topicrank')"}],
+                "graph": {"approximate": False, "topics": {"algorithm": "louvain", "resolution": 1}},
+            }
+        )
+        embeddings.index(["apple one", "apple two", "apple three", "apple four"])
+
+        # Delete the top ranked node and a node in the middle of the topic
+        graph = embeddings.graph
+        ids = list(graph.topics.values())[0]
+        embeddings.delete([ids[0], ids[2]])
+
+        ids = list(graph.topics.values())[0]
+        self.assertEqual(len(ids), 2)
+        self.assertEqual([graph.attribute(x, "topicrank") for x in ids], [0, 1])
+        self.assertEqual(len(embeddings.search("select id from txtai where topicrank = 0")), 1)
+
+        # New nodes are ranked last
+        embeddings.upsert([(10, "apple five", None)])
+        ids = list(graph.topics.values())[0]
+        self.assertEqual([graph.attribute(x, "topicrank") for x in ids], [0, 1, 2])
+
+    def testDissimilar(self):
+        """
+        Test dissimilar search with graph indexing and similar clauses
+        """
+
+        # Graph indexing searches document text as-is
+        self.embeddings.index([(uid, f"-{text}" if uid == 3 else text, None) for uid, text in enumerate(self.data)])
+        self.assertEqual(self.embeddings.graph.edgecount(), 2)
+
+        # Dissimilar similar clause
+        self.embeddings.index([(uid, text, None) for uid, text in enumerate(self.data)])
+        results = self.embeddings.search(
+            """
+            MATCH (A)
+            WHERE SIMILAR(A, "-lottery ticket")
+            RETURN A
+            ORDER BY A.score DESC
+            LIMIT 1
+        """,
+            graph=True,
+        )
+        self.assertEqual(list(results.scan())[0], 3)
+
     def testEdges(self):
         """
         Test edges
@@ -316,6 +419,23 @@ class TestGraph(unittest.TestCase):
         # Test edge exists
         self.assertTrue(graph.hasedge(0))
         self.assertTrue(graph.hasedge(0, 1))
+
+    def testEdgesNoWeight(self):
+        """
+        Test shortest path with edges that have no weight attribute
+        """
+
+        # Create graph
+        graph = GraphFactory.create({})
+        graph.initialize()
+
+        # Path 0 -> 1 -> 2 without weights and a weighted shortcut 0 -> 2
+        graph.addedge(0, 1)
+        graph.addedge(1, 2)
+        self.assertEqual(graph.showpath(0, 2), [0, 1, 2])
+
+        graph.addedge(0, 2, weight=0.5)
+        self.assertEqual(graph.showpath(0, 2), [0, 2])
 
     def testFilter(self):
         """
@@ -509,11 +629,7 @@ class TestGraph(unittest.TestCase):
 
     def testRelationshipsIntIds(self):
         """
-        Test manually-provided relationships with integer ids and content disabled.
-
-        Regression test: graph relationship resolution looks up ids with
-        str(id), but ids stored without content kept their original int type,
-        so the lookup missed and the edge was silently dropped.
+        Test manually-provided relationships with integer ids and content disabled
         """
 
         cases = [
@@ -659,38 +775,6 @@ class TestGraph(unittest.TestCase):
         )
         self.assertEqual(list(results.scan())[0], 4)
 
-    def testCypherKeywordFormatting(self):
-        """
-        Test that valid Cypher formatting variants reach the graph search.
-        """
-
-        embeddings = Embeddings(keyword=True, content=True, graph={"backend": "networkx", "limit": 1})
-        embeddings.index([("0", "machine learning", None), ("1", "machine learning applications", None)])
-
-        for query in ("match (n) return n.id", "MATCH\t(n)\nRETURN\n n.id"):
-            with self.subTest(query=query):
-                self.assertCountEqual(embeddings.search(query), [{"n.id": "0"}, {"n.id": "1"}])
-
-        results = embeddings.search("machine learning")
-        self.assertCountEqual([row["id"] for row in results], ["0", "1"])
-
-    def testSearchLimitZero(self):
-        """
-        Test that a computed limit of 0 (e.g. remaining page slots or a quota) returns no results instead of
-        falling back to the default
-        """
-
-        self.embeddings.index([(uid, text, None) for uid, text in enumerate(self.data)])
-
-        results = self.embeddings.search(
-            """
-            MATCH (A)-[]->(B)
-            RETURN A, B
-        """,
-            limit=0,
-        )
-        self.assertEqual(len(results), 0)
-
     def testSearchBatch(self):
         """
         Test batch search
@@ -709,6 +793,35 @@ class TestGraph(unittest.TestCase):
             ]
         )
         self.assertEqual(len(results[0]), 3)
+
+    def testSearchBatchLimit(self):
+        """
+        Test each graph query in a batch keeps its own limit
+        """
+
+        embeddings = Embeddings({"keyword": True, "content": True, "graph": True})
+        embeddings.index([f"{word} pie" for word in ["apple", "banana", "cherry", "date", "elder", "fig"]])
+
+        # The largest query limit must not be applied to the other queries in the batch
+        queries = [
+            "MATCH (A) WHERE SIMILAR(A, 'pie') RETURN A.id LIMIT 5",
+            "MATCH (A) WHERE SIMILAR(A, 'pie') RETURN A.id",
+            "MATCH (A) RETURN A.id",
+            "MATCH (A) RETURN A.id LIMIT 1",
+        ]
+        results = embeddings.batchsearch(queries, 2)
+
+        self.assertEqual([len(result) for result in results], [5, 2, 2, 1])
+        self.assertEqual(results, [embeddings.search(query, 2) for query in queries])
+
+        # Graph results
+        results = embeddings.batchsearch([query.replace("A.id", "A") for query in queries], 2, graph=True)
+        self.assertEqual([result.count() for result in results], [5, 2, 2, 1])
+
+        # Empty batch
+        self.assertEqual(embeddings.batchsearch([], 2), [])
+
+        embeddings.close()
 
     def testSearchGraphPath(self):
         """
@@ -737,6 +850,44 @@ class TestGraph(unittest.TestCase):
 
         self.assertEqual(sorted(results.scan()), [0, 1, 2])
         self.assertEqual(results.edgecount(), 2)
+
+    def testSearchGraphRelationship(self):
+        """
+        Test graph search with a returned relationship
+        """
+
+        graph = GraphFactory.create({})
+        graph.initialize()
+
+        # Build a path 0 -> 1 -> 2
+        for uid in range(3):
+            graph.addnode(uid, id=str(uid))
+
+        graph.addedge(0, 1, weight=0.9)
+        graph.addedge(1, 2, weight=0.8)
+
+        # Relationships have no id, only nodes are selected
+        results = graph.search("MATCH (A)-[R]->(B) RETURN A, R, B", 10, graph=True)
+
+        self.assertEqual(sorted(results.scan()), [0, 1, 2])
+        self.assertEqual(results.edgecount(), 2)
+
+    def testSearchLimitZero(self):
+        """
+        Test that a computed limit of 0 (e.g. remaining page slots or a quota) returns no results instead of
+        falling back to the default
+        """
+
+        self.embeddings.index([(uid, text, None) for uid, text in enumerate(self.data)])
+
+        results = self.embeddings.search(
+            """
+            MATCH (A)-[]->(B)
+            RETURN A, B
+        """,
+            limit=0,
+        )
+        self.assertEqual(len(results), 0)
 
     def testSearchManySimilar(self):
         """
@@ -916,6 +1067,27 @@ class TestGraph(unittest.TestCase):
         self.assertIsNotNone(result["topic"])
         self.assertIsNotNone(result["topicrank"])
 
+    def testTopicLabelCollision(self):
+        """
+        Distinct term sets that generate the same label must retain all members
+        """
+
+        topics = Topics({})
+        entries = [(["a_b", "c"], [1, 2]), (["other"], [3, 4, 5]), (["a", "b_c"], [6, 7])]
+        result = topics.merge(entries)
+        self.assertEqual(list(result), ["a_b_c", "other"])
+        self.assertEqual(result["a_b_c"], [1, 2, 6, 7])
+        self.assertEqual(result["other"], [3, 4, 5])
+
+    def testTopicReorderedTerms(self):
+        """
+        Equal term sets still merge regardless of their order
+        """
+
+        topics = Topics({})
+        result = topics.merge([(["one", "two"], [1]), (["two", "one"], [2])])
+        self.assertEqual(result, {"one_two": [1, 2]})
+
     def testUpsert(self):
         """
         Test upsert
@@ -930,3 +1102,20 @@ class TestGraph(unittest.TestCase):
         self.assertEqual(graph.edgecount(), 2)
         self.assertEqual(sum((len(graph.topics[x]) for x in graph.topics)), 6)
         self.assertEqual(len(graph.categories), 5)
+
+    def testUpsertTopics(self):
+        """
+        Test documents have a single topic when upserting after all documents are replaced
+        """
+
+        # Create an index, replace all documents and add a new one
+        self.embeddings.index([(uid, text, None) for uid, text in enumerate(self.data)])
+        self.embeddings.upsert([(uid, f"{text} today", None) for uid, text in enumerate(self.data)])
+        self.embeddings.upsert([(len(self.data), "Lottery ticket wins huge profits", None)])
+
+        # Validate each document is only in the topic set on its node
+        graph = self.embeddings.graph
+        nodes = [(node, topic, rank) for topic, ids in graph.topics.items() for rank, node in enumerate(ids)]
+        self.assertEqual(len(nodes), len({node for node, _, _ in nodes}))
+        for node, topic, rank in nodes:
+            self.assertEqual((graph.attribute(node, "topic"), graph.attribute(node, "topicrank")), (topic, rank))

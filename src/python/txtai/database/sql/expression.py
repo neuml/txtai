@@ -87,6 +87,11 @@ class Expression:
                 # Resolve function expression
                 self.function(iterator, tokens, token, aliases, similar)
 
+            # Check for nulls sort order modifier. Select clauses don't have one, nulls first is a column and alias there.
+            elif not alias and Token.isnulls(tokens, x):
+                # Consume the modifier, it is not a column reference
+                next(iterator, None)
+
             # Check for alias expression
             elif Token.isalias(tokens, x, alias):
                 # Process alias expression
@@ -270,11 +275,9 @@ class Expression:
         while token and token != ")":
             x, token = self.readtoken(iterator)
             if token and token not in ["(", ",", ")"]:
-                # Strip enclosing quotes and accumulate tokens
-                if token.startswith(("'", '"')) and token.endswith(token[0]):
-                    token = token[1:-1]
-
-                params.append(token)
+                # Strip enclosing quotes, unescape quotes in single-quoted literals and accumulate tokens
+                param = token[1:-1] if token.startswith(("'", '"')) and token.endswith(token[0]) else token
+                params.append(param.replace("''", "'") if token.startswith("'") else param)
 
             # Clear token from stream
             tokens[x] = None
@@ -420,12 +423,18 @@ class Expression:
         """
 
         # Resolve left side (left side already had function processing applied through standard loop)
-        if Token.iscolumn(tokens[x - 1]):
+        if Token.iscolumn(Token.get(tokens, x - 1)) and not Token.iscollate(Token.get(tokens, x - 2)):
             tokens[x - 1] = self.resolve(tokens[x - 1], aliases)
 
         # Consume operator(s), handle both single and compound operators, i.e. column NOT LIKE 1
+        token = tokens[x]
         while Token.isoperator(Token.get(tokens, x + 1)):
             x, token = next(iterator, (None, None))
+
+        # A collation name is not a column, i.e. a collate nocase
+        if Token.iscollate(token):
+            next(iterator, None)
+            return
 
         # Leave a parenthesized right side to the caller, which tracks paren depth
         if Token.isgroupstart(Token.get(tokens, x + 1)):

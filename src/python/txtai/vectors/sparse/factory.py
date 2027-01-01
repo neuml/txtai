@@ -5,6 +5,7 @@ Factory module
 from ...util import Resolver
 
 from ..base import Vectors
+from .m2v import SparseModel2Vec
 from .sbert import SparseSTVectors
 
 
@@ -27,7 +28,11 @@ class SparseVectorsFactory:
         """
 
         # Get vector method
-        method = config.get("method", "sentence-transformers")
+        method = SparseVectorsFactory.method(config)
+
+        # Model2Vec vectors
+        if method == "model2vec":
+            return SparseModel2Vec(config, None, models)
 
         # Sentence Transformers vectors
         if method == "sentence-transformers":
@@ -35,6 +40,28 @@ class SparseVectorsFactory:
 
         # Resolve custom method
         return SparseVectorsFactory.resolve(method, config, models) if method else None
+
+    @staticmethod
+    def method(config):
+        """
+        Get or derive the vector method.
+
+        Args:
+            config: vector configuration
+
+        Returns:
+            vector method
+        """
+
+        # Determine vector method
+        method = config.get("method")
+        path = config.get("path")
+
+        # Infer method from path, if blank
+        if not method:
+            method = "model2vec" if path and SparseModel2Vec.ismodel(path) else "sentence-transformers"
+
+        return method
 
     @staticmethod
     def resolve(backend, config, models):

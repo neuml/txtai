@@ -38,6 +38,7 @@ class Search:
         self.ids = embeddings.ids
         self.indexes = embeddings.indexes
         self.graph = embeddings.graph
+        self.multivector = embeddings.multivector
         self.query = embeddings.query
         self.scoring = embeddings.scoring if embeddings.issparse() else None
 
@@ -63,12 +64,16 @@ class Search:
         limit = limit if limit is not None else 3
         weights = weights if weights is not None else 0.5
 
+        # Return empty results if there are no queries, nothing to encode
+        if not queries:
+            return []
+
         # Return empty results if there is no database and indexes
-        if not self.ann and not self.scoring and not self.indexes and not self.database:
+        if not self.ann and not self.scoring and not self.multivector and not self.indexes and not self.database:
             return [[]] * len(queries)
 
         # Default index name if only subindexes set
-        if not index and not self.ann and not self.scoring and self.indexes:
+        if not index and not self.ann and not self.scoring and not self.multivector and self.indexes:
             index = self.indexes.default()
 
         # Graph search
@@ -86,6 +91,7 @@ class Search:
         """
         Executes an index search. When only a sparse index is enabled, this is a a keyword search. When only
         a dense index is enabled, this is an ann search. When both are enabled, this is a hybrid search.
+        When only the multi-vector component is enabled, this is an exact MaxSim search.
 
         This method will also query subindexes, if available.
 
@@ -102,6 +108,11 @@ class Search:
         # Run against specified subindex
         if index:
             return self.subindex(queries, limit, weights, index)
+
+        # Use stored multi-vectors only when no dense or sparse index is available
+        if self.multivector and not self.ann and not self.scoring:
+            results = self.multivector.batchsearch(queries, limit)
+            return self.resolve([[(i, score) for i, score in result if score > 0] for result in results])
 
         # Run against base indexes
         hybrid = self.ann and self.scoring
@@ -153,7 +164,8 @@ class Search:
 
     def dense(self, queries, limit):
         """
-        Executes an dense vector search with an approximate nearest neighbor index.
+        Executes an dense vector search with an approximate nearest neighbor index. Queries that start
+        with "-" run a dissimilar search with the negated query vector.
 
         Args:
             queries: list of queries
@@ -163,16 +175,49 @@ class Search:
             list of (id, score) per query
         """
 
+        # Parse dissimilar queries
+        queries = [self.negate(query) for query in queries]
+        negate = [x for x, (_, dissimilar) in enumerate(queries) if dissimilar]
+
         # Convert queries to embedding vectors
-        embeddings = self.batchtransform((None, query, None) for query in queries)
+        embeddings = self.batchtransform((None, query, None) for query, _ in queries)
+
+        # Negate dissimilar query vectors
+        if negate:
+            if embeddings.dtype.kind == "u":
+                raise ValueError("Dissimilar queries are not supported with quantized vectors")
+
+            embeddings[negate] = -embeddings[negate]
 
         # Search approximate nearest neighbor index
         results = self.ann.search(embeddings, limit)
+
+        # Dissimilar scores are 1 - similarity
+        results = [[(i, 1 + score) for i, score in r] if queries[x][1] else r for x, r in enumerate(results)]
 
         # Require scores to be greater than 0
         results = [[(i, score) for i, score in r if score > 0] for r in results]
 
         return self.resolve(results)
+
+    def negate(self, query):
+        """
+        Parses a leading "-" from a query. A backslash escapes the "-".
+
+        Args:
+            query: input query
+
+        Returns:
+            (query, True) for a dissimilar query, (query, False) otherwise
+        """
+
+        if isinstance(query, str):
+            if query.startswith("\\-"):
+                return query[1:], False
+            if len(query) > 1 and query[0] == "-" and not query[1].isspace():
+                return query[1:], True
+
+        return query, False
 
     def sparse(self, queries, limit):
         """
@@ -229,11 +274,11 @@ class Search:
         # Parse queries
         queries = self.parse(queries)
 
-        # Override limit with query limit, if applicable
-        limit = max(limit, self.limit(queries))
+        # The largest query limit only sets the number of index candidates; each query keeps its own LIMIT or the limit parameter
+        candidates = max(limit, self.limit(queries, parameters))
 
         # Bulk index scan. The database query skips OFFSET rows, so add them to the number of candidates.
-        scan = Scan(self.search, limit + self.offset(queries), weights, index)(queries, parameters)
+        scan = Scan(self.search, candidates + self.offset(queries, parameters), weights, index)(queries, parameters)
 
         # Combine index search results with database search results
         results = []
@@ -277,12 +322,13 @@ class Search:
 
         return parsed
 
-    def limit(self, queries):
+    def limit(self, queries, parameters=None):
         """
         Parses the largest LIMIT clause from queries.
 
         Args:
             queries: list of queries
+            parameters: list of dicts of named parameters to bind to placeholders
 
         Returns:
             largest limit number or 0 if not found
@@ -290,41 +336,52 @@ class Search:
 
         # Override limit with largest limit from database queries
         qlimit = 0
-        for query in queries:
-            # Parse out qlimit; a non-numeric limit (e.g. a ":n" bind parameter) isn't a
-            # candidate-count override and must not be compared as a str against an int.
-            l = query.get("limit")
-            l = int(l) if l and l.isdigit() else 0
+        for x, query in enumerate(queries):
+            l = self.number(query.get("limit"), parameters[x] if parameters else None)
 
             qlimit = l if l > qlimit else qlimit
 
         return qlimit
 
-    def offset(self, queries):
+    def offset(self, queries, parameters=None):
         """
         Parses the largest OFFSET clause from queries ordered by score.
 
         Args:
             queries: list of queries
+            parameters: list of dicts of named parameters to bind to placeholders
 
         Returns:
             largest offset number or 0 if not found
         """
 
         qoffset = 0
-        for query in queries:
-            # Skip non-numeric offsets (e.g. a ":n" bind parameter)
-            o = query.get("offset")
-            o = int(o) if o and o.isdigit() else 0
+        for x, query in enumerate(queries):
+            o = self.number(query.get("offset"), parameters[x] if parameters else None)
 
-            # Only a query ordered first by score desc counts its offset. Any other order, or a select alias named score that replaces
-            # the similarity score in the order, must see the same candidates on every page.
-            if o > qoffset:
-                orderby = query.get("orderby")
-                if (not orderby or orderby.split(",")[0].strip().lower() == "score desc") and "score" not in query.get("aliases", {}):
-                    qoffset = o
+            # Only a query ordered first by score desc counts its offset. Any other order must see the same candidates on every page.
+            if o > qoffset and query.get("scoreorder"):
+                qoffset = o
 
         return qoffset
+
+    def number(self, value, parameters):
+        """
+        Parses a LIMIT or OFFSET value. A ":name" bind parameter resolves to its bound value.
+
+        Args:
+            value: clause value
+            parameters: dict of named parameters to bind to placeholders
+
+        Returns:
+            value as an int or 0 if it isn't a non-negative integer
+        """
+
+        if isinstance(value, str) and value.startswith(":") and parameters:
+            value = parameters.get(value[1:])
+
+        value = str(value) if value is not None else ""
+        return int(value) if value.isdigit() else 0
 
     def graphsearch(self, queries, limit, weights, index):
         """
@@ -343,13 +400,13 @@ class Search:
         # Parse queries
         queries = [self.graph.parse(query) for query in queries]
 
-        # Override limit with query limit, if applicable
-        limit = max(limit, self.limit(queries))
+        # The largest query limit only sets the number of index candidates; each query keeps its own LIMIT or the limit parameter
+        candidates = max(limit, self.limit(queries))
 
         # Bulk index scan. The graph query drops SKIP rows, so add them to the number of candidates.
         # Graph nodes are keyed by index ids, so results must not be resolved to ids.
         search = Search(self.embeddings, indexids=True).search
-        scan = Scan(search, limit + self.offset(queries), weights, index)(queries, None)
+        scan = Scan(search, candidates + self.offset(queries), weights, index)(queries, None)
 
         # Combine index search results with database search results
         for x, query in enumerate(queries):

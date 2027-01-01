@@ -73,12 +73,17 @@ class PGText(Scoring):
         return None
 
     def search(self, query, limit=3):
-        # Replace wildcards with prefix wildcard term
-        query = re.sub(r"(?<!\:)\*", ":*", query)
+        # plainto_tsquery drops the prefix operator, run wildcard queries with to_tsquery
+        function = "plainto_tsquery"
+        if "*" in query:
+            # Quote each term as a single operand, terms ending with a wildcard match as prefixes
+            terms = [(re.sub(r":?\*+$", "", term), term.endswith("*")) for term in query.split()]
+            terms = [(term.replace("\\", "\\\\").replace("'", "''"), prefix) for term, prefix in terms if term]
+            function, query = "to_tsquery", " & ".join(f"'{term}'{':*' if prefix else ''}" for term, prefix in terms)
 
         # Run query
         query = (
-            self.database.query(self.table.c["indexid"], text("ts_rank(vector, plainto_tsquery(:language, :query)) rank"))
+            self.database.query(self.table.c["indexid"], text(f"ts_rank(vector, {function}(:language, :query)) rank"))
             .order_by(desc(text("rank")))
             .limit(limit)
             .params({"language": self.language, "query": query})

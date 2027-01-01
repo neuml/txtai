@@ -6,7 +6,9 @@ import os
 import unittest
 import types
 
-from unittest.mock import patch
+from concurrent.futures import ThreadPoolExecutor
+from threading import Event
+from unittest.mock import MagicMock, patch
 
 from txtai.app import Application
 from txtai.embeddings import Documents, Embeddings
@@ -68,6 +70,41 @@ class TestApp(unittest.TestCase):
                 finally:
                     embeddings.close()
 
+    def testConcurrentFlush(self):
+        """
+        A caller waiting for the lock can find its document queue already flushed
+        """
+
+        for operation in ("index", "upsert"):
+            with self.subTest(operation=operation):
+                self.checkConcurrentFlush(operation)
+
+    def checkConcurrentFlush(self, operation):
+        """Check two callers flushing the same queue."""
+
+        app = Application({"writable": True, "embeddings": {"keyword": True, "content": True}})
+        app.add([{"id": "doc", "text": "apple"}])
+        waiting = Event()
+        lock = app.lock
+
+        def acquire():
+            waiting.set()
+            return lock.acquire()
+
+        # Hold the real lock until the second caller is ready to flush.
+        with ThreadPoolExecutor(max_workers=1) as pool, patch.object(app, "lock", MagicMock()) as gate:
+            gate.__enter__.side_effect = acquire
+            gate.__exit__.side_effect = lambda *_: lock.release()
+            with lock:
+                flush = getattr(app, operation)
+                future = pool.submit(flush)
+                self.assertTrue(waiting.wait(5))
+                flush()
+            future.result(timeout=5)
+
+        self.assertEqual(app.search("apple")[0]["id"], "doc")
+        app.embeddings.close()
+
     def testConfig(self):
         """
         Test a file not found config exception
@@ -75,6 +112,42 @@ class TestApp(unittest.TestCase):
 
         with self.assertRaises(FileNotFoundError):
             Application.read("No file here")
+
+    def testDescribe(self):
+        """
+        Test describing an application
+        """
+
+        app = Application(
+            """
+            writable: true
+            embeddings:
+                keyword: true
+                content: true
+            testapp.TestPipeline:
+                application:
+            workflow:
+                flow:
+                    tasks:
+                        - nop
+        """
+        )
+
+        with app.embeddings:
+            app.add(["alpha", "beta"])
+            app.index()
+
+            description = app.describe()
+            self.assertEqual(description["embeddings"]["count"], 2)
+            self.assertTrue(description["embeddings"]["sparse"])
+            self.assertTrue(description["embeddings"]["content"])
+            self.assertFalse(description["embeddings"]["dense"])
+            self.assertEqual(description["pipelines"], ["testapp.TestPipeline"])
+            self.assertEqual(description["workflows"], ["flow"])
+            self.assertEqual(description["agents"], [])
+
+        # No embeddings index
+        self.assertIsNone(Application("workflow: {}").describe()["embeddings"])
 
     def testParameter(self):
         """
@@ -90,6 +163,91 @@ class TestApp(unittest.TestCase):
 
         # Check that application instance is not None
         self.assertIsNotNone(app.pipelines["testapp.TestPipeline"].application)
+
+    def testPipelineLock(self):
+        """
+        Test that pipeline searches hold the application lock and LLM calls don't
+        """
+
+        def locked():
+            def available():
+                return app.lock.acquire(blocking=False) and app.lock.release() is None
+
+            # The lock is reentrant, check it from another thread
+            with ThreadPoolExecutor(1) as executor:
+                return not executor.submit(available).result()
+
+        def llm(prompts):
+            calls.append(("llm", locked()))
+            return prompts
+
+        def search(queries, *_, **__):
+            calls.append(("search", locked()))
+            return [[{"id": "0", "text": "alpha", "score": 1.0}] for _ in queries]
+
+        app = Application(
+            {
+                "embeddings": {"keyword": True, "content": True},
+                "extractor": {"path": llm},
+                "rag": {"path": llm},
+                "similarity": {"path": "neuml/colbert-bert-tiny", "lateencode": True},
+                "reranker": None,
+            }
+        )
+        with patch.object(app.embeddings, "batchsearch", search):
+            calls = []
+            app.pipeline("rag", "alpha")
+            app.extract(["alpha"])
+            app.pipeline("reranker", "alpha")
+
+        self.assertEqual(calls, [("search", True), ("llm", False)] * 2 + [("search", True)])
+
+    def testRagReranker(self):
+        """
+        Test a rag pipeline that uses the reranker pipeline as its similarity instance
+        """
+
+        app = Application(
+            """
+            embeddings:
+                keyword: true
+                content: true
+            similarity:
+                path: neuml/colbert-bert-tiny
+                lateencode: true
+            reranker:
+            llm:
+                path: hf-internal-testing/tiny-random-gpt2
+                task: language-generation
+            rag:
+                path: llm
+                similarity: reranker
+        """
+        )
+
+        self.assertIs(app.pipelines["rag"].similarity, app.pipelines["reranker"])
+
+    def testReindexAutoId(self):
+        """
+        Rebuilding a content index must not reuse a surviving document's ID
+        """
+
+        for explicit in (False, True):
+            with self.subTest(explicit=explicit):
+                app = Application({"writable": True, "reindex": True, "embeddings": {"keyword": True, "content": True}})
+                with app.embeddings:
+                    texts = ["alpha", "beta", "gamma"]
+                    app.add([{"id": i, "text": text} for i, text in enumerate(texts)] if explicit else texts)
+                    app.index()
+                    app.delete(["1"])
+                    if explicit:
+                        self.assertNotIn("autoid", app.embeddings.config)
+                    app.reindex({"keyword": True})
+                    app.add(["delta"])
+                    app.upsert()
+
+                    rows = app.search("select id, text from txtai order by id")
+                    self.assertEqual([(row["id"], row["text"]) for row in rows], [("0", "alpha"), ("2", "gamma"), ("3", "delta")])
 
     def testStream(self):
         """

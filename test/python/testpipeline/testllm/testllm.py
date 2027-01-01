@@ -4,11 +4,14 @@ LLM module tests
 
 import unittest
 
+from unittest.mock import Mock, patch
+
 import torch
 
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
 from txtai.pipeline import LLM, Generation
+from txtai.pipeline.llm.huggingface import StreamingResponse
 
 # pylint: disable=C0411
 from utils import Utils
@@ -38,7 +41,7 @@ class TestLLM(unittest.TestCase):
         Test batch size
         """
 
-        model = LLM("sshleifer/tiny-gpt2")
+        model = LLM("neuml/tiny-gpt2")
         self.assertIsNotNone(model(["Hello, how are"] * 2, batch_size=2))
 
     def testCustom(self):
@@ -94,6 +97,60 @@ class TestLLM(unittest.TestCase):
             # Test always keeping as prompt text
             self.assertEqual(type(generator.format([message], "prompt")[0]), str)
 
+    def testDollarEquals(self):
+        """
+        Test that "$=" is kept in generated text
+        """
+
+        model = LLM("test", method="txtai.pipeline.Generation")
+
+        for text in ["$x$=5", 'a[href$=".pdf"]', "Since $a$= $b$, a <= c"]:
+            model.generator.execute = lambda *args, text=text, **kwargs: iter([text])
+
+            # Output is the same with and without streaming
+            self.assertEqual(model("question"), text)
+            self.assertEqual(model(["question"]), [text])
+            self.assertEqual("".join(model("question", stream=True)), text)
+
+    def testDollarEqualsSequences(self):
+        """
+        Test that "$=" is transformed to "<=" with sequence to sequence models, which includes query translation models
+        """
+
+        text = "select text from txtai where entry $= date('now')"
+
+        with (
+            patch("txtai.pipeline.llm.huggingface.SequencesPipeline.load", return_value=(Mock(), Mock())),
+            patch("txtai.pipeline.llm.huggingface.SequencesPipeline.generate", return_value=[text]),
+        ):
+            model = LLM("test", method="transformers", task="sequence-sequence")
+            self.assertEqual(model("question"), text.replace("$=", "<="))
+
+    def testEmptyBatch(self):
+        """
+        Test an empty input batch
+        """
+
+        generation = Generation()
+
+        self.assertEqual(generation([], 8, False, None, "auto", True), [])
+        self.assertEqual(list(generation([], 8, True, None, "auto", True)), [])
+
+    def testEmptyChoices(self):
+        """
+        Test responses with empty or missing choices
+        """
+
+        generation = Generation()
+
+        chunks = [
+            {"choices": [{"delta": {"content": "Hello"}}]},
+            {"choices": []},
+            {"usage": {"total_tokens": 5}},
+        ]
+        self.assertEqual(list(generation.response(chunks)), ["Hello"])
+        self.assertEqual(list(generation.response([{"choices": []}])), [""])
+
     def testEmptyStream(self):
         """Return no output when the upstream stream is empty."""
         model, _ = self.streammodel([])
@@ -118,7 +175,7 @@ class TestLLM(unittest.TestCase):
         Test max length
         """
 
-        model = LLM("sshleifer/tiny-gpt2")
+        model = LLM("neuml/tiny-gpt2")
         self.assertIsInstance(model("Hello, how are", maxlength=10), str)
 
     def testNotImplemented(self):
@@ -151,21 +208,91 @@ class TestLLM(unittest.TestCase):
         self.assertEqual(consumed, ["  blue"])
         self.assertEqual("".join(result), "lue sky")
 
+    def testPromptText(self):
+        """
+        Test that prompt text is only removed from generated text for raw prompts
+        """
+
+        # pylint: disable=W0613
+        def execute(texts, *args, **kwargs):
+            return ["Hello! How can I help you today?" if isinstance(text, list) else f"{text} there" for text in texts]
+
+        model = LLM("test", method="txtai.pipeline.Generation")
+        model.generator.execute = execute
+
+        # Chat messages aren't echoed back in generated text
+        self.assertEqual(model("Hello"), "Hello! How can I help you today?")
+        self.assertEqual(model(["Hello", "Hello"]), ["Hello! How can I help you today?"] * 2)
+
+        # Raw prompts are echoed back in generated text
+        self.assertEqual(model("Hello", defaultrole="prompt"), "there")
+
+    def testPromptTextNotEchoed(self):
+        """Keep prompt text inside a completion that does not echo the input."""
+
+        model = LLM("test", method="txtai.pipeline.Generation")
+        model.generator.execute = lambda texts, *args, **kwargs: [f"The answer is {text}." for text in texts]
+
+        self.assertEqual(model("42", defaultrole="prompt"), "The answer is 42.")
+        self.assertEqual(model(["42", "Paris"], defaultrole="prompt"), ["The answer is 42.", "The answer is Paris."])
+
+    def testPromptTextRepeated(self):
+        """
+        Test that prompt text repeated by the model is kept in generated text for raw prompts
+        """
+
+        # pylint: disable=W0613
+        def execute(texts, *args, **kwargs):
+            return [f"{text} there. {text} again" for text in texts]
+
+        model = LLM("test", method="txtai.pipeline.Generation")
+        model.generator.execute = execute
+
+        # Only the echoed raw prompt at the start of the generated text is removed
+        self.assertEqual(model("Hello", defaultrole="prompt"), "there. Hello again")
+        self.assertEqual(model(["Hello", "Bye"], defaultrole="prompt"), ["there. Hello again", "there. Bye again"])
+
     def testStop(self):
         """
         Test stop strings
         """
 
-        model = LLM("sshleifer/tiny-gpt2")
+        model = LLM("neuml/tiny-gpt2")
         self.assertIsNotNone(model("Hello, how are", stop=["you"]))
+
+        # Generation ends at the first stop string, with and without streaming
+        self.assertEqual(model("Hello, how are", maxlength=20, do_sample=False, stop=["factors"]), "factors")
+        self.assertEqual("".join(model("Hello, how are", maxlength=20, do_sample=False, stop=["factors"], stream=True)).strip(), "factors")
 
     def testStream(self):
         """
         Test streaming generation
         """
 
-        model = LLM("sshleifer/tiny-gpt2")
+        model = LLM("neuml/tiny-gpt2")
         self.assertIsInstance(" ".join(x for x in model("Hello, how are", stream=True)), str)
+
+        # Report the length error when the prompt reaches the generation limit.
+        with self.assertRaisesRegex(ValueError, "max_length"):
+            list(model("hello " * 512, stream=True))
+
+    def testStreamEnd(self):
+        """The final prompt ends the stream even if postprocessing is still pending."""
+        response = StreamingResponse(Mock(side_effect=RuntimeError("postprocessing")), ["hello"], None)
+        response.stream.on_finalized_text("answer", stream_end=True)
+        self.assertEqual(list(response), ["answer"])
+
+        # A later failure still belongs to the worker.
+        with self.assertRaisesRegex(RuntimeError, "postprocessing"):
+            response.thread.run()
+
+    def testStreamSlow(self):
+        """
+        Test streaming generation waits for slow models
+        """
+
+        response = StreamingResponse(Mock(), ["hello"], None)
+        self.assertEqual(response.stream.timeout, 300)
 
     def testStripThink(self):
         """
@@ -187,6 +314,29 @@ class TestLLM(unittest.TestCase):
             self.assertEqual(model("Hello, how are", stripthink=True), "you")
             self.assertEqual(model("Hello, how are", stripthink=False), method()[0])
 
+    def testStripthinkDisabled(self):
+        """Preserve chunks and consume them on demand when stripping is disabled."""
+        model, consumed = self.streammodel(["<think>reason</think>", "answer"])
+        result = model("question", stream=True, stripthink=False)
+        self.assertEqual(next(result), "<think>reason</think>")
+        self.assertEqual(consumed, ["<think>reason</think>"])
+        self.assertEqual(list(result), ["answer"])
+
+    def testStripThinkPrompt(self):
+        """
+        Test stripthink parameter when the chat template adds the opening think tag to the prompt
+        """
+
+        # pylint: disable=W0613
+        def execute(*args, **kwargs):
+            return ["test</think>\n\nyou"]
+
+        model = LLM("hf-internal-testing/tiny-random-LlamaForCausalLM")
+        model.generator.execute = execute
+
+        self.assertEqual(model("Hello, how are", stripthink=True), "you")
+        self.assertEqual(model("Hello, how are", stripthink=False), execute()[0].strip())
+
     def testStripThinkStream(self):
         """
         Test stripthink parameter with streaming output
@@ -206,14 +356,6 @@ class TestLLM(unittest.TestCase):
             model.generator.execute = method
             self.assertEqual("".join(model("Hello, how are", stripthink=True, stream=True)), "you")
             self.assertEqual("".join(model("Hello, how are", stripthink=False, stream=True)), "".join(list(method())))
-
-    def testStripthinkDisabled(self):
-        """Preserve chunks and consume them on demand when stripping is disabled."""
-        model, consumed = self.streammodel(["<think>reason</think>", "answer"])
-        result = model("question", stream=True, stripthink=False)
-        self.assertEqual(next(result), "<think>reason</think>")
-        self.assertEqual(consumed, ["<think>reason</think>"])
-        self.assertEqual(list(result), ["answer"])
 
     def testVision(self):
         """

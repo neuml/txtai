@@ -35,7 +35,10 @@ class API(Application):
         graph = self.graph(request.query_params.get("graph") if request and hasattr(request, "query_params") else graph)
 
         # Decode parameters
-        parameters = json.loads(parameters) if parameters and isinstance(parameters, str) else parameters
+        if parameters and isinstance(parameters, str):
+            parameters = json.loads(parameters)
+            if not isinstance(parameters, dict):
+                raise ValueError("parameters must be a JSON object")
 
         if self.cluster:
             return self.cluster.search(query, limit, weights, index, parameters, graph)
@@ -49,6 +52,12 @@ class API(Application):
             return self.cluster.batchsearch(queries, limit, weights, index, parameters, graph)
 
         return super().batchsearch(queries, limit, weights, index, parameters, graph)
+
+    def explain(self, query, texts=None, limit=None):
+        return super().explain(query, texts, self.limit(limit))
+
+    def batchexplain(self, queries, texts=None, limit=None):
+        return super().batchexplain(queries, texts, self.limit(limit))
 
     def add(self, documents):
         """
@@ -145,7 +154,7 @@ class API(Application):
         """
 
         # Return between 1 and 250 results, defaults to 10
-        return max(1, min(250, int(limit) if limit else 10))
+        return max(1, min(250, int(limit) if limit is not None else 10))
 
     def weights(self, weights):
         """

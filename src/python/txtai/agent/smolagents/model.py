@@ -9,7 +9,7 @@ from enum import Enum
 from smolagents import ChatMessage, Model, get_clean_message_list, tool_role_conversions
 from smolagents.models import get_tool_call_from_text, remove_content_after_stop_sequences
 
-from ..pipeline import LLM
+from ...pipeline import LLM
 
 
 class PipelineModel(Model):
@@ -59,16 +59,24 @@ class PipelineModel(Model):
         if stop_sequences is not None:
             response = remove_content_after_stop_sequences(response, stop_sequences)
 
-        # Load response into a chat message
-        message = ChatMessage(role="assistant", content=response)
+        return ChatMessage(role="assistant", content=response)
 
-        # Extract first tool action, if necessary
-        if tools_to_call_from:
-            message.tool_calls = [
-                get_tool_call_from_text(
-                    re.sub(r".*?Action:(.*?\n\}).*", r"\1", response, flags=re.DOTALL), self.tool_name_key, self.tool_arguments_key
-                )
-            ]
+    def parse_tool_calls(self, message):
+        """
+        Parses tool calls from a chat message. This method signature must match the smolagents specification.
+
+        Args:
+            message: chat message
+
+        Returns:
+            message with parsed tool calls
+        """
+
+        message.tool_calls = [
+            get_tool_call_from_text(
+                re.sub(r".*?Action:(.*?\n\}).*", r"\1", message.content, flags=re.DOTALL), self.tool_name_key, self.tool_arguments_key
+            )
+        ]
 
         return message
 

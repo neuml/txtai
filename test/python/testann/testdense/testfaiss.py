@@ -4,6 +4,7 @@ Faiss ANN module tests
 
 import os
 import sys
+import tempfile
 import unittest
 
 from unittest.mock import patch
@@ -82,6 +83,27 @@ class TestFaiss(DenseTest):
         # Test to with mmap enabled
         self.runTests("faiss", {"faiss": {"mmap": True}}, False)
 
+    @unittest.skipIf(os.name == "nt", "mmap not supported on Windows")
+    def testFaissMmapUpdate(self):
+        """
+        Test Faiss append and delete checks with a memory-mapped IVF index
+        """
+
+        ann, _ = self.faissmodel(100, {"components": "IVF2,Flat"})
+        path = os.path.join(tempfile.gettempdir(), "ann.faiss.mmap")
+        ann.save(path)
+
+        for method in ["append", "delete"]:
+            with self.subTest(method=method):
+                # In-memory index supports updates
+                ann.implements(method)
+
+                # Memory-mapped IVF index has read-only inverted lists
+                mmap = ANNFactory.create({**ann.config, "faiss": {**ann.config["faiss"], "mmap": True}})
+                mmap.load(path)
+                with self.assertRaises(NotImplementedError):
+                    mmap.implements(method)
+
     def testFaissNprobeClamp(self):
         """
         Test Faiss default nprobe clamp
@@ -135,6 +157,31 @@ class TestFaiss(DenseTest):
         self.assertLessEqual(expected, ann.backend.nlist)
         self.assertEqual(ann.nprobe(), expected)
 
+    def testFaissNprobeWrapped(self):
+        """
+        Test the probe count used by an IVF index behind a PCA transform
+        """
+
+        # pylint: disable=C0415
+        from faiss import extract_index_ivf
+
+        ann, rng = self.faissmodel(512, {"components": "PCA8,IVF4,Flat", "nprobe": 2})
+        queries = rng.random((16, 8), dtype=np.float32)
+        self.normalize(queries)
+        index = extract_index_ivf(ann.backend)
+
+        ann.search(queries, 1)
+        self.assertEqual(index.nprobe, 2)
+
+        # Without an override the default probes all four lists
+        del ann.config["faiss"]["nprobe"]
+        index.nprobe = 4
+        _, ids = ann.backend.search(queries, 1)
+        index.nprobe = 1
+        results = ann.search(queries, 1)
+        self.assertEqual(index.nprobe, 4)
+        self.assertEqual([row[0][0] for row in results], ids[:, 0].tolist())
+
     def testFaissQuantizeDisabled(self):
         """
         Test that quantize: false disables Faiss storage quantization
@@ -144,3 +191,50 @@ class TestFaiss(DenseTest):
             with self.subTest(quantize=quantize):
                 ann = ANNFactory.create({"backend": "faiss", "dimensions": 4, "quantize": quantize})
                 self.assertEqual(ann.configure(100, 100), expected)
+
+    def testFaissSearchLimit(self):
+        """
+        Test Faiss search limit is bound to the index count
+        """
+
+        ann, rng = self.faissmodel(5, {})
+        queries = rng.random((2, 8), dtype=np.float32)
+        self.normalize(queries)
+
+        # Faiss pads search results when the limit exceeds the index count
+        results = ann.search(queries, 10)
+        self.assertEqual([len(result) for result in results], [5, 5])
+        self.assertTrue(all(uid >= 0 for result in results for uid, _ in result))
+
+        # Limits within the index count are unchanged
+        self.assertEqual([len(result) for result in ann.search(queries, 5)], [5, 5])
+        self.assertEqual([len(result) for result in ann.search(queries, 2)], [2, 2])
+
+        # Non-positive limits return empty results
+        self.assertEqual(ann.search(queries, 0), [[], []])
+        self.assertEqual(ann.search(queries, -1), [[], []])
+
+        # An empty index returns empty results
+        empty, _ = self.faissmodel(0, {})
+        self.assertEqual(empty.search(queries, 5), [[], []])
+
+    def faissmodel(self, length, settings):
+        """
+        Builds a seeded Faiss model.
+
+        Args:
+            length: number of rows to generate
+            settings: Faiss settings
+
+        Returns:
+            Faiss model and random number generator
+        """
+
+        rng = np.random.default_rng(0)
+        data = rng.random((length, 8), dtype=np.float32)
+        self.normalize(data)
+
+        model = ANNFactory.create({"backend": "faiss", "dimensions": data.shape[1], "faiss": settings})
+        model.index(data)
+
+        return model, rng

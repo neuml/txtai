@@ -17,10 +17,10 @@ class TestTextToAudio(unittest.TestCase):
         Test generating audio for text
         """
 
-        tta = TextToAudio("hf-internal-testing/tiny-random-MusicgenForConditionalGeneration")
+        tta = TextToAudio("hf-internal-testing/tiny-random-VitsModel")
 
         # Check that data is generated
         audio, rate = tta("This is a test")
 
         self.assertGreater(len(audio), 0)
-        self.assertEqual(rate, 24000)
+        self.assertEqual(rate, 16000)

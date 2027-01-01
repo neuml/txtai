@@ -77,10 +77,14 @@ class RDBMS(Database):
     def reindex(self, config):
         if self.connection:
             # Set new configuration
+            column = self.text
             self.configure(config)
 
+            # Sections with the same id share a single JSON document. Keep the text of each section unless the text column changes.
+            keep = self.text == column and self.text not in (self.expressions or {})
+
             # Resolve text column
-            select = self.resolve(self.text)
+            select = "s.text" if keep else self.resolve(self.text)
 
             # Initialize reindex operation
             name = self.reindexstart()
@@ -97,8 +101,8 @@ class RDBMS(Database):
                     # Read JSON data, if provided
                     data = json.loads(data) if data and isinstance(data, str) else data
 
-                    # Add section text when the JSON data doesn't store the text column
-                    if isinstance(data, dict) and self.text not in data:
+                    # Use section text when the text column is unchanged or the JSON data doesn't store it
+                    if isinstance(data, dict) and (self.text not in data or (keep and text and isinstance(data[self.text], str))):
                         data[self.text] = text
 
                     # Stream data if available, otherwise use section text
@@ -111,6 +115,9 @@ class RDBMS(Database):
             # Finish reindex operation
             self.reindexend(name)
 
+            # Recreate expression indexes dropped with the previous sections table
+            self.createindexes()
+
     def save(self, path):
         if self.connection:
             self.connection.commit()
@@ -121,6 +128,10 @@ class RDBMS(Database):
             self.connection.close()
 
     def ids(self, ids):
+        # No connection means the database was never created, so there are no ids
+        if self.cursor is None:
+            return []
+
         # Batch ids and run query
         self.batch(ids=ids)
         self.cursor.execute(Statement.SELECT_IDS)
@@ -129,6 +140,10 @@ class RDBMS(Database):
         return self.cursor.fetchall()
 
     def count(self):
+        # No connection means the database was never created, so there is nothing to count
+        if self.cursor is None:
+            return 0
+
         self.cursor.execute(Statement.COUNT_IDS)
         return self.cursor.fetchone()[0]
 
@@ -143,7 +158,8 @@ class RDBMS(Database):
             if name == alias or alias in sections:
                 return name
 
-            # Build alias clause
+            # Build alias clause, escaping double quotes in the alias
+            alias = alias.replace('"', '""')
             return f'{name} as "{alias}"'
 
         # Resolve expression
@@ -151,7 +167,11 @@ class RDBMS(Database):
             return self.expressions[name]["expression"]
 
         # Name is already resolved, skip
-        if name.startswith(self.jsonprefix()) or any(f"s.{s}" == name for s in sections):
+        if name.lower().startswith(self.jsonprefix().lower()) or any(f"s.{s}" == name.lower() for s in sections):
+            return name
+
+        # Expression is already resolved, skip
+        if self.expressions and any(name == e["expression"] for e in self.expressions.values()):
             return name
 
         # Standard columns - need prefixes
@@ -178,12 +198,17 @@ class RDBMS(Database):
 
     # pylint: disable=R0912
     def query(self, query, limit, parameters, indexids):
+        # An index built with no documents never inserts, so there is no connection and
+        # nothing to search
+        if self.cursor is None:
+            return []
+
         # Extract query components
         select = query.get("select", self.defaults())
         where = query.get("where")
         groupby, having = query.get("groupby"), query.get("having")
         orderby, qlimit, offset = query.get("orderby"), query.get("limit"), query.get("offset")
-        similarity = query.get("similar")
+        similarity, aggregate = query.get("similar"), query.get("aggregate")
 
         # Select "indexid, score" when indexids is True
         if indexids:
@@ -191,7 +216,7 @@ class RDBMS(Database):
 
         # Use JOIN when a JSON field is filtered, since that filter already excludes rows without a
         # documents row. GROUP BY/ORDER BY don't filter, so they keep the LEFT JOIN.
-        join = "JOIN" if where and self.jsonprefix() in where else "LEFT JOIN"
+        join = "JOIN" if where and self.jsonprefix().lower() in where.lower() else "LEFT JOIN"
 
         # Build query text
         query = Statement.TABLE_CLAUSE % (select, join)
@@ -204,8 +229,9 @@ class RDBMS(Database):
         if orderby is not None:
             query += f" ORDER BY {orderby}"
 
-        # Default ORDER BY if not provided and similarity scores are available
-        if similarity and orderby is None:
+        # Default ORDER BY if not provided and similarity scores are available. Grouped and aggregated
+        # rows don't have a single score, so skip it when the query has a GROUP BY clause or aggregates.
+        if similarity and orderby is None and groupby is None and not aggregate:
             query += " ORDER BY score DESC"
 
         # Apply query limit
@@ -303,7 +329,8 @@ class RDBMS(Database):
                     # Get parameters
                     name = f"expression_{key}".lower()
                     expression = values["expression"]
-                    table = "documents" if expression.startswith(self.jsonprefix()) else "sections"
+                    # JSON fields are stored in the documents table, including when wrapped in a function (e.g. lower(field))
+                    table = "documents" if self.jsonprefix().lower() in expression.lower() else "sections"
 
                     # Execute statement
                     self.cursor.execute(Statement.CREATE_EXPRESSION_INDEX % (name, table, expression))
@@ -342,7 +369,7 @@ class RDBMS(Database):
                 self.insertdocument(uid, json.dumps(data, allow_nan=False), tags, entry)
 
         # If text and object are both available, load object as it won't otherwise be used
-        if document.get(self.text) is not None and obj:
+        if document.get(self.text) is not None and obj is not None:
             self.loadobject(uid, obj, tags, entry)
 
         # Return value to use for section - use text if available otherwise use object
@@ -455,6 +482,10 @@ class RDBMS(Database):
             batch: batch index, used when statement has multiple subselects
         """
 
+        # No connection means the database was never created, so there is nothing to batch
+        if self.cursor is None:
+            return
+
         # Delete batch when batch id is empty or for batch 0
         if not batch:
             self.cursor.execute(Statement.DELETE_BATCH)
@@ -487,6 +518,10 @@ class RDBMS(Database):
         Args:
             similarity: similarity results as [(indexid, score)]
         """
+
+        # No connection means the database was never created, so there are no scores to load
+        if self.cursor is None:
+            return
 
         # Delete scores
         self.cursor.execute(Statement.DELETE_SCORES)
@@ -558,7 +593,7 @@ class RDBMS(Database):
 
     def jsonprefix(self):
         """
-        Returns json column prefix to test for.
+        Returns json column prefix to test for. Tests are case insensitive.
 
         Returns:
             dynamic column prefix

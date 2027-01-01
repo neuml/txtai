@@ -12,7 +12,7 @@ import time
 from typing import List, Optional, Union
 
 from fastapi import APIRouter, Body, Form, UploadFile
-from fastapi.responses import Response, StreamingResponse
+from fastapi.responses import PlainTextResponse, Response, StreamingResponse
 
 from .. import application
 from ..route import EncodingAPIRoute
@@ -26,49 +26,81 @@ def chat(
     messages: List[dict] = Body(...),
     model: str = Body(...),
     max_completion_tokens: Optional[int] = Body(default=None),
+    max_tokens: Optional[int] = Body(default=None),
     stream: Optional[bool] = Body(default=False),
 ):
     """
     Runs a chat completion request.
 
     Args:
-        messages: list of messages [{"role": role, "content": content}]
+        messages: list of messages [{"role": role, "content": content}], content is a string or a list of content parts
         model: agent name, workflow name, pipeline name or embeddings
         max_completion_tokens: sets the max length to generate
+        max_tokens: deprecated alias for max_completion_tokens, only used when max_completion_tokens isn't set
         stream: streams response if True
 
     Returns:
         chat completion
     """
 
-    # Build keyword arguments
-    kwargs = {key: value for key, value in [("stream", stream), ("maxlength", max_completion_tokens)] if value}
+    # Build keyword arguments. Many OpenAI clients still send the deprecated max_tokens parameter.
+    maxlength = max_completion_tokens if max_completion_tokens else max_tokens
+    kwargs = {key: value for key, value in [("stream", stream), ("maxlength", maxlength)] if value}
 
     # Get latest message
-    message = messages[-1]["content"]
+    message = extract(messages[-1].get("content"))
 
     # Agent
     if model in application.get().agents:
         result = application.get().agent(model, message, **kwargs)
+        if stream:
+            result = application.get().agents[model].stream(result)
 
-    # Embeddings search
+    # Embeddings search, generation parameters don't apply
     elif model == "embeddings":
-        result = application.get().search(message, 1, **kwargs)[0]["text"]
+        results = application.get().search(message, 1)
+        result = results[0]["text"] if results else ""
 
     # Pipeline
     elif model in application.get().pipelines and model != "llm":
         result = application.get().pipeline(model, message, **kwargs)
 
-    # Workflow
+    # Workflow, generation parameters don't apply
     elif model in application.get().workflows:
-        result = list(application.get().workflow(model, [message], **kwargs))[0]
+        results = list(application.get().workflow(model, [message]))
+        result = results[0] if results else ""
 
     # Default to running all messages through default LLM
     else:
         result = application.get().pipeline("llm", messages, **kwargs)
 
     # Write response
-    return StreamingResponse(StreamingChatResponse()(model, result)) if stream else ChatResponse()(model, result)
+    if stream:
+        return StreamingResponse(StreamingChatResponse()(model, result), media_type="text/event-stream")
+
+    return ChatResponse()(model, result)
+
+
+def extract(content):
+    """
+    Extracts text from OpenAI content parts while preserving strings and structured JSON values.
+
+    Args:
+        content: message content
+
+    Returns:
+        extracted text or original content
+    """
+
+    if (
+        isinstance(content, list)
+        and content
+        and all(isinstance(part, dict) and "type" in part for part in content)
+        and any(part.get("type") == "text" and isinstance(part.get("text"), str) for part in content)
+    ):
+        return "\n".join(part["text"] for part in content if part.get("type") == "text" and isinstance(part.get("text"), str))
+
+    return content
 
 
 @router.post("/v1/embeddings")
@@ -132,7 +164,7 @@ def transcribe(file: UploadFile, language: Optional[str] = Form(default=None), r
 
     # Transcribe
     text = application.get().pipeline("transcription", file.file, language=language, task="transcribe")
-    return text if response_format == "text" else {"text": text}
+    return PlainTextResponse(text) if response_format == "text" else {"text": text}
 
 
 @router.post("/v1/audio/translations")
@@ -153,7 +185,7 @@ def translate(
 
     # Transcribe and translate to English
     text = application.get().pipeline("transcription", file.file, language="English", task="translate")
-    return text if response_format == "text" else {"text": text}
+    return PlainTextResponse(text) if response_format == "text" else {"text": text}
 
 
 class ChatResponse:
@@ -180,7 +212,8 @@ class StreamingChatResponse:
         # All chunks of a response share the same id and creation time
         uid, created = str(uuid.uuid4()), int(time.time())
 
-        for chunk in result:
+        # Send a string result as a single chunk
+        for chunk in [result] if isinstance(result, str) else result:
             yield self.chunk(uid, created, model, {"content": chunk}, None)
 
         # Final chunk signals the end of the response

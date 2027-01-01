@@ -2,6 +2,7 @@
 Compress module tests
 """
 
+import io
 import os
 import tarfile
 import tempfile
@@ -19,6 +20,43 @@ class TestArchive(unittest.TestCase):
     """
     Archive tests.
     """
+
+    def testArchive(self):
+        """
+        Test supported archive extensions
+        """
+
+        archive = ArchiveFactory.create()
+
+        self.assertTrue(archive.isarchive("index.tar"))
+
+    def testCompression(self):
+        """
+        Test compression format is used when provided
+        """
+
+        for compression, mode in [("tar.gz", "r:gz"), ("gz", "r:gz"), ("bz2", "r:bz2"), ("xz", "r:xz"), ("tar", "r:")]:
+            # Create archive instance
+            archive = ArchiveFactory.create()
+
+            # Create file in archive working path
+            with open(os.path.join(archive.path(), "test"), "w", encoding="utf-8") as f:
+                f.write("test")
+
+            # Save archive to a path without an extension
+            path = os.path.join(tempfile.gettempdir(), f"compression-{compression}")
+            archive.save(path, compression)
+
+            # Check that the file was written with the requested compression
+            with tarfile.open(path, mode) as tar:
+                self.assertEqual(tar.getnames(), [".", "./test"])
+
+            # Extract files from archive
+            archive = ArchiveFactory.create()
+            archive.load(path, compression)
+
+            # Check if file properly extracted
+            self.assertTrue(os.path.exists(os.path.join(archive.path(), "test")))
 
     def testDirectory(self):
         """
@@ -75,6 +113,23 @@ class TestArchive(unittest.TestCase):
         with self.assertRaises(IOError):
             archive.load(path, "tar")
 
+    def testInvalidTarOutputPath(self):
+        """
+        Test tar entries traversing via the archive filename are rejected against the output directory
+        """
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "bad.tar")
+            with tarfile.open(path, "w") as tar:
+                info = tarfile.TarInfo("../bad.tar/escape.txt")
+                data = b"test"
+                info.size = len(data)
+                tar.addfile(info, io.BytesIO(data))
+
+            archive = ArchiveFactory.create(os.path.join(directory, "out"))
+            with self.assertRaises(IOError):
+                archive.load(path, "tar")
+
     def testInvalidTarPath(self):
         """
         Test invalid tar file with a path outside of base directory
@@ -89,6 +144,20 @@ class TestArchive(unittest.TestCase):
         # Validate error is thrown for file
         with self.assertRaises(IOError):
             archive.load(path, "tar")
+
+    def testInvalidZipOutputPath(self):
+        """
+        Test zip entries traversing via the archive filename are rejected against the output directory
+        """
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "bad.zip")
+            with ZipFile(path, "w", ZIP_DEFLATED) as zfile:
+                zfile.writestr("../bad.zip/escape.txt", "test")
+
+            archive = ArchiveFactory.create(os.path.join(directory, "out"))
+            with self.assertRaises(IOError):
+                archive.load(path, "zip")
 
     def testInvalidZipPath(self):
         """

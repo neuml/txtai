@@ -42,6 +42,39 @@ class TestKeyword(unittest.TestCase):
 
         self.runTests("bm25")
 
+    def testBM25CutoffTie(self):
+        """
+        Test that a common term can break a tie at the candidate cutoff
+        """
+
+        leaders = [("alpha1", "alpha alpha"), ("alpha2", "alpha"), ("beta1", "beta"), ("beta2", "beta")]
+        tied = [("winner", "gamma common"), ("twin", "gamma other")]
+        fillers = [(str(i), "common" if i < 2 else "other") for i in range(14)]
+
+        for order in [tied, tied[::-1]]:
+            with self.subTest(first=order[0][0]):
+                scoring = ScoringFactory.create({"method": "bm25", "terms": True})
+                try:
+                    scoring.index([(uid, text, None) for uid, text in leaders + order + fillers])
+                    results = scoring.search("alpha beta gamma common", 1)
+                    self.assertEqual([uid for uid, _ in results], ["winner"])
+                finally:
+                    scoring.close()
+
+    def testBM25EmptyWeights(self):
+        """
+        Test bm25 weights with no documents indexed
+        """
+
+        # Fresh scoring instance, nothing indexed yet
+        scoring = ScoringFactory.create({"method": "bm25", "terms": True})
+        self.assertEqual(scoring.weights(["apple", "banana"]), [0.0, 0.0])
+
+        # Delete all documents, avgdl resets to 0
+        scoring.index([(0, "apple banana", None)])
+        scoring.delete([0])
+        self.assertEqual(scoring.weights(["apple", "banana"]), [0.0, 0.0])
+
     def testCustom(self):
         """
         Test custom method
@@ -107,6 +140,27 @@ class TestKeyword(unittest.TestCase):
 
         scoring.delete([0, len(self.data) + 100])
         self.assertNotIn(0, scoring.documents)
+
+    def testDeleteEmptyDocument(self):
+        """
+        Test that deleting a document with no tokens updates the document count
+        """
+
+        for content in [False, True]:
+            with self.subTest(content=content):
+                scoring = ScoringFactory.create({"method": "bm25", "terms": True, "content": content})
+                fresh = ScoringFactory.create({"method": "bm25", "terms": True, "content": content})
+                try:
+                    scoring.index([(0, "", None), (1, "hello world", None)])
+                    scoring.delete([0])
+                    fresh.index([(1, "hello world", None)])
+
+                    self.assertEqual(scoring.total, fresh.total)
+                    self.assertEqual(scoring.wordfreq, fresh.wordfreq)
+                    self.assertEqual(scoring.search("hello", 3), fresh.search("hello", 3))
+                finally:
+                    scoring.close()
+                    fresh.close()
 
     def testDeleteMixedTerms(self):
         """
@@ -207,6 +261,94 @@ class TestKeyword(unittest.TestCase):
 
             scoring.close()
 
+    def testDeleteSIF(self):
+        """
+        Test that deleted documents don't count towards SIF term weights
+        """
+
+        # alpha is rare once the filler documents are deleted
+        docs = [(0, "alpha gamma", None), (1, "beta gamma", None), (2, "beta delta", None)]
+        filler = [(uid, "alpha alpha alpha", None) for uid in range(3, 8)]
+
+        for terms in [True, {"cachelimit": 0}]:
+            with self.subTest(terms=terms):
+                scoring = ScoringFactory.create({"method": "sif", "terms": terms})
+                fresh = ScoringFactory.create({"method": "sif", "terms": terms})
+                try:
+                    scoring.index(docs + filler)
+                    scoring.delete([uid for uid, _, _ in filler])
+                    fresh.index(docs)
+
+                    results = scoring.search("alpha beta", 3)
+                    self.assertEqual(results[0][0], 0)
+                    self.assertEqual(sorted(results), sorted(fresh.search("alpha beta", 3)))
+                finally:
+                    scoring.close()
+                    fresh.close()
+
+    def testDeleteStats(self):
+        """
+        Test that deleting string and token-list documents updates TFIDF/BM25 stats to match a fresh index
+        """
+
+        for method in ["bm25", "tfidf"]:
+            for docs in [
+                [(0, "red maple", None), (1, "red oak", None), (2, "blue spruce", None), (3, "red red pine", None)],
+                [(0, ["red", "maple"], None), (1, ["red", "oak"], None), (2, ["blue", "spruce"], None), (3, ["red", "red", "pine"], None)],
+            ]:
+                # Stats are updated from stored content and from the terms index, which is also covered
+                # once the terms are flushed to the database.
+                for content in [False, True]:
+                    for terms in [True, {"cachelimit": 0}]:
+                        with self.subTest(method=method, is_str=isinstance(docs[0][1], str), content=content, terms=terms):
+                            config = {"method": method, "terms": terms, "content": content}
+                            scoring = ScoringFactory.create(dict(config))
+                            fresh = ScoringFactory.create(dict(config))
+                            try:
+                                scoring.index(docs)
+                                scoring.delete([0])
+                                fresh.index(docs[1:])
+
+                                self.assertEqual(scoring.total, fresh.total)
+                                self.assertEqual(scoring.tokens, fresh.tokens)
+                                self.assertEqual(scoring.wordfreq, fresh.wordfreq)
+                                self.assertEqual(scoring.docfreq, fresh.docfreq)
+                                self.assertAlmostEqual(scoring.avgdl, fresh.avgdl)
+                                self.assertAlmostEqual(scoring.avgidf, fresh.avgidf)
+                                self.assertEqual(scoring.search("red", 3), fresh.search("red", 3))
+
+                                # Deleting all remaining docs resets aggregate stats cleanly
+                                scoring.delete([1, 2, 3])
+                                self.assertEqual(scoring.total, 0)
+                                self.assertEqual(scoring.tokens, 0)
+                                self.assertEqual(scoring.avgdl, 0)
+                            finally:
+                                scoring.close()
+                                fresh.close()
+
+    def testExclude(self):
+        """
+        Test excluded words
+        """
+
+        scoring = ScoringFactory.create({"method": "bm25", "terms": True})
+        scoring.index([(uid, text, None) for uid, text in enumerate(["apple pie", "apple lottery", "maine lottery", "well-known apple"])])
+
+        for query, expected in [("apple -lottery", [0, 3]), ("-lottery", []), ("pie \\-lottery", [0, 1, 2]), ("apple -well-known", [0, 1])]:
+            self.assertEqual(sorted(uid for uid, _ in scoring.search(query, 10)), expected)
+
+        scoring.close()
+
+    def testInvalidBM25Parameters(self):
+        """
+        Test invalid BM25 k1/b parameters raise an error
+        """
+
+        for config in [{"k1": -1}, {"k1": float("nan")}, {"b": -1}, {"b": 2}]:
+            with self.subTest(config=config):
+                with self.assertRaises(ValueError):
+                    ScoringFactory.create({**{"method": "bm25"}, **config})
+
     def testMixedTermsOrder(self):
         """
         Test that mixed uncommon and common term queries don't depend on the order documents are indexed
@@ -230,6 +372,43 @@ class TestKeyword(unittest.TestCase):
             with self.subTest(method=method):
                 self.assertEqual(len(results[0]), 2)
                 self.assertEqual(results[0], results[1])
+
+    def testNormalizeDefaultEdgeCases(self):
+        """
+        Test default normalization handles empty scores and non-positive maxscore
+        """
+
+        normalizer = Normalize({})
+
+        # Empty scores should return empty list
+        self.assertEqual(normalizer.default([], 1.0), [])
+        self.assertEqual(normalizer([], 1.0), [])
+
+        # Zero or negative avgscore should not divide by zero or produce negative scores
+        self.assertEqual(normalizer.default([("a", 1.0), ("b", 0.5)], 0.0), [("a", 0.0), ("b", 0.0)])
+        self.assertEqual(normalizer.default([("a", 1.0)], -1.0), [("a", 0.0)])
+
+        # Normal positive case remains unchanged
+        self.assertEqual(normalizer.default([("a", 2.0), ("b", 1.0)], 1.0), [("a", 2.0 / 3.0), ("b", 1.0 / 3.0)])
+
+    def testNormalizeInvalid(self):
+        """
+        Test invalid normalize method raises instead of silently using default
+        """
+
+        for config in ["bogus", "bayse", {"method": "bogus"}]:
+            with self.subTest(config=config):
+                self.assertRaises(ValueError, Normalize, config)
+                self.assertRaises(
+                    ValueError,
+                    ScoringFactory.create,
+                    {"method": "bm25", "terms": True, "normalize": config},
+                )
+
+        # Valid methods still accepted
+        for config in [True, "default", "bayes", "bayesian", "bayesian-bm25", "bb25", {"method": "bayes", "alpha": 2.0}]:
+            with self.subTest(config=config):
+                Normalize(config)
 
     def testNotImplemented(self):
         """
@@ -307,12 +486,49 @@ class TestKeyword(unittest.TestCase):
         # Close scoring
         scoring.close()
 
+    @patch("sqlalchemy.orm.Query.params")
+    def testPGTextWildcard(self, query):
+        """
+        Test PGText wildcard terms are run as prefix matches
+        """
+
+        query.return_value = []
+
+        path = os.path.join(tempfile.gettempdir(), "pgtext-wildcard.sqlite")
+        scoring = ScoringFactory.create({"method": "pgtext", "url": f"sqlite:///{path}", "schema": "txtai"})
+        scoring.index((uid, {"text": text}, tags) for uid, text, tags in self.data)
+
+        for text, expected in [
+            ("bear", "bear"),
+            ("lott* ticket", "'lott':* & 'ticket'"),
+            ("lott:* conf**", "'lott':* & 'conf':*"),
+            ("it's* a\\b* * :*", "'it''s':* & 'a\\\\b':*"),
+        ]:
+            scoring.search(text)
+            self.assertEqual(query.call_args[0][0]["query"], expected)
+
+        scoring.close()
+
     def testSIF(self):
         """
         Test sif
         """
 
         self.runTests("sif")
+
+    def testSIFEmptyWeights(self):
+        """
+        Test sif weights with no documents indexed
+        """
+
+        # Fresh scoring instance, nothing indexed yet
+        scoring = ScoringFactory.create({"method": "sif", "terms": True})
+        self.assertEqual(scoring.weights(["apple", "banana"]), [0.0, 0.0])
+
+        # Delete all documents, tokens resets to 0
+        scoring.index([(0, "apple banana", None)])
+        scoring.delete([0])
+        self.assertEqual(scoring.weights(["apple", "banana"]), [0.0, 0.0])
 
     def testTermsEmpty(self):
         """
@@ -380,7 +596,13 @@ class TestKeyword(unittest.TestCase):
                             scoring.load(copy)
                             self.assertEqual(scoring.count(), 2)
                             self.assertEqual(scoring.search(texts[0]), [])
-                            self.assertEqual(scoring.batchsearch(texts[1:]), expected[1:])
+                            # Scores must match a fresh index of the remaining documents
+                            fresh = ScoringFactory.create(config)
+                            try:
+                                fresh.index([(uid, text, None) for uid, text in zip(ids[1:], texts[1:])])
+                                self.assertEqual(scoring.batchsearch(texts[1:]), fresh.batchsearch(texts[1:]))
+                            finally:
+                                fresh.close()
                         finally:
                             scoring.close()
 

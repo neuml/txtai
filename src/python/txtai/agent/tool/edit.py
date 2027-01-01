@@ -4,7 +4,7 @@ Edit imports
 
 import difflib
 
-from smolagents import Tool
+from .base import Tool
 
 
 class EditTool(Tool):
@@ -26,7 +26,7 @@ class EditTool(Tool):
             "search": {"type": "string", "description": "String to replace"},
             "replace": {"type": "string", "description": "Replacement string"},
         }
-        self.output_type = "any"
+        self.output = "any"
 
         # Validate parameters and initialize tool
         super().__init__()
@@ -45,9 +45,18 @@ class EditTool(Tool):
             diff
         """
 
+        # An empty search string matches between every character, which would insert replace throughout the file
+        if not search:
+            raise ValueError("search must be a non-empty string")
+
         content = None
         with open(path, "r", encoding="utf-8", newline="") as f:
             content = f.read()
+
+        # Normalize both strings for CRLF files, even if a single-line search already matches.
+        # In mixed files, prefer an exact match before trying the CRLF fallback.
+        if "\r\n" in content and (search not in content or content.count("\n") == content.count("\r\n")):
+            search, replace = (x.replace("\r\n", "\n").replace("\n", "\r\n") for x in (search, replace))
 
         # Make edits
         modified = content.replace(search, replace)

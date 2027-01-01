@@ -16,7 +16,7 @@ path: /tmp/index
 # Allow indexing of documents
 writable: True
 
-# Enbeddings index
+# Embeddings index
 embeddings:
   path: sentence-transformers/nli-mpnet-base-v2
 
@@ -73,7 +73,7 @@ Assuming this YAML content is stored in a file named config.yml, the following c
 CONFIG=config.yml uvicorn "txtai.api:app"
 ```
 
-Uvicorn is a full-featured production-ready server. See the [Uvicorn deployment guide](https://www.uvicorn.org/deployment/) for more on configuration options.
+Uvicorn is a full-featured production-ready server. See the [Uvicorn deployment guide](https://uvicorn.dev/deployment/) for more on configuration options.
 
 ## Connect to API
 
@@ -120,7 +120,7 @@ The following programming languages have bindings with the txtai API:
 - [Rust](https://github.com/neuml/txtai.rs)
 - [Go](https://github.com/neuml/txtai.go)
 
-The API also supports hosting [OpenAI-compatible](./openai) and [Model Context Protocol (MCP)](./mcp) endpoints.
+The API also supports hosting [OpenAI-compatible](./openai), [Anthropic-compatible](./anthropic) and [Model Context Protocol (MCP)](./mcp) endpoints.
 
 See the links below for detailed examples covering the API.
 

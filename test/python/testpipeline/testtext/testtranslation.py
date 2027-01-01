@@ -62,6 +62,20 @@ class TestTranslation(unittest.TestCase):
 
         self.assertListEqual(language, ["en"])
 
+    def testEmpty(self):
+        """
+        Test translations with text that has no content
+        """
+
+        text = "This is a test translation into Spanish"
+        translation = self.translate([text, "", "\n"], "es", source="en")
+
+        # Validate text without content is returned in place
+        self.assertEqual(translation, ["Esta es una traducción de prueba al español", "", ""])
+
+        # Validate a batch without any content
+        self.assertEqual(self.translate(["", "\n"], "es", source="en", showmodels=True), [("", "en", None), ("", "en", None)])
+
     def testLongTranslation(self):
         """
         Test a translation longer than max tokenization length
@@ -98,6 +112,17 @@ class TestTranslation(unittest.TestCase):
         translation = self.translate(translation, "en")
         self.assertEqual(translation, text)
 
+    def testMultiline(self):
+        """
+        Test a translation with multiple lines
+        """
+
+        first, second = "This is the first line.", "This is the second line."
+        translation = self.translate(f"{first}\n{second}", "es", source="en")
+
+        # Validate lines are separated
+        self.assertEqual(translation, f'{self.translate(first, "es", source="en")} {self.translate(second, "es", source="en")}')
+
     def testNoLang(self):
         """
         Test no matching language id
@@ -122,6 +147,26 @@ class TestTranslation(unittest.TestCase):
 
         # Validate no translation
         self.assertEqual(text, translation)
+
+    def testSameLanguage(self):
+        """
+        Test scalar and batched inputs with and without model metadata
+        """
+
+        translate = Translation(gpu=False, findmodels=False, batch=2)
+        texts = ["hello", "hi", "a", "", "  hello  ", "This is a long text. " * 100]
+
+        with patch.object(translate, "lookup") as lookup:
+            for showmodels in (False, True):
+                expected = [(text.strip(), "en", None) if showmodels else text.strip() for text in texts]
+                with self.subTest(showmodels=showmodels):
+                    self.assertEqual(translate(texts, source="en", target="en", showmodels=showmodels), expected)
+                    self.assertEqual(translate([], source="en", target="en", showmodels=showmodels), [])
+                for text, result in zip(texts, expected):
+                    with self.subTest(text=text, showmodels=showmodels):
+                        self.assertEqual(translate(text, source="en", target="en", showmodels=showmodels), result)
+
+            lookup.assert_not_called()
 
     def testShowmodelsChunked(self):
         """
@@ -175,28 +220,21 @@ class TestTranslation(unittest.TestCase):
         # Validate model
         self.assertEqual(modelpath, "Helsinki-NLP/opus-mt-es-en")
 
-
-class TestTranslationSameLanguage(unittest.TestCase):
-    """
-    Model-free same-language translation tests.
-    """
-
-    def testSameLanguage(self):
+    def testWhitespace(self):
         """
-        Test scalar and batched inputs with and without model metadata.
+        Test translations with lines and text that only have whitespace
         """
 
-        translate = Translation(gpu=False, findmodels=False, batch=2)
-        texts = ["hello", "hi", "a", "", "  hello  ", "This is a long text. " * 100]
+        first, second = "This is the first line.", "This is the second line."
+        expected = self.translate(f"{first}\n{second}", "es", source="en")
 
-        with patch.object(translate, "lookup") as lookup:
-            for showmodels in (False, True):
-                expected = [(text.strip(), "en", None) if showmodels else text.strip() for text in texts]
-                with self.subTest(showmodels=showmodels):
-                    self.assertEqual(translate(texts, source="en", target="en", showmodels=showmodels), expected)
-                    self.assertEqual(translate([], source="en", target="en", showmodels=showmodels), [])
-                for text, result in zip(texts, expected):
-                    with self.subTest(text=text, showmodels=showmodels):
-                        self.assertEqual(translate(text, source="en", target="en", showmodels=showmodels), result)
+        # Validate blank lines with whitespace, including CRLF line endings, are skipped
+        for separator in ["\n \n", "\n\t\n", "\r\n\r\n"]:
+            self.assertEqual(self.translate(f"{first}{separator}{second}", "es", source="en"), expected)
 
-            lookup.assert_not_called()
+        # Validate text with only whitespace is returned in place
+        translation = self.translate([first, " ", "\r\n"], "es", source="en")
+        self.assertEqual(translation, [self.translate(first, "es", source="en"), "", ""])
+
+        # Validate a batch with only whitespace
+        self.assertEqual(self.translate([" ", "\t"], "es", source="en", showmodels=True), [("", "en", None), ("", "en", None)])

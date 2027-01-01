@@ -22,6 +22,43 @@ class TestPGVector(DenseTest):
     PGVector ANN tests.
     """
 
+    def testEfSearch(self):
+        """
+        Test the HNSW ef_search value is raised to the search limit
+        """
+
+        # Default value, raised to the search limit and capped at the pgvector maximum
+        ann = ANNFactory.create({"backend": "pgvector", "pgvector": {"url": "sqlite://"}, "dimensions": 240})
+        self.assertEqual([ann.efsearch(limit) for limit in [1, 40, 100, 5000]], [40, 40, 100, 1000])
+
+        # Configured value
+        ann = ANNFactory.create({"backend": "pgvector", "pgvector": {"url": "sqlite://", "efsearch": 200}, "dimensions": 240})
+        self.assertEqual([ann.efsearch(limit) for limit in [1, 500]], [200, 500])
+
+    @patch("sqlalchemy.orm.Query.limit")
+    def testNonPositiveLimit(self, query):
+        """
+        Test nonpositive limits return empty results
+        """
+
+        # Mock database query
+        query.return_value = [(0, -1.0)]
+
+        # Generate test record
+        data = np.random.rand(2, 240).astype(np.float32)
+
+        # Create ANN
+        path = os.path.join(tempfile.gettempdir(), "pgvector.limit.sqlite")
+        ann = ANNFactory.create({"backend": "pgvector", "pgvector": {"url": f"sqlite:///{path}"}, "dimensions": 240})
+        ann.index(data)
+
+        # Validate single and batch queries
+        for limit in [-1, 0]:
+            self.assertEqual(ann.search(data[:1], limit), [[]])
+            self.assertEqual(ann.search(data, limit), [[], []])
+
+        ann.close()
+
     @patch("sqlalchemy.orm.Query.limit")
     def testPGVector(self, query):
         """

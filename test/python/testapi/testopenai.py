@@ -8,7 +8,7 @@ import tempfile
 import time
 import unittest
 
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from fastapi.testclient import TestClient
 
@@ -114,6 +114,62 @@ class TestOpenAI(unittest.TestCase):
 
         self.assertEqual(response["choices"][0]["message"]["content"], "Hi")
 
+    def testChatContentParts(self):
+        """
+        Test a chat completion with structured content parts
+        """
+
+        messages = [
+            {
+                "role": "user",
+                "content": [
+                    {"type": "text", "text": "Hello"},
+                    {"type": "image_url", "image_url": {"url": "https://example.com/image.png"}},
+                    {"type": "text", "text": "World"},
+                ],
+            }
+        ]
+
+        # Non-LLM backends receive extracted text
+        response = self.client.post("/v1/chat/completions", json={"messages": messages, "model": "echo"}).json()
+        self.assertEqual(response["choices"][0]["message"]["content"], "Hello\nWorld")
+
+        response = self.client.post("/v1/chat/completions", json={"messages": messages, "model": "segmentation"}).json()
+        self.assertEqual(response["choices"][0]["message"]["content"], "Hello\nWorld")
+
+        # Structured JSON payloads are preserved and returned as JSON
+        for payload in [{"key": "value"}, [{"key": "value"}]]:
+            response = self.client.post("/v1/chat/completions", json={"messages": [{"role": "user", "content": payload}], "model": "echo"}).json()
+            self.assertEqual(response["choices"][0]["message"]["content"], payload)
+
+        # Default LLM receives the original structured messages unchanged
+        llm = MagicMock(return_value="Hi")
+        with patch.dict(application.get().pipelines, {"llm": llm}):
+            response = self.client.post("/v1/chat/completions", json={"messages": messages, "model": "llm"}).json()
+            self.assertEqual(response["choices"][0]["message"]["content"], "Hi")
+            self.assertEqual(llm.call_args.args[0], messages)
+
+            # Null content is accepted without failing message extraction
+            nullmessages = [{"role": "user", "content": "Hi"}, {"role": "assistant", "content": None}]
+            response = self.client.post("/v1/chat/completions", json={"messages": nullmessages, "model": "llm"}).json()
+            self.assertEqual(response["choices"][0]["message"]["content"], "Hi")
+            self.assertEqual(llm.call_args.args[0], nullmessages)
+
+    def testChatEmpty(self):
+        """
+        Test a chat completion when search or workflow returns no results
+        """
+
+        with patch.object(application.get(), "search", return_value=[]):
+            response = self.client.post(
+                "/v1/chat/completions", json={"messages": [{"role": "user", "content": "no match"}], "model": "embeddings"}
+            ).json()
+            self.assertEqual(response["choices"][0]["message"]["content"], "")
+
+        with patch.object(application.get(), "workflow", return_value=iter([])):
+            response = self.client.post("/v1/chat/completions", json={"messages": [{"role": "user", "content": "Hello"}], "model": "echo"}).json()
+            self.assertEqual(response["choices"][0]["message"]["content"], "")
+
     def testChatLatestMessage(self):
         """
         Test a chat completion with multiple messages
@@ -140,6 +196,23 @@ class TestOpenAI(unittest.TestCase):
         response = self.client.post("/v1/chat/completions", json={"messages": [{"role": "user", "content": "Hello"}], "model": "llm"}).json()
 
         self.assertIsNotNone(response["choices"][0]["message"]["content"])
+
+    def testChatMaxTokens(self):
+        """
+        Test a chat completion with the deprecated max_tokens parameter
+        """
+
+        messages = [{"role": "user", "content": "Hello"}]
+
+        llm = MagicMock(return_value="Hi")
+        with patch.dict(application.get().pipelines, {"llm": llm}):
+            # max_tokens sets the max length when max_completion_tokens isn't set
+            self.client.post("/v1/chat/completions", json={"messages": messages, "model": "llm", "max_tokens": 50})
+            self.assertEqual(llm.call_args.kwargs["maxlength"], 50)
+
+            # max_completion_tokens takes precedence over max_tokens
+            self.client.post("/v1/chat/completions", json={"messages": messages, "model": "llm", "max_completion_tokens": 100, "max_tokens": 50})
+            self.assertEqual(llm.call_args.kwargs["maxlength"], 100)
 
     def testChatPipeline(self):
         """
@@ -175,6 +248,19 @@ class TestOpenAI(unittest.TestCase):
 
         self.assertEqual(response["choices"][0]["message"]["content"], self.data[4])
 
+    def testChatSearchStream(self):
+        """
+        Test a streaming chat completion with an embeddings search and a max completion tokens setting
+        """
+
+        messages = [{"role": "user", "content": "feel good story"}]
+        response = self.client.post(
+            "/v1/chat/completions", json={"messages": messages, "model": "embeddings", "max_completion_tokens": 50, "stream": True}
+        )
+
+        events = [json.loads(event[len("data: ") :]) for event in response.text.split("\n\n") if event and event != "data: [DONE]"]
+        self.assertEqual([event["choices"][0]["delta"] for event in events], [{"content": self.data[4]}, {}])
+
     def testChatStream(self):
         """
         Test a chat completion with a LLM
@@ -190,6 +276,8 @@ class TestOpenAI(unittest.TestCase):
         """
 
         response = self.client.post("/v1/chat/completions", json={"messages": [{"role": "user", "content": "Hello"}], "model": "llm", "stream": True})
+
+        self.assertTrue(response.headers["content-type"].startswith("text/event-stream"))
 
         events = [event[len("data: ") :] for event in response.text.split("\n\n") if event]
         self.assertEqual(events[-1], "[DONE]")
@@ -209,6 +297,17 @@ class TestOpenAI(unittest.TestCase):
         response = self.client.post("/v1/chat/completions", json={"messages": [{"role": "user", "content": "Hello"}], "model": "echo"}).json()
 
         self.assertEqual(response["choices"][0]["message"]["content"], "Hello")
+
+    def testChatWorkflowStream(self):
+        """
+        Test a streaming chat completion with a workflow and a max completion tokens setting
+        """
+
+        messages = [{"role": "user", "content": "Hello"}]
+        response = self.client.post("/v1/chat/completions", json={"messages": messages, "model": "echo", "max_completion_tokens": 50, "stream": True})
+
+        events = [json.loads(event[len("data: ") :]) for event in response.text.split("\n\n") if event and event != "data: [DONE]"]
+        self.assertEqual([event["choices"][0]["delta"] for event in events], [{"content": "Hello"}, {}])
 
     def testEmbeddings(self):
         """
@@ -240,6 +339,10 @@ class TestOpenAI(unittest.TestCase):
             text = self.client.post("/v1/audio/transcriptions", files={"file": f}).json()["text"]
             self.assertEqual(text, "Make huge profits without working make up to one hundred thousand dollars a day")
 
+            f.seek(0)
+            response = self.client.post("/v1/audio/transcriptions", files={"file": f}, data={"response_format": "text"})
+            self.assertEqual(response.text, text)
+
     def testTranslate(self):
         """
         Test audio translation
@@ -249,3 +352,7 @@ class TestOpenAI(unittest.TestCase):
         with open(path, "rb") as f:
             text = self.client.post("/v1/audio/translations", files={"file": f}).json()["text"]
             self.assertEqual(text, "Make huge profits without working make up to one hundred thousand dollars a day")
+
+            f.seek(0)
+            response = self.client.post("/v1/audio/translations", files={"file": f}, data={"response_format": "text"})
+            self.assertEqual(response.text, text)

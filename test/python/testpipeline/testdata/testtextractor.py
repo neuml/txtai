@@ -10,7 +10,7 @@ from pathlib import Path
 from unittest.mock import patch
 from urllib.error import URLError
 
-from txtai.pipeline import Textractor
+from txtai.pipeline import HTMLToMarkdown, Textractor
 
 # pylint: disable=C0411
 from utils import Utils
@@ -20,6 +20,19 @@ class TestTextractor(unittest.TestCase):
     """
     Textractor tests.
     """
+
+    def testChonkie(self):
+        """
+        Test a chonkie chunker
+        """
+
+        # Test chonkie chunking
+        textractor = Textractor(chunker="sentence", chunk_size=7, chunk_overlap=0)
+        self.assertEqual(textractor("This is a test. And another test."), ["This is a test.", "And another test."])
+
+        # Test bad chunker throws an exception
+        with self.assertRaises(AttributeError):
+            textractor = Textractor(chunker="badchunker")
 
     def testClean(self):
         """
@@ -35,67 +48,8 @@ class TestTextractor(unittest.TestCase):
         self.assertEqual(textractor(" a  b  c "), None)
 
         # Disable text cleaning
-        textractor = Textractor(cleantext=False, minlength=10)
+        textractor = Textractor(cleantext=False, minlength=5)
         self.assertEqual(textractor(" a  b  c "), " a  b  c ")
-
-    def testChonkie(self):
-        """
-        Test a chonkie chunker
-        """
-
-        # Test chonkie chunking
-        textractor = Textractor(chunker="sentence", chunk_size=5, chunk_overlap=0)
-        self.assertEqual(textractor("This is a test. And another test."), ["This is a test.", "And another test."])
-
-        # Test bad chunker throws an exception
-        with self.assertRaises(AttributeError):
-            textractor = Textractor(chunker="badchunker")
-
-    def testDefault(self):
-        """
-        Test default text extraction
-        """
-
-        # Text input
-        textractor = Textractor(backend=None)
-        text = textractor(Utils.PATH + "/tabular.csv")
-        self.assertEqual(len(text), 125)
-
-        # Markdown input
-        textractor = Textractor(sections=True)
-        sections = textractor("# Heading 1\nText1\n\n# Heading 2\nText2\n")
-
-        # Check number of sections is as expected
-        self.assertEqual(len(sections), 2)
-
-    def testFileURI(self):
-        """
-        Test encoded file URIs and plain paths with literal percent sequences.
-        """
-
-        with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory) / "notes %20 #1.html"
-            path.write_text("<html><body><p>research note</p></body></html>", encoding="utf-8")
-            textractor = Textractor(backend=None)
-
-            self.assertEqual(textractor(str(path)), "research note")
-            self.assertEqual(textractor(path.as_uri()), "research note")
-
-    def testDownloadError(self):
-        """
-        Test failed remote retrieval leaves no temporary file
-        """
-
-        textractor = Textractor()
-        error = URLError("download failed")
-
-        with tempfile.TemporaryDirectory() as directory:
-            with patch("tempfile.tempdir", directory), patch.object(textractor.safeopen, "retrieve", side_effect=error):
-                with self.assertRaises(URLError) as raised:
-                    textractor("https://example.com/missing.pdf")
-
-            self.assertIs(raised.exception, error)
-            self.assertEqual(os.listdir(directory), [])
 
     def testConversionError(self):
         """
@@ -117,6 +71,23 @@ class TestTextractor(unittest.TestCase):
             self.assertIs(raised.exception, error)
             self.assertEqual(os.listdir(directory), [])
 
+    def testDefault(self):
+        """
+        Test default text extraction
+        """
+
+        # Text input
+        textractor = Textractor(backend=None)
+        text = textractor(Utils.PATH + "/tabular.csv")
+        self.assertEqual(len(text), 125)
+
+        # Markdown input
+        textractor = Textractor(sections=True)
+        sections = textractor("# Heading 1\nText1\n\n# Heading 2\nText2\n")
+
+        # Check number of sections is as expected
+        self.assertEqual(len(sections), 2)
+
     def testDocling(self):
         """
         Test docling backend
@@ -128,29 +99,34 @@ class TestTextractor(unittest.TestCase):
         text = textractor(Utils.PATH + "/article.pdf")
         self.assertTrue("## Introducing txtai" in text)
 
-    def testLines(self):
+    def testDownloadError(self):
         """
-        Test extraction to lines
-        """
-
-        textractor = Textractor(lines=True)
-
-        # Extract text as lines
-        lines = textractor(Utils.PATH + "/article.pdf")
-
-        # Check number of lines is as expected
-        self.assertEqual(len(lines), 35)
-
-    def testLiteParse(self):
-        """
-        Test liteparse backend
+        Test failed remote retrieval leaves no temporary file
         """
 
-        textractor = Textractor(backend="liteparse")
+        textractor = Textractor()
+        error = URLError("download failed")
 
-        # Extract text and check for Markdown formatting
-        text = textractor(Utils.PATH + "/article.pdf")
-        self.assertTrue("# Introducing txtai" in text)
+        with tempfile.TemporaryDirectory() as directory:
+            with patch("tempfile.tempdir", directory), patch.object(textractor.safeopen, "retrieve", side_effect=error):
+                with self.assertRaises(URLError) as raised:
+                    textractor("https://example.com/missing.pdf")
+
+            self.assertIs(raised.exception, error)
+            self.assertEqual(os.listdir(directory), [])
+
+    def testFileURI(self):
+        """
+        Test encoded file URIs and plain paths with literal percent sequences
+        """
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "notes %20 #1.html"
+            path.write_text("<html><body><p>research note</p></body></html>", encoding="utf-8")
+            textractor = Textractor(backend=None)
+
+            self.assertEqual(textractor(str(path)), "research note")
+            self.assertEqual(textractor(path.as_uri()), "research note")
 
     def testHTML(self):
         """
@@ -210,6 +186,20 @@ class TestTextractor(unittest.TestCase):
             "|Header1|Header2|\n|---|---|\n|Test1 \\| Test2|`a\\|b`|",
         )
 
+        # Cells with more than one block are joined with a space so the row stays on one line
+        self.assertMarkdown(
+            "<table><tr><th>Header1</th><th>Header2</th></tr><tr><td>Test1</td><td><p>Test2</p><p>Test3</p></td></tr></table>",
+            "|Header1|Header2|\n|---|---|\n|Test1|Test2 Test3|",
+        )
+        self.assertMarkdown(
+            "<table><tr><th>Header1</th><th>Header2</th></tr><tr><td>Test1</td><td><ul><li>Test2</li><li>Test3</li></ul></td></tr></table>",
+            "|Header1|Header2|\n|---|---|\n|Test1|- Test2 - Test3|",
+        )
+        self.assertMarkdown(
+            "<table><tr><th>Header1</th><th>Header2</th></tr><tr><td>Test1</td><td><dl><dt>Test2</dt><dd>Test3</dd></dl></td></tr></table>",
+            "|Header1|Header2|\n|---|---|\n|Test1|Test2 Test3|",
+        )
+
         # Ignore list
         self.assertMarkdown("<aside>This is a test</aside>", "")
 
@@ -249,19 +239,6 @@ class TestTextractor(unittest.TestCase):
             "|Header1|Header2|\n|---|---|\n|Test1 Test2|Test3|",
         )
 
-    def testHTMLNestedArticles(self):
-        """
-        Test nested articles are processed once while independent articles are kept.
-        """
-
-        textractor = Textractor(backend=None, paragraphs=True)
-        for html, expected in [
-            ("<article><p>Post</p><article><p>Comment</p></article></article>", ["Post", "Comment"]),
-            ("<article><p>Comment</p></article><article><p>Comment</p></article>", ["Comment", "Comment"]),
-        ]:
-            with self.subTest(html=html):
-                self.assertEqual(textractor(f"<html><body>{html}</body></html>"), expected)
-
     def testHTMLArticleDefinitionList(self):
         """
         Test article definition lists, such as the API signatures in Sphinx documentation
@@ -274,7 +251,60 @@ class TestTextractor(unittest.TestCase):
             "<html><body><article><p>Functions</p><dl><dt><span>json.</span><span>dump</span>(<em>obj</em>)</dt>"
             "<dd><p>Serialize obj</p></dd></dl><dl><dt>Term</dt><dd>Definition</dd></dl></article></body></html>"
         )
-        self.assertEqual(textractor(html), "Functions\n\njson.dump(*obj* )\n\nSerialize obj\n\nTerm\n\nDefinition")
+        self.assertEqual(textractor(html), "Functions\n\njson.dump(*obj*)\n\nSerialize obj\n\nTerm\n\nDefinition")
+
+        self.assertMarkdown("<dl><dt><code>get(id)</code></dt><dd><code>Document</code></dd></dl>", "`get(id)`\n`Document`")
+
+    def testHTMLArticleListSpan(self):
+        """
+        Test article list items with text wrapped in inline elements
+        """
+
+        textractor = Textractor()
+
+        for section in ["article", "main"]:
+            with self.subTest(section=section):
+                html = f"<html><body><{section}><p>Test</p><ul><li><span>Test1</span></li><li><span>Test2</span></li></ul></{section}></body></html>"
+                self.assertEqual(textractor(html), "Test\n\n- Test1\n- Test2")
+
+        # Nested lists
+        html = "<html><body><article><p>Test</p><ol><li><span>Test1</span><ul><li><span>Test2</span></li></ul></li></ol></article></body></html>"
+        self.assertEqual(textractor(html), "Test\n\n1. Test1\n\t- Test2")
+
+        # Link only list items are still skipped
+        html = (
+            "<html><body><article><p>Test</p><ul><li><span>Test1</span></li>"
+            "<li><span><a href='link'>Home</a></span></li></ul></article></body></html>"
+        )
+        self.assertEqual(textractor(html), "Test\n\n- Test1")
+
+    def testHTMLArticleLooseText(self):
+        """
+        Test article sections that mix text placed directly in the section with paragraphs
+        """
+
+        textractor = Textractor()
+
+        for section in ["article", "main"]:
+            with self.subTest(section=section):
+                html = f"<html><body><{section}><h1>Title</h1>Updated today<p>Test</p><ul><li>Test1</li></ul></{section}></body></html>"
+                self.assertEqual(textractor(html), "# Title\nTest\n\n- Test1")
+
+    def testHTMLArticleNested(self):
+        """
+        Test article sections nested in another section are only extracted once
+        """
+
+        textractor = Textractor()
+
+        for section in ["article", "main"]:
+            for name, html in [
+                ("section", f"Text<{section}><p>Nested</p></{section}>"),
+                ("list", f"Text<ul><li>Item<ul><li><{section}><p>Nested</p></{section}></li></ul></li></ul>"),
+            ]:
+                with self.subTest(section=section, name=name):
+                    text = textractor(f"<html><body><{section}><p>Test</p>{html}</{section}></body></html>")
+                    self.assertEqual((text.count("Test"), text.count("Nested")), (1, 1))
 
     def testHTMLArticleSpan(self):
         """
@@ -304,28 +334,42 @@ class TestTextractor(unittest.TestCase):
         html = "<html><body><article><p><span>Test1</span></p><p><span>Test2</span></p></article></body></html>"
         self.assertEqual(textractor(html), ["Test1", "Test2"])
 
-    def testHTMLArticleListSpan(self):
+    def testHTMLInlineSpacing(self):
         """
-        Test article list items with text wrapped in inline elements
+        Test whitespace between inline elements separates words
         """
 
         textractor = Textractor()
 
-        for section in ["article", "main"]:
-            with self.subTest(section=section):
-                html = f"<html><body><{section}><p>Test</p><ul><li><span>Test1</span></li><li><span>Test2</span></li></ul></{section}></body></html>"
-                self.assertEqual(textractor(html), "Test\n\n- Test1\n- Test2")
+        for html, expected in [
+            ("<p>Hello <b>big</b> <i>world</i></p>", "Hello **big** *world*"),
+            ("<p>See <a href='u'>one</a> <a href='v'>two</a></p>", "See [one](u) [two](v)"),
+            ("<p>Test <b>1</b><br><b>2</b></p>", "Test **1**\n**2**"),
+            ("<p>Test <b>1</b><i>2</i></p>", "Test **1***2*"),
+            ("<h2><span>1.</span>\n  <span>Overview</span></h2>", "## 1. Overview"),
+        ]:
+            with self.subTest(html=html):
+                self.assertEqual(textractor(f"<html><body>{html}</body></html>"), expected)
+                self.assertEqual(textractor(f"<html><body><article><p>Test</p>{html}</article></body></html>").split("\n\n")[-1].strip(), expected)
 
-        # Nested lists
-        html = "<html><body><article><p>Test</p><ol><li><span>Test1</span><ul><li><span>Test2</span></li></ul></li></ol></article></body></html>"
-        self.assertEqual(textractor(html), "Test\n\n1. Test1\n\t- Test2")
+    def testHTMLKoreanEncoding(self):
+        """
+        Test HTML files whose declared encoding fails to decode are detected with charset-normalizer
+        """
 
-        # Link only list items are still skipped
-        html = (
-            "<html><body><article><p>Test</p><ul><li><span>Test1</span></li>"
-            "<li><span><a href='link'>Home</a></span></li></ul></article></body></html>"
-        )
-        self.assertEqual(textractor(html), "Test\n\n- Test1")
+        text = "똠방각하 뷁 공지사항입니다"
+        textractor = Textractor(backend=None)
+
+        with tempfile.TemporaryDirectory() as directory:
+            for label in ["euc-kr", "EUC-KR", "ks_c_5601-1987", "korean"]:
+                path = Path(directory) / "korean.html"
+                path.write_bytes(f"<html><head><meta charset='{label}'></head><body><p>{text}</p></body></html>".encode("cp949"))
+                self.assertEqual(textractor(str(path)), text)
+
+            # A UTF-8 file with a wrong EUC-KR label is still read as UTF-8
+            path = Path(directory) / "utf8.html"
+            path.write_bytes(f"<html><head><meta charset='euc-kr'></head><body><p>{text}</p></body></html>".encode("utf-8"))
+            self.assertEqual(textractor(str(path)), text)
 
     def testHTMLListStart(self):
         """
@@ -347,6 +391,23 @@ class TestTextractor(unittest.TestCase):
 
         self.assertMarkdown("<ul start='invalid'><li>Test1</li><li>Test2</li></ul>", "- Test1\n- Test2")
 
+        self.assertMarkdown("<ol reversed><li>Test1</li><li>Test2</li><li>Test3</li></ol>", "3. Test1\n2. Test2\n1. Test3")
+        self.assertMarkdown("<ol reversed start='10'><li>Test1</li><li>Test2</li></ol>", "10. Test1\n9. Test2")
+
+    def testHTMLListValue(self):
+        """Test explicit list item numbers reset subsequent numbering."""
+        for value, number in [("7", 7), ("0", 0), ("invalid", 3)]:
+            with self.subTest(value=value):
+                self.assertMarkdown(
+                    f"<ol start='2'><li>A</li><li value='{value}'>B</li><li>C</li></ol>",
+                    f"2. A\n{number}. B\n{number + 1}. C",
+                )
+
+        self.assertMarkdown(
+            "<ol reversed><li>A</li><li value='7'>B</li><li>C</li></ol>",
+            "3. A\n7. B\n6. C",
+        )
+
     def testHTMLMetadataNoContent(self):
         """
         Test HTML with a meta description tag that has no content attribute
@@ -356,6 +417,114 @@ class TestTextractor(unittest.TestCase):
         textractor = Textractor()
         html = "<html><head><meta name='description'></head><body><p>This is a test</p></body></html>"
         self.assertEqual(textractor(html), "This is a test")
+
+    def testHTMLNestedArticles(self):
+        """
+        Test nested articles are processed once while independent articles are kept
+        """
+
+        textractor = Textractor(backend=None, paragraphs=True)
+        for html, expected in [
+            ("<article><p>Post</p><article><p>Comment</p></article></article>", ["Post", "Comment"]),
+            ("<article><p>Comment</p></article><article><p>Comment</p></article>", ["Comment", "Comment"]),
+        ]:
+            with self.subTest(html=html):
+                self.assertEqual(textractor(f"<html><body>{html}</body></html>"), expected)
+
+    def testHTMLNestedLinks(self):
+        """
+        Test links nested in inline elements keep their target
+        """
+
+        self.assertMarkdown("<p>See <b>all<a href='link'> docs</a></b> now.</p>", "See **all [docs](link)** now.")
+
+        # Links in code are plain text
+        self.assertMarkdown("<p>See <span><code><a href='link'>docs</a></code></span> now.</p>", "See docs now.")
+
+    def testHTMLNestedTable(self):
+        """
+        Test a table nested in a cell stays in that cell and its rows are not repeated in the outer table
+        """
+
+        self.assertMarkdown(
+            "<table><tr><th>A</th><th>B</th></tr>"
+            "<tr><td>x</td><td><table><tr><td>in1</td><td>in2</td></tr></table></td></tr>"
+            "<tr><td>y</td><td>z</td></tr></table>",
+            "|A|B|\n|---|---|\n|x|\\|in1\\|in2\\||\n|y|z|",
+        )
+
+        # Rows in thead, tbody and tfoot are read
+        self.assertMarkdown(
+            "<table><thead><tr><th>A</th></tr></thead><tbody><tr><td>1</td></tr></tbody><tfoot><tr><td>2</td></tr></tfoot></table>",
+            "|A|\n|---|\n|1|\n|2|",
+        )
+
+    def testLines(self):
+        """
+        Test extraction to lines
+        """
+
+        textractor = Textractor(lines=True)
+
+        # Extract text as lines
+        lines = textractor(Utils.PATH + "/article.pdf")
+
+        # Check number of lines is as expected
+        self.assertEqual(len(lines), 35)
+
+    def testLiteParse(self):
+        """
+        Test liteparse backend
+        """
+
+        textractor = Textractor(backend="liteparse")
+
+        # Extract text and check for Markdown formatting
+        text = textractor(Utils.PATH + "/article.pdf")
+        self.assertTrue("# Introducing txtai" in text)
+
+    def testMarkdownList(self):
+        """
+        Test HTML to Markdown with a list
+        """
+
+        self.assertEqual(HTMLToMarkdown()(["<p>a</p>", "<p>b</p>"]), ["a", "b"])
+
+    def testOpenDocKit(self):
+        """
+        Test opendockit backend
+        """
+
+        textractor = Textractor(backend="opendockit")
+
+        # Extract text and check for Markdown formatting
+        text = textractor(Utils.PATH + "/article.pdf")
+        self.assertTrue("# Introducing txtai" in text)
+
+        with tempfile.TemporaryDirectory() as directory:
+            # Test text that looks like markup stays text
+            path = Path(directory) / "markup.txt"
+            path.write_text("<b>not bold</b> & <tag>", encoding="utf-8")
+            self.assertEqual(textractor(str(path)), "<b>not bold</b> & <tag>")
+
+            # Test line breaks in table cells are replaced with spaces
+            path = Path(directory) / "table.csv"
+            path.write_text('id,text\n0,"first line\nsecond line"\n', encoding="utf-8")
+            self.assertTrue("| first line second line |" in textractor(str(path)))
+
+            # Test a document without text returns empty text
+            path = Path(directory) / "empty.csv"
+            path.write_text(",,\n,,\n", encoding="utf-8")
+            self.assertEqual(textractor(str(path)), "")
+
+        # Test PDFs are split into pages and other documents into Markdown sections
+        textractor = Textractor(backend="opendockit", sections=True)
+        self.assertEqual(len(textractor(Utils.PATH + "/document.pdf")), 2)
+        self.assertEqual(len(textractor(Utils.PATH + "/document.docx")), 4)
+
+        # Test the last paragraph of a page is not joined with the first paragraph of the next page
+        textractor = Textractor(backend="opendockit", paragraphs=True)
+        self.assertTrue("## Model guide" in textractor(Utils.PATH + "/document.pdf"))
 
     def testParagraphs(self):
         """
@@ -407,7 +576,7 @@ class TestTextractor(unittest.TestCase):
         text = textractor(Utils.PATH + "/article.pdf")
 
         # Check length of text is as expected
-        self.assertEqual(len(text), 2472)
+        self.assertEqual(len(text), 2468)
 
     def testTable(self):
         """
@@ -444,7 +613,7 @@ class TestTextractor(unittest.TestCase):
 
         path, text = textractor(Utils.PATH + "/article.pdf")
         self.assertEqual(path, Utils.PATH + "/article.pdf")
-        self.assertEqual(len(text), 2472)
+        self.assertEqual(len(text), 2468)
 
     def testURL(self):
         """
@@ -452,7 +621,7 @@ class TestTextractor(unittest.TestCase):
         """
 
         # Test parsing URLs for each backend
-        for backend in ["docling", "liteparse", "tika"]:
+        for backend in ["docling", "liteparse", "opendockit", "tika"]:
             textractor = Textractor(backend=backend)
             text = textractor("https://github.com/neuml/txtai")
             self.assertTrue("txtai is an all-in-one AI framework" in text)

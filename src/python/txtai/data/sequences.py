@@ -38,8 +38,8 @@ class Sequences(Data):
         source = [self.prefix + x if self.prefix else x for x in data[source]]
         inputs = self.tokenizer(source, max_length=self.maxlength, padding=False, truncation=True)
 
-        # Tokenize targets
-        targets = self.tokenizer(data[target], max_length=self.maxlength, padding=False, truncation=True)
+        # Tokenize targets with the target tokenizer settings (i.e. target language vocabulary or language code)
+        targets = self.tokenizer(text_target=data[target], max_length=self.maxlength, padding=False, truncation=True)
 
         # Combine inputs
         inputs["labels"] = targets["input_ids"]

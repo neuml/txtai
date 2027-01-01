@@ -37,17 +37,18 @@ class Documents:
         Streams all queued documents.
         """
 
-        # Close streaming file
-        self.documents.close()
+        if self.documents:
+            # Close streaming file
+            self.documents.close()
 
-        # Open stream file
-        with open(self.documents.name, "rb") as queue:
-            # Read each batch
-            for _ in range(self.batch):
-                documents = self.serializer.loadstream(queue)
+            # Open stream file
+            with open(self.documents.name, "rb") as queue:
+                # Read each batch
+                for _ in range(self.batch):
+                    documents = self.serializer.loadstream(queue)
 
-                # Yield each document
-                yield from documents
+                    # Yield each document
+                    yield from documents
 
     def add(self, documents):
         """
@@ -77,8 +78,10 @@ class Documents:
         Closes and resets this instance. New sets of documents can be added with additional calls to add.
         """
 
-        # Cleanup stream file
-        os.remove(self.documents.name)
+        # Close and cleanup stream file
+        if self.documents:
+            self.documents.close()
+            os.remove(self.documents.name)
 
         # Reset document parameters
         self.documents = None

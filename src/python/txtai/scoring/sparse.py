@@ -110,6 +110,10 @@ class Sparse(Scoring):
         return self.batchsearch([query], limit)[0]
 
     def batchsearch(self, queries, limit=3, threads=True):
+        # No results when index is empty
+        if not self.ann:
+            return [[] for _ in queries]
+
         # Convert queries to embedding vectors
         embeddings = self.model.batchtransform((None, query, None) for query in queries)
 
@@ -120,7 +124,7 @@ class Sparse(Scoring):
         return self.normalize(embeddings, scores) if self.isnormalize and not self.model.isnormalize else scores
 
     def count(self):
-        return self.ann.count()
+        return self.ann.count() if self.ann else 0
 
     def load(self, path):
         self.ann = SparseANNFactory.create(self.config)
@@ -253,18 +257,19 @@ class Sparse(Scoring):
         if self.normalizer:
             return [self.normalizer.bayes(result) if result else [] for result in scores]
 
-        # Default linear normalization
-        scale = 30.0 if isinstance(self.isnormalize, bool) else self.isnormalize
+        # Default linear normalization. A numeric normalize setting is a custom scale factor.
+        scale = 30.0 if isinstance(self.isnormalize, (bool, str, dict)) else self.isnormalize
 
-        # Normalize scores using max scores
-        maxscores = self.model.dot(queries, queries)
+        # Only the diagonal is needed. Bound the pairwise output of the vector model,
+        # including for custom models that implement their own dot product.
+        results, batchsize = [], 32
+        for start in range(0, len(scores), batchsize):
+            batch = queries[start : start + batchsize]
+            maxscores = self.model.dot(batch, batch)
+            for x, result in enumerate(scores[start : start + batchsize]):
+                maxscore = max(maxscores[x][x] / scale, scale)
+                maxscore = max(maxscore, result[0][1]) if result else maxscore
 
-        # Normalize results and return
-        results = []
-        for x, result in enumerate(scores):
-            maxscore = max(maxscores[x][x] / scale, scale)
-            maxscore = max(maxscore, result[0][1]) if result else maxscore
-
-            results.append([(uid, score / maxscore) for uid, score in result])
+                results.append([(uid, score / maxscore) for uid, score in result])
 
         return results

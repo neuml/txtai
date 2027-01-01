@@ -53,7 +53,7 @@ extras["dev"] = [
     "pylint",
 ]
 
-extras["agent"] = ["beautifulsoup4>=4.9.3", "jinja2>=3.1.6", "mcp<2.0", "mcpadapt>=0.1.0", "smolagents>=1.23"]
+extras["agent"] = ["beautifulsoup4>=4.9.3", "jinja2>=3.1.6", "mcp>=1.24.0", "pydantic-ai-slim>=2.0.0", "smolagents>=1.23"]
 
 extras["ann"] = [
     "annoy>=1.16.3",
@@ -62,24 +62,27 @@ extras["ann"] = [
     "hnswlib>=0.5.0",
     "milvus-lite>=3.2.2",
     "pgvector>=0.4.1",
-    "rabitqlib>=0.7.0",
+    "rabitqlib>=0.8.5",
     "scikit-learn>=0.23.1",
     "scipy>=1.4.1",
     "sqlalchemy>=2.0.20",
     "sqlite-vec>=0.1.1",
     "turbovec>=0.7.0",
-    "zvec>=0.5.1",
+    "zvec>=0.7.0",
 ]
 
-extras["api"] = [
-    "aiohttp>=3.8.1",
+extras["api-cluster"] = ["aiohttp>=3.8.1"]
+
+extras["api-mcp"] = ["fastmcp>=4.0", "httpx>=0.28.1"]
+
+extras["api-server"] = [
     "fastapi>=0.94.0",
-    "fastapi-mcp>=0.4.0",
-    "httpx>=0.28.1",
     "pillow>=7.1.2",
     "python-multipart>=0.0.7",
     "uvicorn>=0.12.1",
 ]
+
+extras["api"] = extras["api-cluster"] + extras["api-mcp"] + extras["api-server"]
 
 extras["cloud"] = ["apache-libcloud>=3.3.1", "fasteners>=0.14.1"]
 
@@ -103,17 +106,19 @@ extras["pipeline-audio"] = [
 
 extras["pipeline-data"] = [
     "beautifulsoup4>=4.9.3",
+    "charset-normalizer>=3.0.0",
     "chonkie>=1.0.2",
     "docling>=2.8.2",
     "liteparse>=2.1.1",
     "nltk>=3.5",
+    "opendockit>=0.4.2",
     "pandas>=1.1.0",
     "tika>=1.24",
 ]
 
 extras["pipeline-image"] = ["imagehash>=4.2.1", "pillow>=7.1.2", "timm>=0.4.12"]
 
-extras["pipeline-llm"] = ["httpx>=0.28.1", "litert-lm-api>=0.11.0", "litellm>=1.37.16", "llama-cpp-python>=0.2.75"]
+extras["pipeline-llm"] = ["httpx>=0.28.1", "litert-lm-api>=0.11.0", "litellm>=1.37.16", "llama-cpp-python>=0.2.75", "openai>=1.0.0"]
 
 extras["pipeline-text"] = ["gliner-py>=0.2.27", "sentencepiece>=0.1.91", "staticvectors>=0.2.0"]
 
@@ -139,11 +144,12 @@ extras["pipeline"] = (
 extras["scoring"] = ["sqlalchemy>=2.0.20"]
 
 extras["vectors"] = [
-    "ai-edge-litert>=2.1.5",
+    "ai-edge-litert>=2.5.0",
     "litellm>=1.37.16",
     "llama-cpp-python>=0.2.75",
-    "model2vec>=0.3.0",
+    "model2vec>=0.12.0",
     "onnxruntime>=1.11.0",
+    "openai>=1.0.0",
     "scikit-learn>=0.23.1",
     "scipy>=1.4.1",
     "sentence-transformers>=5.0.0",
@@ -181,7 +187,7 @@ extras["all"] = (
 
 setup(
     name=package,
-    version="9.15.0",
+    version="9.17.0",
     author="NeuML",
     description="All-in-one open-source AI framework for semantic search, LLM orchestration and language model workflows",
     long_description=DESCRIPTION,

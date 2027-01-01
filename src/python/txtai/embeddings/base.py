@@ -11,6 +11,7 @@ from ..archive import ArchiveFactory
 from ..cloud import CloudFactory
 from ..database import DatabaseFactory
 from ..graph import GraphFactory
+from ..multivector import MultiVectorFactory
 from ..scoring import ScoringFactory
 from ..vectors import VectorsFactory
 
@@ -72,11 +73,14 @@ class Embeddings:
         # Subindexes for this embeddings instance
         self.indexes = None
 
+        # Optional stored multi-vectors
+        self.multivector = None
+
         # Models cache
         self.models = models
 
         # Merge configuration into single dictionary
-        config = {**config, **kwargs} if config and kwargs else kwargs if kwargs else config
+        config = {**(config or {}), **kwargs} if config or kwargs else None
 
         # Set initial configuration
         self.configure(config)
@@ -240,7 +244,7 @@ class Embeddings:
 
             # Delete ids from database
             self.database.delete(deletes)
-        elif self.ann or self.scoring:
+        elif self.ids:
             # Find existing ids with a single pass over the index ids
             uids = set(ids)
             indices = [index for index, value in enumerate(self.ids) if value in uids]
@@ -264,6 +268,10 @@ class Embeddings:
             if self.indexes:
                 self.indexes.delete(indices)
 
+            # Delete stored multi-vector rows
+            if self.multivector:
+                self.multivector.delete(indices)
+
             # Delete ids from graph
             if self.graph:
                 self.graph.delete(indices)
@@ -282,12 +290,15 @@ class Embeddings:
 
         if self.database:
             # Merge configuration into single dictionary
-            config = {**config, **kwargs} if config and kwargs else config if config else kwargs
+            config = {**(config or {}), **kwargs}
 
             # Keep content and objects parameters to ensure database is preserved
             config["content"] = self.config["content"]
             if "objects" in self.config:
                 config["objects"] = self.config["objects"]
+
+            # Reindex compacts internal offsets but keeps the original document IDs.
+            config.setdefault("autoid", self.config.get("autoid", self.config.get("offset", 0)))
 
             # Reset configuration
             self.configure(config)
@@ -443,6 +454,10 @@ class Embeddings:
         Returns:
             list of (id, score) per query
         """
+
+        # Nothing to score without queries, and no matches without data
+        if not queries or not data:
+            return [[] for _ in queries]
 
         # Convert queries to embedding vectors
         queries = self.batchtransform(((None, query, None) for query in queries), "query")
@@ -611,6 +626,11 @@ class Embeddings:
         if self.graph:
             self.graph.load(f"{path}/graph")
 
+        # Stored multi-vectors
+        self.multivector = self.createmultivector()
+        if self.multivector:
+            self.multivector.load(f"{path}/multivector")
+
         # Dense vectors - transforms data to embeddings vectors
         self.model = self.loadvectors()
 
@@ -668,6 +688,10 @@ class Embeddings:
             if self.graph:
                 self.graph.save(f"{path}/graph")
 
+            # Save stored multi-vectors
+            if self.multivector:
+                self.multivector.save(f"{path}/multivector")
+
             # If this is an archive, save it
             if apath:
                 self.archive.save(apath)
@@ -710,6 +734,11 @@ class Embeddings:
         if self.indexes:
             self.indexes.close()
             self.indexes = None
+
+        # Close stored multi-vectors
+        if self.multivector:
+            self.multivector.close()
+            self.multivector = None
 
         # Close vectors model
         if self.model:
@@ -789,6 +818,11 @@ class Embeddings:
         # Dimensionality reduction model
         self.reducer = None
 
+        # Always close existing scoring since it has two paths for creation: sparse and word vectors term weighting
+        if self.scoring:
+            self.scoring.close()
+            self.scoring = None
+
         # Create scoring instance for word vectors term weighting
         scoring = self.config.get("scoring") if self.config else None
         self.scoring = self.createscoring() if scoring and not self.hassparse() else None
@@ -837,6 +871,9 @@ class Embeddings:
         # Create graph, if necessary
         self.graph = self.creategraph()
 
+        # Create stored multi-vectors, if necessary
+        self.multivector = self.createmultivector()
+
     def defaults(self):
         """
         Apply default parameters to current configuration.
@@ -854,6 +891,10 @@ class Embeddings:
         # Expand graph shortcuts
         if self.config.get("graph") is True:
             self.config["graph"] = {}
+
+        # Expand multi-vector shortcut
+        if self.config.get("multivector") is True:
+            self.config["multivector"] = {}
 
         # Check if default model should be loaded
         if not self.model and (self.defaultallowed() or self.config.get("dense")):
@@ -899,7 +940,7 @@ class Embeddings:
             True if a default model is allowed, False otherwise
         """
 
-        params = [("keyword", False), ("sparse", False), ("defaults", True)]
+        params = [("keyword", False), ("sparse", False), ("multivector", False), ("defaults", True)]
         return all(self.config.get(key, default) == default for key, default in params)
 
     def loadvectors(self):
@@ -985,7 +1026,9 @@ class Embeddings:
         if self.ann:
             self.ann.close()
 
-        return ANNFactory.create(self.config) if self.config.get("path") or self.defaultallowed() else None
+        return (
+            ANNFactory.create(self.config) if any(self.config.get(key) for key in ["path", "method", "transform"]) or self.defaultallowed() else None
+        )
 
     def createdatabase(self):
         """
@@ -1030,6 +1073,22 @@ class Embeddings:
             return GraphFactory.create(config)
 
         return None
+
+    def createmultivector(self):
+        """
+        Creates the optional stored multi-vector component from configuration.
+
+        Returns:
+            new multi-vector component, if enabled in config
+        """
+
+        # Free existing resources
+        if self.multivector:
+            self.multivector.close()
+
+        # Empty dictionaries enable the encoder defaults; other falsy values disable it
+        config = self.config.get("multivector")
+        return MultiVectorFactory.create(self, self.columns(config)) if isinstance(config, dict) or config else None
 
     def createids(self, ids=None):
         """

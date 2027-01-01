@@ -6,6 +6,7 @@ import logging
 import time
 import traceback
 
+from collections.abc import Mapping
 from datetime import datetime
 
 # Conditional import
@@ -46,7 +47,7 @@ class Workflow:
         self.stream = stream
 
         # Set default number of executor workers to max number of actions in a task
-        self.workers = max(len(task.action) for task in self.tasks) if not self.workers else self.workers
+        self.workers = max((len(task.action) for task in self.tasks), default=1) if not self.workers else self.workers
 
     def __call__(self, elements):
         """
@@ -65,15 +66,16 @@ class Workflow:
             # Run task initializers
             self.initialize()
 
-            # Process elements with stream processor, if available
-            elements = self.stream(elements) if self.stream else elements
+            try:
+                # Process elements with stream processor, if available
+                elements = self.stream(elements) if self.stream else elements
 
-            # Process elements in batches
-            for batch in self.chunk(elements):
-                yield from self.process(batch, executor)
-
-            # Run task finalizers
-            self.finalize()
+                # Process elements in batches
+                for batch in self.chunk(elements):
+                    yield from self.process(batch, executor)
+            finally:
+                # Run task finalizers
+                self.finalize()
 
     def schedule(self, cron, elements, iterations=None):
         """
@@ -135,7 +137,7 @@ class Workflow:
         """
 
         # Build batches by slicing elements, more efficient for fixed sized inputs
-        if hasattr(elements, "__len__") and hasattr(elements, "__getitem__"):
+        if hasattr(elements, "__len__") and hasattr(elements, "__getitem__") and not isinstance(elements, Mapping):
             for x in range(0, len(elements), self.batch):
                 yield elements[x : x + self.batch]
 

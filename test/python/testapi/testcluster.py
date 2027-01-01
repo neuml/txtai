@@ -15,6 +15,7 @@ from unittest.mock import patch
 from fastapi.testclient import TestClient
 
 from txtai.api import application, Cluster
+from txtai.database import SQL
 
 
 # Configuration for an embeddings cluster
@@ -208,6 +209,26 @@ class TestCluster(unittest.TestCase):
         uid = self.client.get(f"search?query={query}&limit=1&weights=0.5&index=default&parameters={params}&graph=False").json()[0]["id"]
         self.assertEqual(uid, 4)
 
+    def testSearchBatch(self):
+        """
+        Test cluster batch search
+        """
+
+        results = self.client.post(
+            "batchsearch",
+            json={
+                "queries": ["feel good story", "climate change"],
+                "limit": 1,
+                "weights": 0.5,
+                "index": "default",
+                "parameters": [{"x": 1}, {"x": 2}],
+                "graph": False,
+            },
+        ).json()
+
+        uids = [result[0]["id"] for result in results]
+        self.assertEqual(uids, [4, 1])
+
     def testSearchLimit(self):
         """
         Test cluster search honors a SQL LIMIT clause
@@ -231,9 +252,66 @@ class TestCluster(unittest.TestCase):
             self.assertEqual(len(cluster.search("select id, score from txtai where similar('test')", 5)), 5)
             self.assertEqual(len(cluster.search("test")), 10)
 
+            # A request limit below one resolves the same way a single index resolves it
+            self.assertEqual(len(cluster.search("test", 0)), 1)
+            self.assertEqual(len(cluster.search("test", -5)), 1)
+
+            # A bound LIMIT takes precedence the same as a literal LIMIT
+            bound = query.replace("limit 20", "limit :n")
+            self.assertEqual(len(cluster.search(bound, parameters={"n": 20})), 20)
+            self.assertEqual(len(cluster.search(bound, 10, parameters={"n": "2"})), 2)
+
+            # Request limit is used when the LIMIT parameter isn't bound
+            self.assertEqual(len(cluster.search(bound, 5, parameters={"m": 20})), 5)
+
         with patch.object(Cluster, "execute", return_value=[[shard, shard], [shard, shard]]):
             results = cluster.batchsearch([query, "test"], 10)
             self.assertEqual([len(result) for result in results], [20, 10])
+
+            # Each query resolves its own bound LIMIT
+            results = cluster.batchsearch([bound, bound], parameters=[{"n": 20}, {"n": 2}])
+            self.assertEqual([len(result) for result in results], [20, 2])
+
+            # A request limit below one resolves the same way a single index resolves it
+            self.assertEqual([len(result) for result in cluster.batchsearch(["test"], 0)], [1])
+            self.assertEqual([len(result) for result in cluster.batchsearch(["test"], -5)], [1])
+
+    def testSearchOffset(self):
+        """
+        Test cluster search applies a SQL OFFSET clause to merged shard results
+        """
+
+        cluster = Cluster({"shards": ["http://127.0.0.1:8002", "http://127.0.0.1:8003"]})
+
+        # Shards hold the even and odd rows. Each shard applies its own LIMIT and OFFSET clauses.
+        shards = [[{"id": x, "n": x} for x in range(start, 20, 2)] for start in (0, 1)]
+
+        def execute(method, action, data=None):
+            queries = data[0]["queries"] if method == "post" else urllib.parse.parse_qs(urllib.parse.urlsplit(action).query)["query"]
+
+            results = []
+            for rows in shards:
+                result = []
+                for query in queries:
+                    query = SQL()(query)
+                    offset = int(query["offset"]) if query["offset"] else 0
+                    result.append(rows[offset : offset + int(query["limit"])])
+
+                results.append(result if method == "post" else result[0])
+
+            return results
+
+        query = "select id, n from txtai order by n limit 3 offset %d"
+        with patch.object(Cluster, "execute", side_effect=execute):
+            self.assertEqual([row["id"] for row in cluster.search(query % 4)], [4, 5, 6])
+            self.assertEqual([row["id"] for row in cluster.search(query % 14)], [14, 15, 16])
+
+            # Bound OFFSET and LIMIT values resolve before shards run the query
+            bound = "select id, n from txtai order by n limit :limit offset :offset"
+            self.assertEqual([row["id"] for row in cluster.search(bound, parameters={"limit": 3, "offset": 4})], [4, 5, 6])
+
+            results = cluster.batchsearch([query % 4, query % 0])
+            self.assertEqual([[row["id"] for row in result] for result in results], [[4, 5, 6], [0, 1, 2]])
 
     def testSearchParameters(self):
         """
@@ -272,26 +350,6 @@ class TestCluster(unittest.TestCase):
             path, data = httpd.requests[-1]
             self.assertEqual(path, "/batchsearch")
             self.assertEqual(data["weights"], 0.0)
-
-    def testSearchBatch(self):
-        """
-        Test cluster batch search
-        """
-
-        results = self.client.post(
-            "batchsearch",
-            json={
-                "queries": ["feel good story", "climate change"],
-                "limit": 1,
-                "weights": 0.5,
-                "index": "default",
-                "parameters": [{"x": 1}, {"x": 2}],
-                "graph": False,
-            },
-        ).json()
-
-        uids = [result[0]["id"] for result in results]
-        self.assertEqual(uids, [4, 1])
 
     def testShard(self):
         """

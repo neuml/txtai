@@ -50,14 +50,11 @@ class LlamaCpp(Vectors):
         # Check if this is a local path, otherwise download from the HF Hub
         path = path if os.path.exists(path) else Download()(path)
 
-        # Additional model arguments
-        modelargs = self.config.get("vectors", {})
+        # Additional model arguments. Copy to keep the defaults below out of the embeddings configuration.
+        modelargs = self.config.get("vectors", {}).copy()
 
         # Default n_ctx to maxlength if available. Otherwise default n_ctx=0, which sets n_ctx=n_ctx_train.
         modelargs["n_ctx"] = modelargs.get("n_ctx", self.config.get("maxlength", 0))
-
-        # Default n_batch to encode batch
-        modelargs["n_batch"] = modelargs.get("n_batch", self.config.get("encodebatch", 64))
 
         # Default GPU layers if not already set
         modelargs["n_gpu_layers"] = modelargs.get("n_gpu_layers", -1 if self.config.get("gpu", os.environ.get("LLAMA_NO_METAL") != "1") else 0)

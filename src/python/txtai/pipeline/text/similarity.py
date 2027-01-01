@@ -59,8 +59,9 @@ class Similarity(Labels):
         if self.lateencoder:
             return self.lateencoder(query, texts, **kwargs)
 
-        # Call Labels pipeline for texts using input query as the candidate label
-        scores = super().__call__(texts, [query] if isinstance(query, str) else query, multilabel, **kwargs)
+        # Call Labels pipeline for texts using input query as the candidate label, repeated queries share a label
+        queries = [query] if isinstance(query, str) else list(dict.fromkeys(query))
+        scores = super().__call__(texts, queries, multilabel, **kwargs)
 
         # Sort on query index id
         scores = [[score for _, score in sorted(row)] for row in scores]
@@ -70,6 +71,10 @@ class Similarity(Labels):
 
         # Build list of (id, score) per query sorted by highest score
         scores = [sorted(enumerate(row), key=lambda x: x[1], reverse=True) for row in scores]
+
+        # Expand results for repeated queries
+        if not isinstance(query, str) and len(queries) < len(query):
+            scores = [scores[queries.index(x)] for x in query]
 
         return scores[0] if isinstance(query, str) else scores
 

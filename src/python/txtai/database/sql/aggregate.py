@@ -5,8 +5,11 @@ Aggregate module
 import itertools
 import operator
 
+from functools import partial
+
 from .base import SQL
 from .error import SQLError
+from .token import Token
 
 
 class Aggregate(SQL):
@@ -38,24 +41,62 @@ class Aggregate(SQL):
         if "select" in query and results:
             # Get list of unique and aggregate columns. If no aggregate columns or order by found, skip
             columns = list(results[0].keys())
-            aggcolumns = self.aggcolumns(columns)
-            if aggcolumns or query["orderby"]:
-                # Merge aggregate columns
-                if aggcolumns:
-                    results = self.aggregate(query, results, columns, aggcolumns)
+            expressions = self.expressions(query, columns)
+            aggcolumns = self.aggcolumns(columns, expressions)
+
+            # Each shard returns its own copy of a group or distinct row, merge them into a single row
+            tokens = query["select"][0].split() if query["select"] else []
+            distinct = bool(tokens) and Token.isdistinct(tokens[0])
+            grouped = query["groupby"] and all(
+                any(self.matches(name, x, column, expressions) for x, column in enumerate(columns)) for name in query["groupby"]
+            )
+            if aggcolumns or grouped or distinct or query["orderby"]:
+                # Merge aggregate columns and groups
+                if aggcolumns or grouped:
+                    results = self.aggregate(query, results, columns, expressions, aggcolumns)
+
+                # Remove duplicate rows
+                if distinct:
+                    results = self.distinct(results)
 
                 # Sort results and return
-                return self.orderby(query, results) if query["orderby"] else self.defaultsort(results)
+                return self.orderby(query, results, columns, expressions) if query["orderby"] else self.defaultsort(results)
 
         # Otherwise, run default sort
         return self.defaultsort(results)
 
-    def aggcolumns(self, columns):
+    def expressions(self, query, columns):
+        """
+        Maps each result column to the select expression it holds. Aliased columns are returned under the alias name,
+        so they are mapped to the expression before the alias. All other columns map to themselves.
+
+        Args:
+            query: parsed query
+            columns: list of result columns
+
+        Returns:
+            {column: expression}
+        """
+
+        aliases = {}
+        for alias, index in query.get("aliases", {}).items():
+            # Remove the alias name and the optional alias keyword from the select expression
+            tokens, _ = self.tokenize(query["select"][index])
+            tokens = tokens[:-1]
+            if tokens and Token.isaliastoken(tokens[-1]):
+                tokens = tokens[:-1]
+
+            aliases[alias] = self.expression.buildtext(tokens)
+
+        return {column: aliases.get(Token.normalize(column), column) for column in columns}
+
+    def aggcolumns(self, columns, expressions):
         """
         Filters columns for columns that have an aggregate function call.
 
         Args:
             columns: list of columns
+            expressions: {column: expression}
 
         Returns:
             list of aggregate columns
@@ -64,13 +105,13 @@ class Aggregate(SQL):
         aggregates = {}
         for column in columns:
             # Match function names case-insensitively but keep the column name as returned
-            name = column.lower()
+            name = expressions[column].lower()
             if name.startswith(("count(", "sum(", "total(")):
                 aggregates[column] = sum
             elif name.startswith("max("):
-                aggregates[column] = max
+                aggregates[column] = partial(max, key=self.sortkey)
             elif name.startswith("min("):
-                aggregates[column] = min
+                aggregates[column] = partial(min, key=self.sortkey)
             elif name.startswith("avg("):
                 aggregates[column] = self.avg
 
@@ -100,7 +141,7 @@ class Aggregate(SQL):
 
         return sum(value * count for value, count in zip(values, counts)) / sum(counts)
 
-    def aggregate(self, query, results, columns, aggcolumns):
+    def aggregate(self, query, results, columns, expressions, aggcolumns):
         """
         Merges aggregate columns in results.
 
@@ -108,6 +149,7 @@ class Aggregate(SQL):
             query: input query
             results: query results
             columns: list of select columns
+            expressions: {column: expression}
             aggcolumns: list of aggregate columns
 
         Returns:
@@ -116,13 +158,17 @@ class Aggregate(SQL):
 
         # Group data, if necessary
         if query["groupby"]:
-            results = self.groupby(query, results, columns)
+            results = self.groupby(query, results, columns, expressions)
         else:
             results = [results]
 
         # Map each avg(col) column to its count(col) column, the non-NULL row count used to weight it
-        countnames = {column[6:]: column for column in columns if column.lower().startswith("count(")}
-        countcolumns = {column: countnames.get(column[4:]) for column in aggcolumns if column.lower().startswith("avg(")}
+        # SQL identifiers are case-insensitive, so match the column name inside the
+        # parentheses without regard to case, like the function name matching above.
+        countnames = {expressions[column][6:].lower(): column for column in columns if expressions[column].lower().startswith("count(")}
+        countcolumns = {
+            column: countnames.get(expressions[column][4:].lower()) for column in aggcolumns if expressions[column].lower().startswith("avg(")
+        }
 
         # Compute column values
         rows = []
@@ -135,7 +181,12 @@ class Aggregate(SQL):
                     matches = [r for r in result if r[column] is not None]
                     countcolumn = countcolumns.get(column)
                     values, counts = [r[column] for r in matches], [r[countcolumn] for r in matches] if countcolumn else None
-                    row[column] = (self.avg(column, values, counts) if column in countcolumns else aggcolumns[column](values)) if values else None
+                    if not values:
+                        row[column] = None
+                    elif column in countcolumns:
+                        row[column] = self.avg(expressions[column], values, counts)
+                    else:
+                        row[column] = aggcolumns[column](values)
                 else:
                     # Non aggregate column value repeat, use first value
                     row[column] = result[0][column]
@@ -145,7 +196,7 @@ class Aggregate(SQL):
 
         return rows
 
-    def groupby(self, query, results, columns):
+    def groupby(self, query, results, columns, expressions):
         """
         Groups results using query group by clause.
 
@@ -153,28 +204,48 @@ class Aggregate(SQL):
             query: input query
             results: query results
             columns: list of select columns
+            expressions: {column: expression}
 
         Returns:
             results grouped using group by clause
         """
 
-        # Group by columns are matched case-insensitively
-        names = {name.lower() for name in query["groupby"]}
-        groupby = [column for column in columns if column.lower() in names]
+        # Group by columns are matched by column name, by the expression an alias names or by column position
+        groupby = [column for x, column in enumerate(columns) if any(self.matches(name, x, column, expressions) for name in query["groupby"])]
         if groupby:
-            # NULLs sort first like in SQLite
-            results = sorted(results, key=lambda row: [(row[column] is not None, row[column]) for column in groupby])
+            # Order by storage class, keeping integer and real values comparable
+            results = sorted(results, key=lambda row: [self.sortkey(row[column]) for column in groupby])
             return [list(value) for _, value in itertools.groupby(results, operator.itemgetter(*groupby))]
 
         return [results]
 
-    def orderby(self, query, results):
+    def distinct(self, results):
+        """
+        Removes duplicate rows from results, keeping the first occurrence of each row.
+
+        Args:
+            results: query results
+
+        Returns:
+            unique results
+        """
+
+        unique = []
+        for row in results:
+            if row not in unique:
+                unique.append(row)
+
+        return unique
+
+    def orderby(self, query, results, columns, expressions):
         """
         Applies an order by clause to results.
 
         Args:
             query: input query
             results: query results
+            columns: list of select columns
+            expressions: {column: expression}
 
         Returns:
             results ordered using order by clause
@@ -182,22 +253,60 @@ class Aggregate(SQL):
 
         # Sort in reverse order
         for clause in query["orderby"][::-1]:
-            # Order by columns must be selected
-            reverse = False
-            if clause.lower().endswith(" asc"):
-                clause = clause.rsplit(" ")[0]
-            elif clause.lower().endswith(" desc"):
-                clause = clause.rsplit(" ")[0]
-                reverse = True
+            clause, reverse, last = Token.sortorder(clause)
 
-            # Match order by column case-insensitively
-            clause = next((name for name in query["select"] if name.lower() == clause.lower()), clause)
+            # Match order by column by column name, by the expression an alias names or by column position
+            column = next((column for x, column in enumerate(columns) if self.matches(clause, x, column, expressions)), None)
 
-            # Order by columns must be in select clause. NULLs sort first like in SQLite (last when descending).
-            if clause in query["select"]:
-                results = sorted(results, key=lambda row, column=clause: (row[column] is not None, row[column]), reverse=reverse)
+            # Order by columns must be in select clause
+            if column:
+                # Compare NULLs before values. Descending sorts reverse this comparison.
+                nulls = last != reverse
+                results = sorted(
+                    results, key=lambda row, column=column, nulls=nulls: ((row[column] is None) == nulls, self.sortkey(row[column])), reverse=reverse
+                )
 
         return results
+
+    def matches(self, name, index, column, expressions):
+        """
+        Checks if a group by or order by term references a result column. A term matches the column name or the
+        expression an alias names, case-insensitively. An integer term is a 1-based column position, like in SQL.
+
+        Args:
+            name: group by or order by term
+            index: column index
+            column: column name
+            expressions: {column: expression}
+
+        Returns:
+            True if the term references the column, False otherwise
+        """
+
+        name = name.lower()
+        if name.isdigit():
+            return int(name) == index + 1
+
+        return name in (column.lower(), expressions[column].lower())
+
+    def sortkey(self, value):
+        """
+        Gets a comparison key using NULL, number, text and blob storage order.
+
+        Args:
+            value: SQL value
+
+        Returns:
+            storage class and original value
+        """
+
+        if value is None:
+            return (0, value)
+        if isinstance(value, str):
+            return (2, value)
+        if isinstance(value, bytes):
+            return (3, value)
+        return (1, value)
 
     def defaultsort(self, results):
         """
@@ -212,6 +321,6 @@ class Aggregate(SQL):
 
         # Sort standard query using score column, if present
         if results and "score" in results[0]:
-            return sorted(results, key=lambda x: x["score"], reverse=True)
+            return sorted(results, key=lambda x: self.sortkey(x["score"]), reverse=True)
 
         return results

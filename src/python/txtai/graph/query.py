@@ -129,6 +129,7 @@ class Query:
             "where": where,
             "limit": limit,
             "offset": offset,
+            "scoreorder": offset is not None,
             "nodes": nodes,
             "similar": similar,
         }

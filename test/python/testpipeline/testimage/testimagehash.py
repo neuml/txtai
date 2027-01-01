@@ -2,7 +2,11 @@
 ImageHash module tests
 """
 
+import os
+import tempfile
 import unittest
+
+from unittest.mock import patch
 
 from PIL import Image
 
@@ -40,6 +44,32 @@ class TestImageHash(unittest.TestCase):
 
         ihash = ImageHash("average")
         self.assertIn(ihash(self.image), ["0859dd04bfbfbf00", "0859dd04ffbfbf00"])
+
+    def testClose(self):
+        """
+        Test that image paths are opened and closed one at a time
+        """
+
+        ihash = ImageHash("average")
+        opened, original = [], Image.open
+
+        def track(*args, **kwargs):
+            # Each previous file must already be closed before the next one is opened
+            self.assertTrue(all(img.fp.closed for img in opened if img.fp))
+            img = original(*args, **kwargs)
+            opened.append(img)
+            return img
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "image.png")
+            Image.new("RGB", (16, 16), (255, 0, 0)).save(path)
+
+            with patch("txtai.pipeline.image.imagehash.Image.open", side_effect=track):
+                hashes = ihash([path, path])
+
+        self.assertEqual(len(hashes), 2)
+        self.assertEqual(len(opened), 2)
+        self.assertTrue(all(img.fp.closed for img in opened if img.fp))
 
     def testColor(self):
         """

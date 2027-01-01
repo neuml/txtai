@@ -33,6 +33,56 @@ class TestTokenizer(unittest.TestCase):
         self.assertEqual(Tokenizer.tokenize(""), [])
         self.assertEqual(Tokenizer.tokenize(None), None)
 
+    def testListTokenize(self):
+        """
+        Test tokenizing a list of texts
+        """
+
+        tokenizer = Tokenizer()
+        self.assertEqual(tokenizer(["Hello, World!", "text to tokenize"]), [["hello", "world"], ["text", "to", "tokenize"]])
+        self.assertEqual(tokenizer([]), [])
+
+    def testNgramCombiningMarks(self):
+        """
+        Test that vowel signs and accents stay within ngram words
+        """
+
+        tokenizer = Tokenizer(ngrams=3)
+        self.assertEqual(tokenizer("किताब"), ["कित", "िता", "ताब"])
+        self.assertEqual(tokenizer("\u0301-cafe\u0301,tea"), ["caf", "afe", "fe\u0301", "tea"])
+
+    def testNgramStopwords(self):
+        """
+        Test stop words are removed before words are split into ngrams
+        """
+
+        # Default stop words
+        tokenizer = Tokenizer(ngrams=2, stopwords=True)
+        self.assertEqual(tokenizer("The cat"), ["ca", "at"])
+
+        # Custom stop words
+        tokenizer = Tokenizer(ngrams=3, stopwords=["there"])
+        self.assertEqual(tokenizer("There is the theme"), ["the", "the", "hem", "eme"])
+
+    def testNgramTokenize(self):
+        """
+        Test ngram tokenization
+        """
+
+        # Standard ngram tokenization
+        tokenizer = Tokenizer(lowercase=True, ngrams=3)
+        result = tokenizer("NGRAM TEST")
+        self.assertIn("ngr", result)
+
+        # Case sensitive ngram tokenization
+        tokenizer = Tokenizer(lowercase=False, ngrams=3)
+        result = tokenizer("NGRAM TEST")
+        self.assertIn("NGR", result)
+
+        # Unique ngrams keep the order they first appear in
+        tokenizer = Tokenizer(ngrams={"ngrams": 2, "unique": True})
+        self.assertEqual(tokenizer("hello hello"), ["he", "el", "ll", "lo"])
+
     def testStandardTokenize(self):
         """
         Test standard tokenization
@@ -55,17 +105,20 @@ class TestTokenizer(unittest.TestCase):
             # Unicode Text Segmentation per Unicode Annex #29
             self.assertEqual(tokenizer(test), result)
 
-    def testNgramTokenize(self):
+    def testStopwordCase(self):
         """
-        Test ngram tokenization
+        Test custom stop words follow the tokenizer's lowercasing setting
         """
 
-        # Standard ngram tokenization
-        tokenizer = Tokenizer(lowercase=True, ngrams=3)
-        result = tokenizer("NGRAM TEST")
-        self.assertIn("ngr", result)
+        self.assertEqual(Tokenizer(stopwords=["This"])("This is a test"), ["is", "a", "test"])
+        self.assertEqual(Tokenizer(lowercase=False, stopwords=["This"])("This is a test"), ["is", "a", "test"])
 
-        # Case sensitive ngram tokenization
-        tokenizer = Tokenizer(lowercase=False, ngrams=3)
-        result = tokenizer("NGRAM TEST")
-        self.assertIn("NGR", result)
+    def testStopwordCollections(self):
+        """
+        Test custom stop words supplied as collections
+        """
+
+        for stopwords in (("this", "that"), {"this", "that"}, frozenset({"this", "that"})):
+            tokenizer = Tokenizer(stopwords=stopwords)
+            self.assertIsInstance(tokenizer.stopwords, list)
+            self.assertEqual(tokenizer("This test and that word"), ["test", "and", "word"])

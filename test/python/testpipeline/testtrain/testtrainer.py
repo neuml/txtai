@@ -4,6 +4,7 @@ Trainer module tests
 
 # pylint: disable=too-many-public-methods
 
+import copy
 import json
 import os
 import tempfile
@@ -14,11 +15,12 @@ import numpy as np
 import pandas as pd
 import torch
 
-from transformers import AutoTokenizer, AutoModelForSequenceClassification
+from transformers import AutoTokenizer, AutoModelForSequenceClassification, BertConfig, BertForSequenceClassification
 
-from txtai.data import Data, Questions as QuestionsData, Texts
+from txtai.data import Data, Questions as QuestionsData, Sequences as SequencesData, Texts
 from txtai.models import Lemur, Models, PoolingFactory
 from txtai.pipeline import HFTrainer, Labels, LemurTrainer, Questions, Sequences
+from txtai.pipeline.train.hftrainer import DistillationTrainer, TrainingArguments
 
 
 class TestTrainer(unittest.TestCase):
@@ -227,6 +229,340 @@ class TestTrainer(unittest.TestCase):
         labels = Labels((model, tokenizer), dynamic=False)
         self.assertEqual(labels("cat")[0][0], 1)
 
+        # Test language model
+        name = "hf-internal-testing/tiny-random-gpt2"
+        model, _ = trainer(name, self.data, maxlength=16, task="language-generation", teacher=name)
+        self.assertIsNotNone(model)
+
+    def testKDAccumulation(self):
+        """
+        Test knowledge distillation takes the same step with and without gradient accumulation
+        """
+
+        config = BertConfig(
+            vocab_size=20,
+            hidden_size=16,
+            num_hidden_layers=1,
+            num_attention_heads=2,
+            intermediate_size=16,
+            hidden_dropout_prob=0.0,
+            attention_probs_dropout_prob=0.0,
+        )
+        student, teacher = BertForSequenceClassification(config), BertForSequenceClassification(config)
+        data = [{"input_ids": [x + 1, x + 2, x + 3], "labels": x % 2} for x in range(4)]
+
+        weights, losses = [], []
+        for batch, steps in [(4, 1), (2, 2), (1, 4)]:
+            trainer = DistillationTrainer(
+                model=copy.deepcopy(student),
+                args=TrainingArguments(
+                    output_dir="",
+                    save_strategy="no",
+                    report_to="none",
+                    use_cpu=True,
+                    optim="sgd",
+                    learning_rate=1.0,
+                    max_steps=1,
+                    logging_steps=1,
+                    per_device_train_batch_size=batch,
+                    gradient_accumulation_steps=steps,
+                ),
+                train_dataset=data,
+                teacher=teacher,
+                distillation=(1.0, 0.5),
+            )
+            trainer.train()
+
+            weights.append(trainer.model.classifier.weight.detach() - student.classifier.weight.detach())
+            losses.append(float(trainer.state.log_history[0]["loss"]))
+
+        for x in range(1, len(weights)):
+            self.assertTrue(torch.allclose(weights[x], weights[0], rtol=1e-2, atol=1e-8))
+            self.assertAlmostEqual(losses[x], losses[0], places=3)
+
+    def testLemurCenterMeanValidation(self):
+        """
+        Test LEMUR fit validates the centermean argument
+        """
+
+        random = np.random.default_rng(42)
+        documents = [random.normal(size=(5, 6)).astype(np.float32) for _ in range(8)]
+
+        tests = [
+            np.zeros((2, 6), dtype=np.float32),
+            np.zeros(4, dtype=np.float32),
+            np.full(6, np.nan, dtype=np.float32),
+        ]
+
+        for centermean in tests:
+            with self.subTest(shape=centermean.shape):
+                with self.assertRaisesRegex(ValueError, "centermean must be a finite one-dimensional array"):
+                    LemurTrainer().fit(documents, epochs=0, centermean=centermean)
+
+    def testLemurDefaultEquivalence(self):
+        """
+        Test implicit and explicit fit defaults are numerically equivalent
+        """
+
+        random = np.random.default_rng(42)
+        documents = [random.normal(size=(5, 6)).astype(np.float32) for _ in range(8)]
+        queries = [random.normal(size=(3, 6)).astype(np.float32) for _ in range(2)]
+        settings = {
+            "epochs": 4,
+            "lr": 0.01,
+            "batchsize": 8,
+            "hiddendim": 12,
+            "finalhiddendim": 10,
+            "trainsubsetsize": 8,
+            "learnsubsetsize": 40,
+            "olssamplesize": 24,
+            "seed": 42,
+        }
+        implicit = LemurTrainer().fit(documents, **settings)
+        explicit = LemurTrainer().fit(documents, validationsplit=0.0, **settings)
+
+        # Verify portable numerical equivalence instead of cross-platform bit identity.
+        np.testing.assert_allclose(implicit(queries, "query"), explicit(queries, "query"), rtol=1e-5, atol=1e-6)
+        np.testing.assert_allclose(implicit(documents, "data"), explicit(documents, "data"), rtol=1e-5, atol=1e-6)
+
+    def testLemurEpochChoice(self):
+        """
+        Test LEMUR requires an explicit MLP or ELM epoch choice
+        """
+
+        random = np.random.default_rng(42)
+        documents = [random.normal(size=(5, 6)).astype(np.float32) for _ in range(8)]
+
+        with self.assertRaisesRegex(ValueError, r"epochs must be set explicitly.*epochs=100.*epochs=0"):
+            LemurTrainer().fit(documents)
+
+    def testLemurFitValidation(self):
+        """
+        Test LEMUR rejects invalid fit inputs
+        """
+
+        documents = [
+            np.array([[1.0, 0.0], [0.0, 1.0]], dtype=np.float32),
+            np.array([[0.5, 0.5]], dtype=np.float32),
+        ]
+        tests = [
+            ("epochs", documents, {"epochs": -1}, "epochs must be greater than or equal to 0"),
+            ("final hidden dimension", documents, {"epochs": 0, "finalhiddendim": 0}, "finalhiddendim must be greater than 0"),
+            (
+                "validation split",
+                documents,
+                {"epochs": 0, "validationsplit": 1.0},
+                "validationsplit must be greater than or equal to 0 and less than 1",
+            ),
+            ("empty data", [], {"epochs": 0}, "data must contain at least one document"),
+            (
+                "data dimension",
+                [np.ones((1, 2), dtype=np.float32), np.ones((1, 3), dtype=np.float32)],
+                {"epochs": 0},
+                "all token vectors must have the same dimension",
+            ),
+            ("empty learn", documents, {"epochs": 0, "learn": []}, "learn must contain at least one document"),
+            (
+                "learn dimension",
+                documents,
+                {"epochs": 0, "learn": [np.ones((1, 3), dtype=np.float32)]},
+                "all learn token vectors must match the data dimension",
+            ),
+            (
+                "validation training subset",
+                documents,
+                {"epochs": 0, "learn": [np.ones((1, 2), dtype=np.float32)], "validationsplit": 0.5},
+                "validationsplit must leave at least one learn token for training",
+            ),
+            (
+                "zero variance",
+                [np.ones((1, 2), dtype=np.float32), np.ones((1, 2), dtype=np.float32)],
+                {"epochs": 0},
+                "LEMUR targets have zero variance",
+            ),
+        ]
+
+        for name, data, settings, message in tests:
+            with self.subTest(name=name):
+                with self.assertRaisesRegex(ValueError, message):
+                    LemurTrainer().fit(data, **settings)
+
+    def testLemurProgress(self):
+        """
+        Test LEMUR training progress reports validation loss and disables non-interactive output
+        """
+
+        class Progress:
+            """
+            Records tqdm options and postfix updates.
+            """
+
+            def __init__(self, values, **options):
+                self.values = list(values)
+                self.options = options
+                self.postfixes = []
+
+            def __iter__(self):
+                return iter(self.values)
+
+            def set_postfix(self, values):
+                """
+                Records a progress postfix update.
+                """
+
+                self.postfixes.append(values)
+
+        class Stream:
+            """
+            Provides non-interactive stderr behavior.
+            """
+
+            @staticmethod
+            def isatty():
+                """
+                Returns whether the stream is interactive.
+                """
+
+                return False
+
+        progress = []
+
+        def create(values, **options):
+            current = Progress(values, **options)
+            progress.append(current)
+            return current
+
+        random = np.random.default_rng(42)
+        documents = [random.normal(size=(5, 6)).astype(np.float32) for _ in range(8)]
+        with (
+            patch("txtai.pipeline.train.lemur.sys.stderr", new=Stream()),
+            patch("txtai.pipeline.train.lemur.tqdm.tqdm", side_effect=create),
+        ):
+            lemur = LemurTrainer().fit(
+                documents,
+                epochs=2,
+                lr=0.01,
+                batchsize=8,
+                hiddendim=12,
+                finalhiddendim=10,
+                trainsubsetsize=8,
+                learnsubsetsize=40,
+                olssamplesize=24,
+                validationsplit=0.25,
+                seed=42,
+            )
+
+        self.assertEqual(len(progress), 1)
+        self.assertEqual(progress[0].values, [0, 1])
+        self.assertEqual(progress[0].options, {"desc": "LEMUR training", "unit": "epoch", "disable": True})
+        self.assertEqual(len(progress[0].postfixes), 2)
+        self.assertTrue(all(set(postfix) == {"validation loss"} for postfix in progress[0].postfixes))
+        self.assertEqual(lemur.selectionmetric, "validationloss")
+
+    def testLemurRanking(self):
+        """
+        Test LEMUR ranking quality on pinned synthetic data
+        """
+
+        np.random.seed(42)
+        torch.manual_seed(42)
+
+        documents = []
+        for _ in range(64):
+            vectors = np.random.normal(size=(np.random.randint(4, 13), 32)).astype(np.float32)
+            documents.append(vectors / np.linalg.norm(vectors, axis=1, keepdims=True))
+
+        targets = np.random.choice(64, size=8, replace=False)
+        queries = []
+        for target in targets:
+            vectors = documents[target] + np.random.normal(0.0, 0.1, size=documents[target].shape).astype(np.float32)
+            queries.append(vectors / np.linalg.norm(vectors, axis=1, keepdims=True))
+
+        exact = np.asarray([[np.einsum("qd,nd->qn", query, document).max(axis=1).sum() for document in documents] for query in queries])
+        exact = np.argsort(-exact, axis=1)
+
+        lemur = LemurTrainer().fit(
+            documents,
+            epochs=0,
+            finalhiddendim=256,
+            trainsubsetsize=64,
+            learnsubsetsize=sum(len(document) for document in documents),
+            olssamplesize=sum(len(document) for document in documents),
+            seed=42,
+        )
+        approximate = lemur(queries, "query") @ lemur(documents, "data").T
+        approximate = np.argsort(-approximate, axis=1)
+
+        overlap = np.mean([len(set(exact[x, :10]) & set(approximate[x, :10])) / 10 for x in range(8)])
+        top1 = np.sum(exact[:, 0] == approximate[:, 0])
+
+        self.assertGreaterEqual(overlap, 0.6)
+        self.assertGreaterEqual(top1, 6)
+
+    def testLemurRoundTrip(self):
+        """
+        Test an ordinary LEMUR artifact save/load round-trip
+        """
+
+        random = np.random.default_rng(42)
+        documents = [random.normal(size=(5, 6)).astype(np.float32) for _ in range(8)]
+        queries = [random.normal(size=(3, 6)).astype(np.float32) for _ in range(2)]
+
+        with tempfile.TemporaryDirectory() as output:
+            fitted = LemurTrainer().fit(
+                documents,
+                output=output,
+                epochs=0,
+                finalhiddendim=10,
+                trainsubsetsize=8,
+                learnsubsetsize=40,
+                olssamplesize=24,
+                seed=42,
+            )
+            self.assertEqual(set(os.listdir(output)), {"config.json", "model.safetensors"})
+            loaded = Lemur(output)
+
+            # Float32 feature and SVD kernels can vary across Torch/BLAS builds.
+            np.testing.assert_allclose(loaded(queries, "query"), fitted(queries, "query"), rtol=1e-5, atol=1e-6)
+            np.testing.assert_allclose(loaded(documents, "data"), fitted(documents, "data"), rtol=1e-5, atol=1e-6)
+            self.assertIsNone(loaded.model.outputlayer)
+            self.assertIsNone(loaded.selectedepoch)
+            self.assertIsNone(loaded.selectedloss)
+            self.assertIsNone(loaded.selectionmetric)
+
+            with self.assertRaisesRegex(ValueError, "LEMUR training readout is not available in a loaded inference artifact"):
+                loaded.model(torch.ones((1, 6)))
+
+            config = dict(loaded.config)
+            config["modeltype"] = "invalid"
+            with open(os.path.join(output, "config.json"), "w", encoding="utf-8") as target:
+                json.dump(config, target)
+
+            with self.assertRaisesRegex(ValueError, "modeltype must be elm or mlp"):
+                Lemur(output)
+
+    def testLemurSettingsValidation(self):
+        """
+        Test LEMUR rejects non-positive settings
+        """
+
+        random = np.random.default_rng(42)
+        documents = [random.normal(size=(5, 6)).astype(np.float32) for _ in range(8)]
+        settings = [
+            "olssamplesize",
+            "queryscale",
+            "layers",
+            "batchsize",
+            "trainsubsetsize",
+            "learnsubsetsize",
+        ]
+
+        for setting in settings:
+            for value in (0, -1):
+                with self.subTest(setting=setting, value=value):
+                    with self.assertRaisesRegex(ValueError, f"{setting} must be greater than 0"):
+                        LemurTrainer().fit(documents, epochs=0, **{setting: value})
+
     def testLemurTrainer(self):
         """
         Test LEMUR trainer artifact round-trip and seeded determinism
@@ -363,104 +699,6 @@ class TestTrainer(unittest.TestCase):
 
             create.assert_not_called()
 
-    def testLemurCenterMeanValidation(self):
-        """
-        Test LEMUR fit validates the centermean argument
-        """
-
-        random = np.random.default_rng(42)
-        documents = [random.normal(size=(5, 6)).astype(np.float32) for _ in range(8)]
-
-        tests = [
-            np.zeros((2, 6), dtype=np.float32),
-            np.zeros(4, dtype=np.float32),
-            np.full(6, np.nan, dtype=np.float32),
-        ]
-
-        for centermean in tests:
-            with self.subTest(shape=centermean.shape):
-                with self.assertRaisesRegex(ValueError, "centermean must be a finite one-dimensional array"):
-                    LemurTrainer().fit(documents, epochs=0, centermean=centermean)
-
-    def testLemurRoundTrip(self):
-        """
-        Test an ordinary LEMUR artifact save/load round-trip
-        """
-
-        random = np.random.default_rng(42)
-        documents = [random.normal(size=(5, 6)).astype(np.float32) for _ in range(8)]
-        queries = [random.normal(size=(3, 6)).astype(np.float32) for _ in range(2)]
-
-        with tempfile.TemporaryDirectory() as output:
-            fitted = LemurTrainer().fit(
-                documents,
-                output=output,
-                epochs=0,
-                finalhiddendim=10,
-                trainsubsetsize=8,
-                learnsubsetsize=40,
-                olssamplesize=24,
-                seed=42,
-            )
-            self.assertEqual(set(os.listdir(output)), {"config.json", "model.safetensors"})
-            loaded = Lemur(output)
-
-            # Float32 feature and SVD kernels can vary across Torch/BLAS builds.
-            np.testing.assert_allclose(loaded(queries, "query"), fitted(queries, "query"), rtol=1e-5, atol=1e-6)
-            np.testing.assert_allclose(loaded(documents, "data"), fitted(documents, "data"), rtol=1e-5, atol=1e-6)
-            self.assertIsNone(loaded.model.outputlayer)
-            self.assertIsNone(loaded.selectedepoch)
-            self.assertIsNone(loaded.selectedloss)
-            self.assertIsNone(loaded.selectionmetric)
-
-            with self.assertRaisesRegex(ValueError, "LEMUR training readout is not available in a loaded inference artifact"):
-                loaded.model(torch.ones((1, 6)))
-
-            config = dict(loaded.config)
-            config["modeltype"] = "invalid"
-            with open(os.path.join(output, "config.json"), "w", encoding="utf-8") as target:
-                json.dump(config, target)
-
-            with self.assertRaisesRegex(ValueError, "modeltype must be elm or mlp"):
-                Lemur(output)
-
-    def testLemurEpochChoice(self):
-        """
-        Test LEMUR requires an explicit MLP or ELM epoch choice
-        """
-
-        random = np.random.default_rng(42)
-        documents = [random.normal(size=(5, 6)).astype(np.float32) for _ in range(8)]
-
-        with self.assertRaisesRegex(ValueError, r"epochs must be set explicitly.*epochs=100.*epochs=0"):
-            LemurTrainer().fit(documents)
-
-    def testLemurDefaultEquivalence(self):
-        """
-        Test implicit and explicit fit defaults are numerically equivalent
-        """
-
-        random = np.random.default_rng(42)
-        documents = [random.normal(size=(5, 6)).astype(np.float32) for _ in range(8)]
-        queries = [random.normal(size=(3, 6)).astype(np.float32) for _ in range(2)]
-        settings = {
-            "epochs": 4,
-            "lr": 0.01,
-            "batchsize": 8,
-            "hiddendim": 12,
-            "finalhiddendim": 10,
-            "trainsubsetsize": 8,
-            "learnsubsetsize": 40,
-            "olssamplesize": 24,
-            "seed": 42,
-        }
-        implicit = LemurTrainer().fit(documents, **settings)
-        explicit = LemurTrainer().fit(documents, validationsplit=0.0, **settings)
-
-        # Verify portable numerical equivalence instead of cross-platform bit identity.
-        np.testing.assert_allclose(implicit(queries, "query"), explicit(queries, "query"), rtol=1e-5, atol=1e-6)
-        np.testing.assert_allclose(implicit(documents, "data"), explicit(documents, "data"), rtol=1e-5, atol=1e-6)
-
     def testLemurValidationSelection(self):
         """
         Test validation loss selects and records the retained MLP epoch
@@ -494,194 +732,9 @@ class TestTrainer(unittest.TestCase):
             self.assertEqual(reloaded.selectedloss, lemur.selectedloss)
             self.assertEqual(reloaded.selectionmetric, lemur.selectionmetric)
 
-    def testLemurProgress(self):
-        """
-        Test LEMUR training progress reports validation loss and disables non-interactive output
-        """
-
-        class Progress:
-            """
-            Records tqdm options and postfix updates.
-            """
-
-            def __init__(self, values, **options):
-                self.values = list(values)
-                self.options = options
-                self.postfixes = []
-
-            def __iter__(self):
-                return iter(self.values)
-
-            def set_postfix(self, values):
-                """
-                Records a progress postfix update.
-                """
-
-                self.postfixes.append(values)
-
-        class Stream:
-            """
-            Provides non-interactive stderr behavior.
-            """
-
-            @staticmethod
-            def isatty():
-                """
-                Returns whether the stream is interactive.
-                """
-
-                return False
-
-        progress = []
-
-        def create(values, **options):
-            current = Progress(values, **options)
-            progress.append(current)
-            return current
-
-        random = np.random.default_rng(42)
-        documents = [random.normal(size=(5, 6)).astype(np.float32) for _ in range(8)]
-        with (
-            patch("txtai.pipeline.train.lemur.sys.stderr", new=Stream()),
-            patch("txtai.pipeline.train.lemur.tqdm.tqdm", side_effect=create),
-        ):
-            lemur = LemurTrainer().fit(
-                documents,
-                epochs=2,
-                lr=0.01,
-                batchsize=8,
-                hiddendim=12,
-                finalhiddendim=10,
-                trainsubsetsize=8,
-                learnsubsetsize=40,
-                olssamplesize=24,
-                validationsplit=0.25,
-                seed=42,
-            )
-
-        self.assertEqual(len(progress), 1)
-        self.assertEqual(progress[0].values, [0, 1])
-        self.assertEqual(progress[0].options, {"desc": "LEMUR training", "unit": "epoch", "disable": True})
-        self.assertEqual(len(progress[0].postfixes), 2)
-        self.assertTrue(all(set(postfix) == {"validation loss"} for postfix in progress[0].postfixes))
-        self.assertEqual(lemur.selectionmetric, "validationloss")
-
-    def testLemurRanking(self):
-        """
-        Test LEMUR ranking quality on pinned synthetic data
-        """
-
-        np.random.seed(42)
-        torch.manual_seed(42)
-
-        documents = []
-        for _ in range(64):
-            vectors = np.random.normal(size=(np.random.randint(4, 13), 32)).astype(np.float32)
-            documents.append(vectors / np.linalg.norm(vectors, axis=1, keepdims=True))
-
-        targets = np.random.choice(64, size=8, replace=False)
-        queries = []
-        for target in targets:
-            vectors = documents[target] + np.random.normal(0.0, 0.1, size=documents[target].shape).astype(np.float32)
-            queries.append(vectors / np.linalg.norm(vectors, axis=1, keepdims=True))
-
-        exact = np.asarray([[np.einsum("qd,nd->qn", query, document).max(axis=1).sum() for document in documents] for query in queries])
-        exact = np.argsort(-exact, axis=1)
-
-        lemur = LemurTrainer().fit(
-            documents,
-            epochs=0,
-            finalhiddendim=256,
-            trainsubsetsize=64,
-            learnsubsetsize=sum(len(document) for document in documents),
-            olssamplesize=sum(len(document) for document in documents),
-            seed=42,
-        )
-        approximate = lemur(queries, "query") @ lemur(documents, "data").T
-        approximate = np.argsort(-approximate, axis=1)
-
-        overlap = np.mean([len(set(exact[x, :10]) & set(approximate[x, :10])) / 10 for x in range(8)])
-        top1 = np.sum(exact[:, 0] == approximate[:, 0])
-
-        self.assertGreaterEqual(overlap, 0.6)
-        self.assertGreaterEqual(top1, 6)
-
-    def testLemurSettingsValidation(self):
-        """
-        Test LEMUR rejects non-positive settings
-        """
-
-        random = np.random.default_rng(42)
-        documents = [random.normal(size=(5, 6)).astype(np.float32) for _ in range(8)]
-        settings = [
-            "olssamplesize",
-            "queryscale",
-            "layers",
-            "batchsize",
-            "trainsubsetsize",
-            "learnsubsetsize",
-        ]
-
-        for setting in settings:
-            for value in (0, -1):
-                with self.subTest(setting=setting, value=value):
-                    with self.assertRaisesRegex(ValueError, f"{setting} must be greater than 0"):
-                        LemurTrainer().fit(documents, epochs=0, **{setting: value})
-
-    def testLemurFitValidation(self):
-        """
-        Test LEMUR rejects invalid fit inputs
-        """
-
-        documents = [
-            np.array([[1.0, 0.0], [0.0, 1.0]], dtype=np.float32),
-            np.array([[0.5, 0.5]], dtype=np.float32),
-        ]
-        tests = [
-            ("epochs", documents, {"epochs": -1}, "epochs must be greater than or equal to 0"),
-            ("final hidden dimension", documents, {"epochs": 0, "finalhiddendim": 0}, "finalhiddendim must be greater than 0"),
-            (
-                "validation split",
-                documents,
-                {"epochs": 0, "validationsplit": 1.0},
-                "validationsplit must be greater than or equal to 0 and less than 1",
-            ),
-            ("empty data", [], {"epochs": 0}, "data must contain at least one document"),
-            (
-                "data dimension",
-                [np.ones((1, 2), dtype=np.float32), np.ones((1, 3), dtype=np.float32)],
-                {"epochs": 0},
-                "all token vectors must have the same dimension",
-            ),
-            ("empty learn", documents, {"epochs": 0, "learn": []}, "learn must contain at least one document"),
-            (
-                "learn dimension",
-                documents,
-                {"epochs": 0, "learn": [np.ones((1, 3), dtype=np.float32)]},
-                "all learn token vectors must match the data dimension",
-            ),
-            (
-                "validation training subset",
-                documents,
-                {"epochs": 0, "learn": [np.ones((1, 2), dtype=np.float32)], "validationsplit": 0.5},
-                "validationsplit must leave at least one learn token for training",
-            ),
-            (
-                "zero variance",
-                [np.ones((1, 2), dtype=np.float32), np.ones((1, 2), dtype=np.float32)],
-                {"epochs": 0},
-                "LEMUR targets have zero variance",
-            ),
-        ]
-
-        for name, data, settings, message in tests:
-            with self.subTest(name=name):
-                with self.assertRaisesRegex(ValueError, message):
-                    LemurTrainer().fit(data, **settings)
-
     def testMLM(self):
         """
-        Test training a model with masked language modeling.
+        Test training a model with masked language modeling
         """
 
         trainer = HFTrainer()
@@ -792,6 +845,26 @@ class TestTrainer(unittest.TestCase):
         questions = Questions((model, tokenizer), gpu=True)
         self.assertTrue("onion" in questions(["What ingredient?"], ["Peel 1 onion"])[0])
 
+    def testQAContextEnd(self):
+        """
+        Test QA training labels when the answer is the last word of the context
+        """
+
+        tokenizer = AutoTokenizer.from_pretrained("google/bert_uncased_L-2_H-128_A-2")
+        process = QuestionsData(tokenizer, None, 384, 128)
+
+        # Answers at the end of the context are followed by the [SEP] token and padding for shorter rows
+        data = {
+            "question": ["What ingredient?"] * 3,
+            "context": ["1 yellow onion", "Unwrap 3 cloves of garlic", "Peel 1 orange today"],
+            "answers": ["onion", "garlic", "orange"],
+        }
+
+        labels = process.process(dict(data))
+        for x, answer in enumerate(data["answers"]):
+            tokens = labels["input_ids"][x][labels["start_positions"][x] : labels["end_positions"][x] + 1]
+            self.assertEqual(tokenizer.decode(tokens), answer)
+
     def testQASpans(self):
         """
         Test QA training labels when a long context is split into multiple spans
@@ -878,3 +951,33 @@ class TestTrainer(unittest.TestCase):
         sequences = Sequences((model, tokenizer))
         result = sequences("translate Run to Sleep: run")
         self.assertEqual(result.lower(), "sleep")
+
+    def testSeqSeqTargets(self):
+        """
+        Test sequence-sequence labels are tokenized with the target tokenizer
+        """
+
+        tokenizer = AutoTokenizer.from_pretrained("Helsinki-NLP/opus-mt-en-de")
+        data = [{"source": "This is a small test", "target": "Das ist ein kleiner Test"}]
+
+        train, _ = SequencesData(tokenizer, None, 512, None)(data, None, None, 1000)
+
+        # Marian models have separate source and target vocabularies
+        labels = tokenizer.convert_ids_to_tokens(train[0]["labels"])
+        self.assertEqual(labels, ["▁Das", "▁ist", "▁ein", "▁kleiner", "▁Test", "</s>"])
+
+    def testSparseLabels(self):
+        """
+        Test training a model with integer labels that skip ids
+        """
+
+        data = [{"text": x["text"], "label": x["label"] * 2} for x in self.data]
+
+        trainer = HFTrainer()
+        model, tokenizer = trainer("google/bert_uncased_L-2_H-128_A-2", data)
+
+        # Labels 0 and 2 need 3 outputs
+        self.assertEqual(model.config.num_labels, 3)
+
+        labels = Labels((model, tokenizer), dynamic=False)
+        self.assertEqual(labels("cat")[0][0], 2)

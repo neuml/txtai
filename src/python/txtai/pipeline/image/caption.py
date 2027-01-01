@@ -64,6 +64,9 @@ class Caption(HFModel):
         # Open images if file strings
         values = [Image.open(image) if isinstance(image, str) else image for image in values]
 
+        # Convert images to RGB, image processors expect 3 color channels
+        values = [image.convert("RGB") if isinstance(image, Image.Image) else image for image in values]
+
         # Get and clean captions
         captions = []
         for image in values:

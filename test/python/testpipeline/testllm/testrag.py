@@ -91,19 +91,6 @@ class TestRAG(unittest.TestCase):
         answers = self.rag([(question, question, question, False)], self.data)
         self.assertIsNone(answers[0][1])
 
-    @unittest.skipIf(platform.system() == "Darwin", "Quantized models not supported on macOS")
-    def testQuantize(self):
-        """
-        Test qa extraction backed by a quantized model
-        """
-
-        rag = RAG(self.embeddings, "distilbert-base-cased-distilled-squad", True)
-
-        question = "How many home runs?"
-
-        answers = rag([(question, question, question, True)], self.data)
-        self.assertIsNotNone(answers[0][1])
-
     def testOutputs(self):
         """
         Test output formatting rules
@@ -125,6 +112,25 @@ class TestRAG(unittest.TestCase):
         data = [""] + self.data
         answers = rag([(question, question, question, True)], data)
         self.assertTrue(data[answers[0][2]].startswith("Giants hit 3 HRs"))
+
+    def testOutputsReferenceSearch(self):
+        """
+        Test reference field with context sources that can't score text
+        """
+
+        embeddings = Embeddings(keyword=True, content=True)
+        embeddings.index(self.data)
+
+        def search(queries, limit):
+            return embeddings.batchsearch(queries, limit)
+
+        # Keyword-only index and search function, references use the best search match
+        for similarity in [embeddings, search]:
+            rag = RAG(similarity, lambda prompts: ["3"] * len(prompts), output="reference")
+            answer = rag("How many home runs did the Giants hit?")
+            self.assertEqual(answer, {"answer": "3", "reference": "0"})
+
+        embeddings.close()
 
     def testPrompt(self):
         """
@@ -153,7 +159,7 @@ class TestRAG(unittest.TestCase):
 
         rag = RAG(
             self.embeddings,
-            "sshleifer/tiny-gpt2",
+            "neuml/tiny-gpt2",
             system="You are a friendly assistant",
             template="""
               Answer the following question and return a number.
@@ -163,6 +169,31 @@ class TestRAG(unittest.TestCase):
 
         prompts = rag.prompts(["How many HRs?"], [self.data])[0]
         self.assertEqual([x["role"] for x in prompts], ["system", "user"])
+
+    @unittest.skipIf(platform.system() == "Darwin", "Quantized models not supported on macOS")
+    def testQuantize(self):
+        """
+        Test qa extraction backed by a quantized model
+        """
+
+        rag = RAG(self.embeddings, "distilbert-base-cased-distilled-squad", True)
+
+        question = "How many home runs?"
+
+        answers = rag([(question, question, question, True)], self.data)
+        self.assertIsNotNone(answers[0][1])
+
+    def testQueryTokens(self):
+        """
+        Test required and prohibited query tokens that end with the marker character
+        """
+
+        texts = ["C++ guide", "C guide", "well-known fact", "well done"]
+
+        results = [[text for _, text, _ in result] for result in self.rag.query(["+C++", "-well-"], texts)]
+        self.assertEqual(results[0], ["C++ guide"])
+        self.assertIn("well done", results[1])
+        self.assertNotIn("well-known fact", results[1])
 
     def testSearch(self):
         """
@@ -179,18 +210,48 @@ class TestRAG(unittest.TestCase):
         answers = rag([(question, question, question, True)])
         self.assertTrue(answers[0][1].startswith("Giants hit 3 HRs"))
 
+    def testSearchNullScore(self):
+        """
+        Test an embeddings search with rows that don't have a score
+        """
+
+        embeddings = Embeddings(keyword=True, content=True)
+        embeddings.index([("a", "alpha", None), ("b", "beta", None)])
+
+        rag = RAG(embeddings, lambda prompts: prompts, output="flatten", template="{context}")
+
+        # Rows only matched by a SQL filter have a null score
+        query = "select id, text, score from txtai where id = 'b'"
+        self.assertEqual(rag(query), "beta")
+
+        # Scored rows are first
+        query = "select id, text, score from txtai where id = 'b' or similar('alpha')"
+        self.assertEqual(rag(query), "alpha beta")
+
+        # A positive minimum score drops rows with a null score
+        rag = RAG(embeddings, lambda prompts: prompts, output="flatten", template="{context}", minscore=0.1)
+        self.assertEqual(rag(query), "alpha")
+
+        embeddings.close()
+
     def testSimilarity(self):
         """
         Test qa extraction using a Similarity pipeline to build context
         """
 
         # Create rag instance
-        rag = RAG(Similarity("prajjwal1/bert-medium-mnli"), Questions("distilbert-base-cased-distilled-squad"))
+        similarity, questions = Similarity("prajjwal1/bert-medium-mnli"), Questions("distilbert-base-cased-distilled-squad")
+        rag = RAG(similarity, questions)
 
         question = "How many home runs?"
 
         answers = rag([(question, "HRs", question, True)], self.data)
         self.assertTrue(answers[0][1].startswith("Giants hit 3 HRs"))
+
+        # Test reference field with a Similarity pipeline
+        rag = RAG(similarity, questions, output="reference")
+        answers = rag([(question, "HRs", question, True)], self.data)
+        self.assertTrue(self.data[answers[0][2]].startswith("Giants hit 3 HRs"))
 
     def testSnippet(self):
         """

@@ -31,7 +31,7 @@ class TestSQLite(DenseTest):
     @unittest.skipIf(platform.system() == "Darwin", "SQLite extensions not supported on macOS")
     def testSQLiteBinaryScores(self):
         """
-        Binary similarity is the fraction of matching bits, not one minus their distance.
+        Binary similarity is the fraction of matching bits, not one minus their distance
         """
 
         ann = ANNFactory.create({"backend": "sqlite", "dimensions": 8, "sqlite": {"quantize": 1}})
@@ -73,6 +73,37 @@ class TestSQLite(DenseTest):
         model.save(new)
 
         self.assertEqual(model.count(), expected)
+
+    @unittest.skipIf(platform.system() == "Darwin", "SQLite extensions not supported on macOS")
+    def testSQLiteLargeLimit(self):
+        """
+        Test that search limits above the sqlite-vec maximum k are capped instead of raising an error
+        """
+
+        for rows, expected in [(10, 10), (5000, 4096)]:
+            with self.subTest(rows=rows):
+                ann = ANNFactory.create({"backend": "sqlite", "dimensions": 8})
+                self.addCleanup(ann.close)
+                data = np.random.rand(rows, 8).astype(np.float32)
+                ann.index(data)
+                self.assertEqual(len(ann.search(data[:1], 5000)[0]), expected)
+
+    @unittest.skipIf(platform.system() == "Darwin", "SQLite extensions not supported on macOS")
+    def testSQLiteNonPositiveLimit(self):
+        """
+        Test SQLite with zero and negative limits
+        """
+
+        model = self.backend("sqlite", length=10)
+
+        # Generate query vectors
+        queries = np.random.rand(2, 240).astype(np.float32)
+        self.normalize(queries)
+
+        for limit in (0, -1):
+            with self.subTest(limit=limit):
+                self.assertEqual(model.search(queries[:1], limit), [[]])
+                self.assertEqual(model.search(queries, limit), [[], []])
 
     @unittest.skipIf(platform.system() == "Darwin", "SQLite extensions not supported on macOS")
     def testSQLiteQuantizeDisabled(self):
@@ -150,7 +181,7 @@ class TestSQLite(DenseTest):
     @unittest.skipIf(platform.system() == "Darwin", "SQLite extensions not supported on macOS")
     def testSQLiteSaveWithoutQuery(self):
         """
-        Saving after load must not require an earlier query to open the connection.
+        Saving after load must not require an earlier query to open the connection
         """
 
         for quantize in (None, 1, 8):

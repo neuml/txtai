@@ -18,6 +18,7 @@ if platform.system() == "Darwin" or os.name == "nt":
 try:
     from faiss import index_factory, IO_FLAG_MMAP, METRIC_INNER_PRODUCT, read_index, write_index
     from faiss import index_binary_factory, read_index_binary, write_index_binary, IndexBinaryIDMap
+    from faiss import downcast_index, downcast_InvertedLists, IndexIDMap, IndexPreTransform
 
     FAISS = True
 except ImportError:
@@ -92,26 +93,38 @@ class Faiss(ANN):
         # Remove specified ids
         self.backend.remove_ids(np.array(ids, dtype=np.int64))
 
+    def implements(self, method):
+        super().implements(method)
+
+        # Memory-mapped IVF indexes have read-only inverted lists. Faiss aborts the process when these are modified.
+        if method in ("append", "delete"):
+            invlists = getattr(self.probeindex(), "invlists", None)
+            if invlists is not None and getattr(downcast_InvertedLists(invlists), "read_only", False):
+                raise NotImplementedError(f"{method} is not supported by memory-mapped Faiss IVF indexes, load without mmap to enable")
+
     def search(self, queries, limit):
         # Set nprobe and nflip search parameters, if available
-        if hasattr(self.backend, "nprobe"):
-            self.backend.nprobe = self.nprobe()
+        index = self.probeindex()
+        if hasattr(index, "nprobe"):
+            index.nprobe = self.nprobe(index)
 
         if hasattr(self.backend, "nflip"):
             self.backend.nflip = self.setting("nflip", self.nprobe())
 
         # Faiss requires a limit of at least 1
-        if not limit:
+        count = self.count()
+        if not limit or limit <= 0 or not count:
             return [[] for _ in queries]
 
         # Run the query
-        scores, ids = self.backend.search(queries, limit)
+        scores, ids = self.backend.search(queries, min(limit, count))
 
         # Map results to [(id, score)]
         results = []
         for x, score in enumerate(scores):
             # Transform scores and add results
-            results.append(list(zip(ids[x].tolist(), self.scores(score))))
+            # Transform scores and add results. IVF indexes still pad with -1 ids when the probed cells hold fewer rows than limit.
+            results.append([(uid, value) for uid, value in zip(ids[x].tolist(), self.scores(score)) if uid >= 0])
 
         return results
 
@@ -221,7 +234,18 @@ class Faiss(ANN):
         # Return components string
         return ",".join(components)
 
-    def nprobe(self):
+    def probeindex(self):
+        """
+        Gets the index that owns the probe count for a dense Faiss search.
+        """
+
+        index = self.backend
+        while isinstance(index, (IndexPreTransform, IndexIDMap)):
+            index = downcast_index(index.index)
+
+        return index
+
+    def nprobe(self, index=None):
         """
         Gets or derives the nprobe search parameter.
 
@@ -233,7 +257,8 @@ class Faiss(ANN):
         count = self.count()
 
         default = 6 if count <= 5000 else round(self.cells(count) / 16)
-        default = min(default, getattr(self.backend, "nlist", default))
+        index = self.probeindex() if index is None else index
+        default = min(default, getattr(index, "nlist", default))
         return self.setting("nprobe", default)
 
     def scores(self, scores):

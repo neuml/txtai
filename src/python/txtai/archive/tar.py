@@ -13,9 +13,19 @@ class Tar(Compress):
     Tar compression
     """
 
+    def __init__(self, compression=None):
+        """
+        Creates a new Tar instance.
+
+        Args:
+            compression: compression format to use when packing, infers using file extension if not provided
+        """
+
+        self.format = compression
+
     def pack(self, path, output):
-        # Infer compression type
-        compression = self.compression(output)
+        # Use compression format if provided, otherwise infer from output path
+        compression = self.compression(self.format if self.format else output)
 
         with tarfile.open(output, f"w:{compression}" if compression else "w") as tar:
             tar.add(path, arcname=".")
@@ -27,10 +37,10 @@ class Tar(Compress):
         with tarfile.open(path, f"r:{compression}" if compression else "r") as tar:
             # Validate paths
             for member in tar.getmembers():
-                fullpath = os.path.join(path, member.name)
+                fullpath = os.path.join(output, member.name)
 
                 # Reject paths outside of base directory and links
-                if not self.validate(path, fullpath) or member.issym() or member.islnk():
+                if not self.validate(output, fullpath) or member.issym() or member.islnk():
                     raise IOError(f"Invalid tar entry: {member.name}{'->' + member.linkname if member.linkname else ''}")
 
             # Unpack data. Apply default data filter to only allow basic TAR features.

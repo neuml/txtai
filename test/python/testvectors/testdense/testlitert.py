@@ -10,6 +10,7 @@ from unittest.mock import patch
 
 import numpy as np
 
+from ai_edge_litert.environment import LogSeverity
 from huggingface_hub import hf_hub_download
 from txtai.util import DownloadError
 from txtai.vectors import VectorsFactory
@@ -78,3 +79,23 @@ class TestLiteRT(unittest.TestCase):
             {"path": "neuml/bert-hash-nano-embeddings-litert/litert/bert-hash-nano-embeddings-int4.tflite", "gpu": False}, None
         )
         self.assertEqual(model.encode(["test"]).shape, (1, 128))
+
+    def testVerbose(self):
+        """
+        Test LiteRT log verbosity configuration
+        """
+
+        # Default (verbose=False) sets log severity to ERROR
+        self.assertEqual(self.model.model[0].environment.options.min_logger_severity, LogSeverity.ERROR)
+
+        # Explicit verbose=True sets log severity to INFO
+        model = VectorsFactory.create(
+            {"path": "neuml/bert-hash-nano-embeddings-litert/bert-hash-nano-embeddings-int4.tflite", "gpu": False, "verbose": True}, None
+        )
+        self.assertEqual(model.model[0].environment.options.min_logger_severity, LogSeverity.INFO)
+
+        # Explicit verbose=False sets log severity to ERROR
+        model = VectorsFactory.create(
+            {"path": "neuml/bert-hash-nano-embeddings-litert/bert-hash-nano-embeddings-int4.tflite", "gpu": False, "verbose": False}, None
+        )
+        self.assertEqual(model.model[0].environment.options.min_logger_severity, LogSeverity.ERROR)

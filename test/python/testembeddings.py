@@ -118,6 +118,23 @@ class TestEmbeddings(unittest.TestCase):
         uid = embeddings.search("lottery", 1)[0][0]
         self.assertEqual(uid, 4)
 
+    def testConfigReuse(self):
+        """
+        Test creating multiple embeddings instances with the same config dictionary
+        """
+
+        config = {"keyword": True, "content": True}
+
+        first, second = Embeddings(config), Embeddings(config)
+        first.index(self.data)
+        second.index(["Feel good story: baby panda born"])
+        first.upsert(["Maine man wins $1M from $25 lottery ticket"])
+
+        # Indexing and upserts don't modify the input config or overwrite documents in other instances
+        self.assertEqual(config, {"keyword": True, "content": True})
+        self.assertEqual(first.count(), len(self.data) + 1)
+        self.assertEqual(first.search("select text from txtai where id = 1")[0]["text"], self.data[1])
+
     def testContext(self):
         """
         Test embeddings context manager
@@ -191,6 +208,107 @@ class TestEmbeddings(unittest.TestCase):
 
         self.assertEqual(embeddings.count(), 6)
 
+    def testDissimilar(self):
+        """
+        Test dissimilar search
+        """
+
+        for ann in ["faiss", "numpy", "torch"]:
+            # Index data
+            embeddings = Embeddings({"path": "sentence-transformers/nli-mpnet-base-v2", "backend": ann})
+            embeddings.index([(uid, text, None) for uid, text in enumerate(self.data)])
+
+            # Search for least similar match
+            uid = embeddings.search("-lottery ticket", 1)[0][0]
+            self.assertEqual(uid, 3)
+
+        # Dissimilar search returns results in reverse order with a score of 1 - similarity
+        self.embeddings.index([(uid, text, None) for uid, text in enumerate(self.data)])
+        similar = self.embeddings.similarity("lottery ticket", self.data)
+        results = self.embeddings.search("-lottery ticket", 10)
+        self.assertEqual([uid for uid, _ in results], [uid for uid, _ in reversed(similar)])
+        self.assertTrue(np.allclose([score for _, score in results], [1 - score for _, score in reversed(similar)]))
+
+        # Batch search with similar and dissimilar queries
+        results = self.embeddings.batchsearch(["lottery ticket", "-lottery ticket"], 1)
+        self.assertEqual([r[0][0] for r in results], [4, 3])
+
+        # Escaped hyphens and hyphens followed by a space are searched as-is
+        for query, text in [("\\-lottery ticket", "-lottery ticket"), ("- lottery ticket", "- lottery ticket")]:
+            uid = self.embeddings.search(query, 1)[0][0]
+            self.assertEqual(uid, self.embeddings.similarity(text, self.data)[0][0])
+
+        # Dissimilar search with SQL
+        embeddings = Embeddings({"path": "sentence-transformers/nli-mpnet-base-v2", "content": True})
+        embeddings.index([(uid, text, None) for uid, text in enumerate(self.data)])
+        result = embeddings.search("select id from txtai where similar('-lottery ticket') limit 1")[0]
+        self.assertEqual(result["id"], "3")
+
+        # Hybrid search runs a dissimilar search with the dense index and excludes words with the keyword index
+        embeddings = Embeddings({"path": "sentence-transformers/nli-mpnet-base-v2", "hybrid": True})
+        embeddings.index([(uid, text, None) for uid, text in enumerate(self.data)])
+        self.assertEqual(embeddings.search("-lottery ticket", 1)[0][0], 3)
+
+        # Dissimilar search is not supported with scalar quantization
+        embeddings = Embeddings({"path": "sentence-transformers/nli-mpnet-base-v2", "quantize": 1})
+        embeddings.index([(uid, text, None) for uid, text in enumerate(self.data)])
+        with self.assertRaises(ValueError):
+            embeddings.search("-lottery ticket", 1)
+
+    def testDissimilarDelete(self):
+        """
+        Test dissimilar search skips deleted rows
+        """
+
+        # Rows ordered by similarity to the query vector [1, 0]
+        vectors = {"query": [1.0, 0.0], "same": [1.0, 0.0], "close": [0.8, 0.6], "unrelated": [0.0, 1.0], "far": [-0.6, 0.8]}
+        rows = list(vectors)[1:]
+
+        for ann in ["faiss", "ggml", "numpy", "torch"]:
+            for content in [False, True]:
+                with self.subTest(ann=ann, content=content):
+                    embeddings = Embeddings(
+                        {
+                            "method": "external",
+                            "transform": lambda data: np.array([vectors[x] for x in data], dtype=np.float32),
+                            "backend": ann,
+                            "content": content,
+                        }
+                    )
+                    embeddings.index([(x, x, None) for x in rows])
+                    embeddings.delete(["far"])
+
+                    # A row unrelated to the query has the same index score as a deleted row and must be kept
+                    results = [r["id"] if content else r[0] for r in embeddings.search("-query", 2)]
+                    self.assertEqual(results, ["unrelated", "close"])
+
+                    # Deleted rows must not count towards the limit
+                    embeddings.delete(["unrelated"])
+                    results = [r["id"] if content else r[0] for r in embeddings.search("-query", 1)]
+                    self.assertEqual(results, ["close"])
+
+                    if content:
+                        results = embeddings.search("select id from txtai where similar('-query', 1)")
+                        self.assertEqual(results, [{"id": "close"}])
+
+    def testDocuments(self):
+        """
+        Test Documents handles empty queues and closing cleanly
+        """
+
+        # Empty queue can be iterated and closed cleanly
+        docs = Documents()
+        self.assertEqual(list(docs), [])
+        docs.close()
+
+        # Closing closes the temporary file handle before removing it
+        docs.add([(0, "first", None)])
+        handle = docs.documents
+        docs.close()
+        self.assertTrue(handle.closed)
+        self.assertFalse(os.path.exists(handle.name))
+        docs.close()
+
     def testEmpty(self):
         """
         Test empty index
@@ -208,6 +326,19 @@ class TestEmbeddings(unittest.TestCase):
         embeddings.index([(0, "this is a test", None)])
         embeddings.upsert([])
         self.assertIsNotNone(embeddings.ann)
+
+    def testEmptyBatch(self):
+        """
+        Test batch search and similarity calls with no queries or no data
+        """
+
+        embeddings = Embeddings({"path": "sentence-transformers/all-MiniLM-L6-v2"})
+        embeddings.index([(0, "this is a test", None), (1, "another document", None)])
+
+        self.assertEqual(embeddings.batchsearch([]), [])
+        self.assertEqual(embeddings.batchsimilarity([], ["test"]), [])
+        self.assertEqual(embeddings.batchsimilarity(["test"], []), [[]])
+        self.assertEqual(embeddings.similarity("test", []), [])
 
     def testEmptySave(self):
         """
@@ -243,6 +374,20 @@ class TestEmbeddings(unittest.TestCase):
         self.embeddings.index([(0, {"text": ""}, None)])
         self.assertTrue(self.embeddings.search("test"))
 
+    @patch("txtai.embeddings.index.indexes.Documents", wraps=Documents)
+    def testEmptySubindexBatch(self, documents):
+        """
+        Test a first batch with no subindex documents followed by a batch with data
+        """
+
+        with Embeddings({"keyword": True, "content": True, "batch": 1, "indexes": {"terms": {"keyword": True}}}) as embeddings:
+            # First batch has no text, so nothing is queued for the subindexes
+            embeddings.index([{"id": 0, "title": "no text"}, {"id": 1, "text": "apple"}])
+
+            # Both batches share one documents queue, no temporary file is left behind
+            self.assertEqual(documents.call_count, 1)
+            self.assertEqual(embeddings.search("select id from txtai where similar('apple', 'terms')")[0]["id"], "1")
+
     def testEmptySubindexes(self):
         """
         Test empty index and upsert with subindexes
@@ -263,19 +408,76 @@ class TestEmbeddings(unittest.TestCase):
             self.assertEqual(embeddings.indexes.terms.count(), 0)
             self.assertEqual(embeddings.search("apple", index="terms"), [])
 
-    @patch("txtai.embeddings.index.indexes.Documents", wraps=Documents)
-    def testEmptySubindexBatch(self, documents):
+    def testExplainNegative(self):
         """
-        Test a first batch with no subindex documents followed by a batch with data
+        Test explain token importance when a masked text has a negative similarity
         """
 
-        with Embeddings({"keyword": True, "content": True, "batch": 1, "indexes": {"terms": {"keyword": True}}}) as embeddings:
-            # First batch has no text, so nothing is queued for the subindexes
-            embeddings.index([{"id": 0, "title": "no text"}, {"id": 1, "text": "apple"}])
+        vectors = {"query": [1.0, 0.0], "bright sky": [0.6, 0.8], "sky": [-0.8, 0.6], "bright": [0.0, 1.0]}
 
-            # Both batches share one documents queue, no temporary file is left behind
-            self.assertEqual(documents.call_count, 1)
-            self.assertEqual(embeddings.search("select id from txtai where similar('apple', 'terms')")[0]["id"], "1")
+        def transform(data):
+            return [np.array(vectors[text], dtype=np.float32) for text in data]
+
+        embeddings = Embeddings({"method": "external", "transform": transform})
+
+        # Removing "bright" drops similarity from 0.6 to -0.8, removing "sky" drops similarity from 0.6 to 0.0
+        tokens = embeddings.explain("query", ["bright sky"])[0]["tokens"]
+        self.assertEqual([token for token, _ in tokens], ["bright", "sky"])
+        self.assertTrue(np.allclose([score for _, score in tokens], [1.4, 0.6]))
+
+    def testExplainNullScores(self):
+        """
+        Test explain sorts rows matched only by a SQL filter after scored rows
+        """
+
+        def transform(data):
+            return [np.array([1.0, 0.0] if "sky" in text else [0.0, 1.0], dtype=np.float32) for text in data]
+
+        with Embeddings({"method": "external", "transform": transform, "content": True}) as embeddings:
+            embeddings.index([("a", "clear sky", None), ("b", "city map", None)])
+
+            # Return the row without a score first so explain must reorder the results
+            results = embeddings.explain("select id, text, score from txtai where similar('sky') or id = 'b' order by id desc")
+            self.assertEqual([(row["id"], row["score"]) for row in results], [("a", 1.0), ("b", None)])
+            self.assertEqual([token for token, _ in results[1]["tokens"]], ["city", "map"])
+
+    def testExplainObjects(self):
+        """
+        Test explain returns results without text unchanged
+        """
+
+        vectors = {"query": [1.0, 0.0], "bright sky": [0.6, 0.8], "sky": [0.0, 1.0], "bright": [0.8, 0.6], b"object": [0.8, 0.6]}
+
+        def transform(data):
+            return [np.array(vectors[x], dtype=np.float32) for x in data]
+
+        with Embeddings({"method": "external", "transform": transform, "content": True, "objects": True}) as embeddings:
+            embeddings.index([{"id": "text", "text": "bright sky"}, {"id": "object", "object": b"object"}])
+
+            # The best match only has an object
+            results = embeddings.explain("query")
+            self.assertEqual([result["id"] for result in results], ["object", "text"])
+
+            self.assertEqual(results[0], embeddings.search("query", 1)[0])
+            self.assertEqual([token for token, _ in results[1]["tokens"]], ["bright", "sky"])
+
+    def testExplainTokenize(self):
+        """
+        Test explain prepares masked text the same way as the full text
+        """
+
+        vectors = {"query": [1.0, 0.0], "bright sky": [0.6, 0.8], "sky": [0.0, 1.0], "bright": [0.8, 0.6]}
+
+        def transform(data):
+            return [np.array(vectors[text], dtype=np.float32) for text in data]
+
+        # String tokenization lowercases text and removes stop words
+        embeddings = Embeddings({"method": "external", "transform": transform, "tokenize": True})
+
+        # "The" is removed by tokenization, masking it doesn't change the text the model sees
+        tokens = embeddings.explain("query", ["The Bright sky"])[0]["tokens"]
+        self.assertEqual([token for token, _ in tokens], ["The", "Bright", "sky"])
+        self.assertTrue(np.allclose([score for _, score in tokens], [0.0, 0.6, -0.2]))
 
     def testExternal(self):
         """
@@ -299,6 +501,35 @@ class TestEmbeddings(unittest.TestCase):
         uid = embeddings.search(self.data[4], 1)[0][0]
         self.assertEqual(uid, 4)
 
+    def testExternalOptions(self):
+        """
+        Test external vectors with keyword=True and defaults=False
+        """
+
+        def transform(texts):
+            return np.array([[1.0, 0.0] if "cat" in text else [0.0, 1.0] for text in texts], dtype=np.float32)
+
+        data = ["the cat sat", "a dog barked"]
+
+        # keyword=True disables the default model
+        embeddings = Embeddings({"method": "external", "transform": transform, "keyword": True})
+        embeddings.index([(uid, text, None) for uid, text in enumerate(data)])
+
+        # Run search
+        uid = embeddings.search(data[0], 1)[0][0]
+        self.assertEqual(uid, 0)
+
+        # Test with no transform function
+        data = np.random.rand(5, 10).astype(np.float32)
+
+        # defaults=False disables the default model
+        embeddings = Embeddings({"method": "external", "defaults": False})
+        embeddings.index([(uid, row, None) for uid, row in enumerate(data)])
+
+        # Run search
+        uid = embeddings.search(data[4], 1)[0][0]
+        self.assertEqual(uid, 4)
+
     def testExternalPrecomputed(self):
         """
         Test embeddings backed by external pre-computed vectors
@@ -313,6 +544,26 @@ class TestEmbeddings(unittest.TestCase):
         # Run search
         uid = embeddings.search(data[4], 1)[0][0]
         self.assertEqual(uid, 4)
+
+        # Precomputed query scores are cosine similarities
+        score = embeddings.search(data[4] * 10, 1)[0][1]
+        self.assertAlmostEqual(score, 1.0, places=5)
+
+    def testExternalPrecomputedScore(self):
+        """
+        Test similarity with external pre-computed vectors is unchanged by positive scaling
+        """
+
+        embeddings = Embeddings({"method": "external"})
+
+        query = np.array([1.0, 1.0], dtype=np.float32)
+        data = np.array([[3.0, 4.0], [2.0, 1.0], [1.0, 0.0]], dtype=np.float32)
+
+        # Scaling a candidate vector doesn't change its direction, so the ranking must not change
+        for rows in [data, data * np.array([[1.0], [10.0], [1.0]], dtype=np.float32)]:
+            results = embeddings.similarity(query, list(rows))
+            self.assertEqual([uid for uid, _ in results], [0, 1, 2])
+            self.assertTrue(np.allclose([score for _, score in results], [0.989949, 0.948683, 0.707107]))
 
     def testHybrid(self):
         """
@@ -474,6 +725,20 @@ class TestEmbeddings(unittest.TestCase):
         uid = embeddings.search("feel good story", 1)[0][0]
         self.assertEqual(uid, 0)
 
+    def testKeywordExclude(self):
+        """
+        Test excluded words with keyword indexes
+        """
+
+        embeddings = Embeddings({"keyword": True, "graph": {}})
+        embeddings.index(["apple pie", "apple lottery"])
+
+        self.assertEqual([uid for uid, _ in embeddings.search("apple -lottery")], [0])
+
+        # Graph indexing searches document text as-is
+        embeddings.upsert([(2, "-apple -lottery", None)])
+        self.assertTrue(embeddings.graph.hasedge(2, 1))
+
     def testLimitBindParameter(self):
         """
         Test a LIMIT bind parameter in a content SQL query
@@ -488,6 +753,16 @@ class TestEmbeddings(unittest.TestCase):
 
         # A plain integer limit still works
         self.assertEqual(len(embeddings.search("select id from txtai order by id limit 3")), 3)
+
+        # A bound limit sets the number of similar() candidates, the same as a literal limit
+        embeddings.index([(uid, "apple " + "pie " * uid, None) for uid in range(10)])
+        query = "select id from txtai where similar('apple') limit :n"
+        self.assertEqual(len(embeddings.search(query, parameters={"n": 5})), 5)
+        self.assertEqual(len(embeddings.search(query, parameters={"n": "5"})), 5)
+
+        # Each query in a batch resolves its own bound limit
+        results = embeddings.batchsearch([query, query], parameters=[{"n": 2}, {"n": 5}])
+        self.assertEqual([len(result) for result in results], [2, 5])
 
     def testLimitZero(self):
         """
@@ -575,6 +850,18 @@ class TestEmbeddings(unittest.TestCase):
             else:
                 self.assertEqual(embeddings.scoring.search("gamma", 1)[0][0], 2)
 
+    def testNonPositiveLimit(self):
+        """Nonpositive search limits return no matches in single and batched queries."""
+
+        embeddings = Embeddings({"keyword": True})
+        self.addCleanup(embeddings.close)
+        embeddings.index([(0, "apple pie", None), (1, "apple cake", None), (2, "berry pie", None)])
+
+        self.assertEqual(len(embeddings.search("apple", 2)), 2)
+        for limit in (0, -1):
+            self.assertEqual(embeddings.search("apple", limit), [])
+            self.assertEqual(embeddings.batchsearch(["apple", "pie"], limit), [[], []])
+
     def testOffset(self):
         """
         Test an OFFSET clause with a similar clause
@@ -604,9 +891,19 @@ class TestEmbeddings(unittest.TestCase):
         results = embeddings.search("select id from txtai where similar('apple') order by score desc, id limit 3 offset 3")
         self.assertEqual([x["id"] for x in results], ["3", "4", "5"])
 
-        # A bind parameter offset is not a number, so it does not add candidates
+        # NULLS LAST after score DESC pages the same way
+        results = embeddings.search("select id from txtai where similar('apple') order by score desc nulls last limit 3 offset 3")
+        self.assertEqual([x["id"] for x in results], ["3", "4", "5"])
+
+        # Bind parameter offsets add their bound value to the number of candidates
         results = embeddings.search("select id from txtai where similar('apple') limit 3 offset :n", parameters={"n": 0})
         self.assertEqual([x["id"] for x in results], ["0", "1", "2"])
+
+        results = embeddings.search("select id from txtai where similar('apple') limit 3 offset :n", parameters={"n": 3})
+        self.assertEqual([x["id"] for x in results], ["3", "4", "5"])
+
+        results = embeddings.search("select id from txtai where similar('apple') limit :l offset :o", parameters={"l": 3, "o": 6})
+        self.assertEqual([x["id"] for x in results], ["6", "7", "8"])
 
         # Each query in a batch gets its own page
         queries = [f"select id from txtai where similar('apple') limit 3{offset}" for offset in [" offset 3", " offset 6", ""]]
@@ -647,33 +944,36 @@ class TestEmbeddings(unittest.TestCase):
             uid = embeddings.search("feel good story", 1)[0][0]
             self.assertEqual(uid, 4)
 
+    def testQuantizeReducer(self):
+        """
+        Test scalar quantization with principal components removed is not supported
+        """
+
+        embeddings = Embeddings({"path": "sentence-transformers/nli-mpnet-base-v2", "pca": 1, "quantize": 1})
+        with self.assertRaisesRegex(ValueError, "requires floating point embeddings"):
+            embeddings.index([(uid, text, None) for uid, text in enumerate(self.data)])
+
     def testReducer(self):
         """
         Test reducer model
         """
 
-        # Test model with single PCA component
-        data = np.random.rand(5, 5).astype(np.float32)
-        reducer = Reducer(data, 1)
+        data = np.diag([3, 2, 1]).astype(np.float32)
+        for components, expected in [(1, [0, 0.6, 0.8]), (2, [0, 0, 1])]:
+            reducer = Reducer(data, components)
+            batch = np.array([[1, 3, 4], [0, 0, 0]], dtype=np.float32)
+            single = batch[0].copy()
 
-        # Generate query and keep original data to ensure it changes
-        query = np.random.rand(1, 5).astype(np.float32)
-        original = query.copy()
+            reducer(single)
+            reducer(batch)
+            np.testing.assert_allclose(single, expected, atol=1e-6)
+            np.testing.assert_allclose(batch, [expected, [0, 0, 0]], atol=1e-6)
 
-        # Run test
-        reducer(query)
-        self.assertFalse(np.array_equal(query, original))
+        with self.assertRaisesRegex(ValueError, "requires floating point embeddings"):
+            Reducer(data.astype(np.uint8), 1)
 
-        # Test model with multiple PCA components
-        reducer = Reducer(data, 3)
-
-        # Generate query and keep original data to ensure it changes
-        query = np.random.rand(5).astype(np.float32)
-        original = query.copy()
-
-        # Run test
-        reducer(query)
-        self.assertFalse(np.array_equal(query, original))
+        with self.assertRaisesRegex(ValueError, "requires floating point embeddings"):
+            reducer(data.astype(np.uint8))
 
     @patch.dict(os.environ, {"ALLOW_PICKLE": "True"})
     def testReducerLegacy(self):
@@ -701,6 +1001,22 @@ class TestEmbeddings(unittest.TestCase):
         # Run test
         reducer(query)
         self.assertFalse(np.array_equal(query, original))
+
+    def testReducerSearch(self):
+        """
+        Test that search scores are cosine similarities when principal components are removed
+        """
+
+        embeddings = Embeddings({"path": "sentence-transformers/nli-mpnet-base-v2", "pca": 1, "backend": "numpy"})
+        embeddings.index([(uid, text, None) for uid, text in enumerate(self.data)])
+
+        # Stored vectors are normalized
+        self.assertTrue(np.allclose(np.linalg.norm(embeddings.ann.backend, axis=1), 1.0))
+
+        # Search score for a document is equal to the cosine similarity of the query and document vectors
+        uid, score = embeddings.search("feel good story", 1)[0]
+        query, document = embeddings.transform("feel good story"), embeddings.transform(self.data[uid])
+        self.assertAlmostEqual(score, float(query.dot(document) / (np.linalg.norm(query) * np.linalg.norm(document))), places=5)
 
     def testSave(self):
         """
@@ -773,6 +1089,26 @@ class TestEmbeddings(unittest.TestCase):
 
         results = embeddings.search("select id from txtai where similar('fruit', 1) or similar('vehicle')", 10)
         self.assertEqual(len([x for x in results if "fruit" in data[int(x["id"])]]), 1)
+
+    def testSimilarDottedIndex(self):
+        """
+        Test that dotted numeric subindex names are not parsed as hybrid score weights
+        """
+
+        embeddings = Embeddings({"content": True, "defaults": False, "indexes": {"1.0.0": {"keyword": True}, "2026.12.23": {"keyword": True}}})
+        embeddings.index(["red apple fruit", "blue car vehicle"])
+
+        # Subindex names with multiple dots must resolve as target indexes, not weights
+        for name in ("1.0.0", "2026.12.23"):
+            with self.subTest(index=name):
+                results = embeddings.search(f"select id from txtai where similar('apple', '{name}')", 2)
+                self.assertEqual([x["id"] for x in results], ["0"])
+
+        # Candidates and weights alongside a dotted numeric subindex name still work
+        results = embeddings.search("select id from txtai where similar('apple', 0.5, '1.0.0', 1)", 2)
+        self.assertEqual([x["id"] for x in results], ["0"])
+
+        embeddings.close()
 
     def testSimilarity(self):
         """
@@ -866,6 +1202,7 @@ class TestEmbeddings(unittest.TestCase):
         # Search for best match
         uid = embeddings.search("feel good story", 10)[0][0]
         self.assertEqual(uid, 0)
+        self.assertEqual(embeddings.count(), len(data))
 
         # Check missing text is set to id when top-level indexing is disabled
         embeddings.upsert([(embeddings.count(), {"content": "empty text"}, None)])

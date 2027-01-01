@@ -171,25 +171,33 @@ class WordVectors(Vectors):
         recovery = Recovery(checkpoint, vectorsid, self.loadembeddings) if checkpoint else None
 
         # Convert all documents to embedding arrays, stream embeddings to disk to control memory usage
-        with Pool(parallel, initializer=create, initargs=args) as pool:
-            with self.spool(checkpoint, vectorsid) as output, self.checksumspool(checkpoint, vectorsid) as checksums:
-                stream = output.name
-                batch = []
-                for document in documents:
-                    batch.append(document)
+        try:
+            with Pool(parallel, initializer=create, initargs=args) as pool:
+                with self.spool(checkpoint, vectorsid) as output, self.checksumspool(checkpoint, vectorsid) as checksums:
+                    stream = output.name
+                    batch = []
+                    for document in documents:
+                        batch.append(document)
 
-                    if len(batch) == batchsize:
+                        if len(batch) == batchsize:
+                            uids, dimensions = self.parallelbatch(pool, batch, output, checksums, recovery)
+                            ids.extend(uids)
+                            batches += 1
+
+                            batch = []
+
+                    # Final batch
+                    if batch:
                         uids, dimensions = self.parallelbatch(pool, batch, output, checksums, recovery)
                         ids.extend(uids)
                         batches += 1
 
-                        batch = []
+        except Exception:
+            # Remove temporary file (if checkpointing is disabled), checkpoint files are kept to restart indexing
+            if stream and not checkpoint:
+                os.remove(stream)
 
-                # Final batch
-                if batch:
-                    uids, dimensions = self.parallelbatch(pool, batch, output, checksums, recovery)
-                    ids.extend(uids)
-                    batches += 1
+            raise
 
         return (ids, dimensions, batches, stream)
 

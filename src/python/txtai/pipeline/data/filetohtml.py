@@ -4,8 +4,9 @@ FileToHTML module
 
 import os
 import re
+import shutil
 
-from subprocess import Popen
+from html import escape
 
 # Conditional import
 try:
@@ -31,6 +32,14 @@ try:
 except ImportError:
     LITEPARSE = False
 
+# Conditional import
+try:
+    import opendockit
+
+    OPENDOCKIT = True
+except ImportError:
+    OPENDOCKIT = False
+
 from ..base import Pipeline
 
 
@@ -44,7 +53,7 @@ class FileToHTML(Pipeline):
         Creates a new File to HTML pipeline.
 
         Args:
-            backend: backend to use to extract content, supports "tika", "docling", "liteparse" or
+            backend: backend to use to extract content, supports "tika", "docling", "liteparse", "opendockit" or
                      "available" (default) which finds the first available
         """
 
@@ -53,21 +62,33 @@ class FileToHTML(Pipeline):
 
         # Check for available backend
         if backend == "available":
-            backend = "tika" if Tika.available() else "docling" if Docling.available() else "liteparse" if LiteParse.available() else None
+            backend = (
+                "tika"
+                if Tika.available()
+                else "docling" if Docling.available() else "liteparse" if LiteParse.available() else "opendockit" if OpenDocKit.available() else None
+            )
 
         # Create backend instance
-        self.backend = Tika() if backend == "tika" else Docling() if backend == "docling" else LiteParse() if backend == "liteparse" else None
+        self.backend = (
+            Tika()
+            if backend == "tika"
+            else Docling() if backend == "docling" else LiteParse() if backend == "liteparse" else OpenDocKit() if backend == "opendockit" else None
+        )
 
     def __call__(self, path):
         """
         Converts file at path to HTML. Returns None if no backend is available.
 
         Args:
-            path: input file path
+            path: input file path|list
 
         Returns:
             html if a backend is available, otherwise returns None
         """
+
+        # Convert each file when input is a list
+        if isinstance(path, list):
+            return [self(x) for x in path]
 
         return self.backend(path) if self.backend else None
 
@@ -96,6 +117,20 @@ class Backend:
             # Check for HTML
             return re.search(r"<!doctype\s+html|<html|<head|<body", content)
 
+    def escape(self, text):
+        """
+        Escapes Markdown text so that text such as "<tag>" stays text. Line breaks in table cells are replaced with spaces.
+
+        Args:
+            text: markdown text
+
+        Returns:
+            escaped text
+        """
+
+        lines = [line.replace("<br>", " ") if line.startswith("|") else line for line in text.split("\n")]
+        return escape("\n".join(lines), quote=False)
+
 
 class Tika(Backend):
     """
@@ -112,17 +147,10 @@ class Tika(Backend):
         """
 
         # Get path to Java executable
-        path = os.environ.get("TIKA_JAVA", "java")
-
-        # pylint: disable=R1732,W0702,W1514
-        # Check if Java binary is available on path
-        try:
-            _ = Popen(path, stdout=open(os.devnull, "w"), stderr=open(os.devnull, "w"))
-        except:
-            return False
+        java = os.environ.get("TIKA_JAVA", "java")
 
         # Return True if Java is available AND Tika is installed
-        return TIKA
+        return shutil.which(java) is not None and TIKA
 
     def __init__(self):
         """
@@ -267,7 +295,70 @@ class LiteParse(Backend):
 
         # Iterate over each parsed page
         for page in self.liteparse.parse(path).text.split("\n\n-----\n\n"):
-            output.append(f"<div class='page'>{page}</div>")
+            # Escape Markdown text so that text such as "<tag>" stays text
+            output.append(f"<div class='page'>{self.escape(page)}</div>")
+
+        output.append("</body></html>")
+
+        return "\n".join(output)
+
+
+class OpenDocKit(Backend):
+    """
+    File to HTML conversion via OpenDocKit.
+    """
+
+    @staticmethod
+    def available():
+        """
+        Checks if OpenDocKit is available.
+
+        Returns:
+            True if OpenDocKit is available, False otherwise
+        """
+
+        return OPENDOCKIT
+
+    def __init__(self):
+        """
+        Creates a new OpenDocKit instance.
+        """
+
+        if not OpenDocKit.available():
+            raise ImportError('OpenDocKit is not available - install "pipeline" extra to enable')
+
+        # Read documents to the end, without page markers and without decoding images
+        self.options = opendockit.ConvertOptions(max_chars=None, page_markers=False, decode_images=False)
+
+    def __call__(self, path):
+        """
+        Parses content to HTML.
+
+        Args:
+            path: file path
+
+        Returns:
+            html
+        """
+
+        # Skip parsing if input is HTML
+        if self.ishtml(path):
+            return None
+
+        # Parse content to Markdown
+        result = opendockit.convert_file(path, self.options)
+        pages = [section.text for section in result.sections if section.kind == opendockit.SectionKind.PAGE]
+
+        # Return documents without pages as text, which splits sections on Markdown headings
+        if not pages:
+            return self.escape(result.text) if result.text.strip() else "<html><body></body></html>"
+
+        # Output text
+        output = ["<html><body>"]
+
+        # Add each page followed by a paragraph break
+        for page in pages:
+            output.append(f"<div class='page'>{self.escape(page)}</div><p/>")
 
         output.append("</body></html>")
 

@@ -4,7 +4,7 @@ Route module
 
 import json
 
-from fastapi.responses import StreamingResponse
+from fastapi.responses import JSONResponse
 from fastapi.routing import APIRoute
 
 from .responses import ResponseFactory, MessagePackResponse
@@ -34,14 +34,14 @@ class EncodingAPIRoute(APIRoute):
             # Get response
             response = await original(request)
 
-            # Force MessagePackResponse when it's requested and response type doesn't match
+            # Force MessagePackResponse when it's requested and response is JSON
             return (
                 target(
                     content=json.loads(response.body),
                     status_code=response.status_code,
                     headers={k: v for k, v in response.headers.items() if k.lower() not in ["content-length", "content-type"]},
                 )
-                if not isinstance(response, (target, StreamingResponse)) and target == MessagePackResponse
+                if isinstance(response, JSONResponse) and target == MessagePackResponse
                 else response
             )
 

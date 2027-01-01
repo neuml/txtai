@@ -16,6 +16,11 @@ except ImportError:
 
 from ...serialize import SerializeFactory
 
+# Core library imports
+from ...util import Library
+
+np = Library().numpy()
+
 
 class Reducer:
     """
@@ -34,23 +39,28 @@ class Reducer:
         if not REDUCER:
             raise ImportError('Dimensionality reduction is not available - install "vectors" extra to enable')
 
+        if embeddings is not None:
+            self.check(embeddings)
+
         self.model = self.build(embeddings, components) if embeddings is not None and components else None
 
     def __call__(self, embeddings):
         """
-        Applies a dimensionality reduction model to embeddings, removed the top n principal components. Operation applied
-        directly on array.
+        Applies a dimensionality reduction model to embeddings, removes the top n principal components and normalizes the
+        results. Operation applied directly on array.
 
         Args:
             embeddings: input embeddings matrix
         """
+
+        self.check(embeddings)
 
         pc = self.model.components_
         factor = embeddings.dot(pc.transpose())
 
         # Apply LSA model
         # Calculation is different if n_components = 1
-        if pc.shape[0] == 1:
+        if pc.shape[0] == 1 and len(embeddings.shape) > 1:
             embeddings -= factor * pc
         elif len(embeddings.shape) > 1:
             # Apply model on a row-wise basis to limit memory usage
@@ -59,6 +69,13 @@ class Reducer:
         else:
             # Single embedding
             embeddings -= factor.dot(pc)
+
+        # Normalize embeddings, removing principal components changes the vector lengths.
+        # Dot product on normalized vectors is equal to cosine similarity.
+        # Vectors with a zero norm (fully removed by the model) are kept as zero vectors.
+        norms = np.linalg.norm(embeddings, axis=-1, keepdims=True)
+        norms[norms == 0] = 1
+        embeddings /= norms
 
     def build(self, embeddings, components):
         """
@@ -77,6 +94,18 @@ class Reducer:
         model.fit(embeddings)
 
         return model
+
+    def check(self, embeddings):
+        """
+        Checks that embeddings are a type this model can handle. Principal components are removed in place and the results
+        are normalized, which requires floating point values. For example, scalar quantized vectors are integers.
+
+        Args:
+            embeddings: input embeddings matrix
+        """
+
+        if not np.issubdtype(embeddings.dtype, np.floating):
+            raise ValueError(f"Reducer requires floating point embeddings, found {embeddings.dtype}")
 
     def load(self, path):
         """

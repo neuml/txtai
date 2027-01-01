@@ -139,25 +139,33 @@ class Vectors:
         recovery = Recovery(checkpoint, vectorsid, self.loadembeddings) if checkpoint else None
 
         # Convert all documents to embedding arrays, stream embeddings to disk to control memory usage
-        with self.spool(checkpoint, vectorsid) as output, self.checksumspool(checkpoint, vectorsid) as checksums:
-            stream = output.name
-            batch = []
-            for document in documents:
-                batch.append(document)
+        try:
+            with self.spool(checkpoint, vectorsid) as output, self.checksumspool(checkpoint, vectorsid) as checksums:
+                stream = output.name
+                batch = []
+                for document in documents:
+                    batch.append(document)
 
-                if len(batch) == batchsize:
-                    # Convert batch to embeddings
+                    if len(batch) == batchsize:
+                        # Convert batch to embeddings
+                        uids, dimensions = self.batch(batch, output, checksums, recovery)
+                        ids.extend(uids)
+                        batches += 1
+
+                        batch = []
+
+                # Final batch
+                if batch:
                     uids, dimensions = self.batch(batch, output, checksums, recovery)
                     ids.extend(uids)
                     batches += 1
 
-                    batch = []
+        except Exception:
+            # Remove temporary file (if checkpointing is disabled), checkpoint files are kept to restart indexing
+            if stream and not checkpoint:
+                os.remove(stream)
 
-            # Final batch
-            if batch:
-                uids, dimensions = self.batch(batch, output, checksums, recovery)
-                ids.extend(uids)
-                batches += 1
+            raise
 
         return (ids, dimensions, batches, stream)
 
@@ -235,14 +243,19 @@ class Vectors:
 
         # Skip encoding data if it's already an array
         if documents and isinstance(documents[0], np.ndarray):
-            return np.array(documents, dtype=np.float32)
+            embeddings = np.array(documents, dtype=np.float32)
+
+            # Single vectors per document get the same truncation, normalization and quantization as
+            # encoded data, so precomputed vectors are scored the same way. Other shapes are returned as-is.
+            return self.postprocess(embeddings) if embeddings.ndim == 2 else embeddings
 
         return self.vectorize(documents, category)
 
     def dot(self, queries, data):
         """
         Calculates the dot product similarity between queries and documents. This method
-        assumes each of the inputs are normalized.
+        assumes each of the inputs are normalized. Quantized vectors are scored as
+        1.0 - (hamming distance / total number of bits), the same as ANN search.
 
         Args:
             queries: queries
@@ -251,6 +264,11 @@ class Vectors:
         Returns:
             dot product scores
         """
+
+        # Quantized vectors are packed bits. Mapping each bit to +/-1 makes the dot product a linear function of the hamming distance.
+        if queries.dtype == np.uint8:
+            queries, data = [np.unpackbits(x, axis=1).astype(np.float32) * 2 - 1 for x in (queries, data)]
+            return (0.5 + np.dot(queries, data.T).astype(np.float64) / (2 * queries.shape[1])).tolist()
 
         return np.dot(queries, data.T).tolist()
 
@@ -327,6 +345,16 @@ class Vectors:
             a cryptographic hash.
         """
 
+        # NumPy's string representation omits the middle of long vectors and rounds small differences.
+        # Read numeric arrays in logical row order, including non-contiguous views.
+        data = [
+            (
+                {"dtype": x.dtype.str, "shape": x.shape, "crc32": zlib.crc32(np.ascontiguousarray(x))}
+                if isinstance(x, np.ndarray) and x.dtype.kind in "buifc"
+                else x
+            )
+            for x in data
+        ]
         try:
             encoded = json.dumps([ids, data], sort_keys=True, default=str).encode("utf-8")
         except TypeError:
@@ -442,20 +470,32 @@ class Vectors:
         # Transform data into vectors
         embeddings = self.encode(data, category)
 
-        if embeddings is not None:
-            if embeddings.ndim != 2:
-                raise ValueError(f"Expected 2 dimensional vectors, produced {embeddings.ndim} dimensions")
+        return self.postprocess(embeddings) if embeddings is not None else embeddings
 
-            # Truncate embeddings, if necessary
-            if self.dimensionality and self.dimensionality < embeddings.shape[1]:
-                embeddings = self.truncate(embeddings)
+    def postprocess(self, embeddings):
+        """
+        Applies the steps that run after encoding: truncation, normalization and quantization.
 
-            # Normalize data
-            embeddings = self.normalize(embeddings)
+        Args:
+            embeddings: 2 dimensional embeddings array
 
-            # Apply quantization, if necessary
-            if self.qbits:
-                embeddings = self.quantize(embeddings)
+        Returns:
+            embeddings vectors
+        """
+
+        if embeddings.ndim != 2:
+            raise ValueError(f"Expected 2 dimensional vectors, produced {embeddings.ndim} dimensions")
+
+        # Truncate embeddings, if necessary
+        if self.dimensionality and self.dimensionality < embeddings.shape[1]:
+            embeddings = self.truncate(embeddings)
+
+        # Normalize data
+        embeddings = self.normalize(embeddings)
+
+        # Apply quantization, if necessary
+        if self.qbits:
+            embeddings = self.quantize(embeddings)
 
         return embeddings
 

@@ -31,9 +31,7 @@ class DuckDB(Embedded):
     DELETE_OBJECT = "DELETE FROM objects WHERE id = ?"
 
     # Added to errors that abort the transaction
-    ABORTED = (
-        "This error aborted the DuckDB transaction. Unsaved changes are lost and later operations fail until the index is loaded or built again."
-    )
+    FAILURE = "This error aborted the DuckDB transaction. Unsaved changes are lost and the transaction has been rolled back."
 
     def __init__(self, config):
         super().__init__(config)
@@ -41,13 +39,49 @@ class DuckDB(Embedded):
         if not DUCKDB:
             raise ImportError('DuckDB is not available - install "database" extra to enable')
 
+    def save(self, path):
+        # Saving to the current path commits, which ends the transaction
+        committed = self.path == path
+
+        # Call parent method
+        super().save(path)
+
+        # Start a new transaction, so that later changes are only persisted by the next save
+        if committed:
+            self.connection.begin()
+
     def execute(self, function, *args):
         try:
             # Call parent method with DuckDB compatible arguments
             return super().execute(function, *self.formatargs(args))
         except SQLError as e:
+            # Reset the transaction
+            self.reset()
+
             # Runtime errors abort the transaction. DuckDB has no savepoints, so it can't be recovered without a rollback.
-            raise SQLError(f"{e}\n\n{DuckDB.ABORTED}") from None
+            raise SQLError(f"{e}\n\n{DuckDB.FAILURE}") from None
+
+    def reset(self):
+        """
+        Rolls back the current transaction and starts a new one, which lets the instance recover from an aborted transaction.
+        """
+
+        try:
+            self.connection.rollback()
+        except duckdb.TransactionException:  # pylint: disable=I1101
+            # Nothing to roll back, a failed statement outside of a transaction doesn't abort anything
+            return
+
+        # Reset connection
+        self.connection.begin()
+
+        # Re-initialize session, temporary tables are rolled back with the transaction that created them
+        self.session(connection=self.connection)
+
+        # Recreate tables - covers rollback with a temporary database
+        if not self.connection.execute("SELECT 1 FROM duckdb_tables() WHERE NOT temporary").fetchone():
+            self.createtables()
+            self.createindexes()
 
     def insertdocument(self, uid, data, tags, entry):
         # Delete existing document
@@ -64,9 +98,10 @@ class DuckDB(Embedded):
         super().insertobject(uid, data, tags, entry)
 
     def connect(self, path=":memory:"):
-        # Create connection and start a transaction
+        # Create connection, enable implicit string-to-number casting and start a transaction
         # pylint: disable=I1101
         connection = duckdb.connect(path)
+        connection.execute("SET old_implicit_casting = true")
         connection.begin()
 
         return connection
@@ -128,7 +163,8 @@ class DuckDB(Embedded):
             # Sync data to database file
             connection.execute("CHECKPOINT")
 
-        # Start transaction
+        # Enable implicit string-to-number casting and start transaction
+        connection.execute("SET old_implicit_casting = true")
         connection.begin()
 
         return connection
@@ -150,12 +186,14 @@ class DuckDB(Embedded):
             query, parameters = args
 
             # Match all named parameters in a single pass, so values are listed in the order they appear in the query
+            #   - Skip quoted literals, quoted identifiers and :: type casts
             #   - Match on a word boundary, bind parameters can be followed by any non-word character, i.e. `in (:x)`
             params = []
             if parameters:
-                pattern = r"\:(" + "|".join(re.escape(key) for key in parameters) + r")\b"
-                params = [parameters[match.group(1)] for match in re.finditer(pattern, query)]
-                query = re.sub(pattern, "?", query)
+                keys = "|".join(re.escape(key) for key in sorted(parameters, key=len, reverse=True))
+                pattern = rf"'(?:''|[^'])*'|\"(?:\"\"|[^\"])*\"|::|:({keys})\b"
+                params = [parameters[m.group(1)] for m in re.finditer(pattern, query) if m.group(1) is not None]
+                query = re.sub(pattern, lambda m: "?" if m.group(1) is not None else m.group(0), query)
 
             # Repack query and parameter list
             args = (query, params)

@@ -91,14 +91,31 @@ class TFIDF(Scoring):
                 index = index + 1 if index is not None else None
 
     def delete(self, ids):
+        # Collect the tokens for each deleted document. Document content is used when it's stored,
+        # otherwise the tokens are read back from the terms index.
+        documents = []
+        if self.documents:
+            for uid in ids:
+                document = self.documents.pop(uid, None)
+                if document is not None:
+                    documents.append(self.tokenize(document) if isinstance(document, str) else document)
+        elif self.terms:
+            documents = self.terms.tokens(ids)
+
+        # Subtract deleted document stats
+        if documents:
+            self.deletestats(documents)
+
         # Delete from terms index
         if self.terms:
             self.terms.delete(ids)
 
-        # Delete content, ignore ids that were never indexed
-        if self.documents:
-            for uid in ids:
-                self.documents.pop(uid, None)
+        # Recompute aggregate stats
+        if documents:
+            if self.wordfreq and self.total > 0:
+                self.index()
+            else:
+                self.tokens, self.avgfreq, self.avgdl, self.avgidf, self.avgscore = 0, 0, 0, 0, 0
 
     def index(self, documents=None):
         # Call base method
@@ -165,7 +182,7 @@ class TFIDF(Scoring):
             query = self.terms.escape(query) if isinstance(query, str) else [self.terms.escape(q) for q in query]
 
             # Parse query into terms
-            query = self.tokenize(query) if isinstance(query, str) else query
+            query = self.parse(query) if isinstance(query, str) else query
 
             # Get topn term query matches
             scores = self.terms.search(query, limit)
@@ -310,6 +327,56 @@ class TFIDF(Scoring):
 
         # Total document count
         self.total += 1
+
+    def deletestats(self, documents):
+        """
+        Delete document tokens from stats.
+
+        Args:
+            documents: list of document token lists
+        """
+
+        for tokens in documents:
+            self.wordfreq.subtract(tokens)
+            self.docfreq.subtract(set(tokens))
+
+        # Clean up empty entries once for the whole batch
+        self.wordfreq += Counter()
+        self.docfreq += Counter()
+
+        if not self.terms:
+            for tokens in documents:
+                for token in set(tokens):
+                    if token not in self.docfreq:
+                        self.idf.pop(token, None)
+
+        self.total = max(0, self.total - len(documents))
+
+    def parse(self, query):
+        """
+        Parses a query into terms. Words that start with "-" are excluded words, each is a single term that starts with "-".
+
+        Args:
+            query: input query
+
+        Returns:
+            list of terms
+        """
+
+        # Skip queries without a hyphen
+        if "-" not in query:
+            return self.tokenize(query)
+
+        words, excludes = [], []
+        for word in query.split():
+            if len(word) > 1 and word[0] == "-":
+                # Keep tokens together, i.e. -well-known only excludes documents with both well and known
+                tokens = self.tokenize(word[1:])
+                excludes.extend([f"-{' '.join(tokens)}"] if tokens else [])
+            else:
+                words.append(word)
+
+        return self.tokenize(" ".join(words)) + excludes
 
     def tokenize(self, text):
         """

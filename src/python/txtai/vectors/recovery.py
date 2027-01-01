@@ -80,8 +80,8 @@ class Recovery:
                     return None
 
             return self.load(self.spool)
-        except EOFError:
-            # End of spool file, cleanup
+        except (EOFError, ValueError):
+            # End of spool file or incomplete array, cleanup
             self.cleanup()
             return None
 

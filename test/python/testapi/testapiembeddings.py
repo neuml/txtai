@@ -9,6 +9,8 @@ import urllib.parse
 
 from unittest.mock import patch
 
+import numpy as np
+
 from fastapi.testclient import TestClient
 
 from txtai.api import API, application
@@ -331,7 +333,19 @@ class TestEmbeddings(unittest.TestCase):
 
         self.assertEqual(len(api.search("apple")), 10)
         self.assertEqual([len(x) for x in api.batchsearch(["apple", "apple"])], [10, 10])
+        self.assertEqual(len(api.search("apple", 0)), 1)
+        self.assertEqual([len(x) for x in api.batchsearch(["apple"], 0)], [1])
         self.assertEqual([len(x) for x in api.batchsearch(["apple"], 1000)], [250])
+
+    def testSearchInvalidParams(self):
+        """
+        Test search returns 422 for invalid query parameters
+        """
+
+        self.assertEqual(self.client.get("search?query=test&limit=abc").status_code, 422)
+        self.assertEqual(self.client.get("search?query=test&weights=abc").status_code, 422)
+        self.assertEqual(self.client.get("search?query=test&parameters={bad").status_code, 422)
+        self.assertEqual(self.client.get("search?query=test&parameters=[1,2]").status_code, 422)
 
     def testSimilarity(self):
         """
@@ -451,6 +465,21 @@ class TestEmbeddings(unittest.TestCase):
         self.assertEqual(text, [self.data[4], self.data[1]])
         self.assertIsNotNone(results[0][0].get("tokens"))
 
+    def testXPlainLimit(self):
+        """
+        Test explain applies the same default and bounds to limit as search
+        """
+
+        api = API({"writable": True, "embeddings": {"method": "external", "transform": "testapi.testapiembeddings.vectors", "content": True}})
+        api.add([{"id": x, "text": f"apple {x}"} for x in range(300)])
+        api.index()
+
+        # The explain routes pass limit=None when the request doesn't set a limit
+        self.assertEqual(len(api.explain("apple", limit=None)), 10)
+        self.assertEqual(len(api.explain("apple", limit=1000)), 250)
+        self.assertEqual([len(x) for x in api.batchexplain(["apple", "apple"], limit=None)], [10, 10])
+        self.assertEqual([len(x) for x in api.batchexplain(["apple"], limit=1000)], [250])
+
     def testXRAG(self):
         """
         Test RAG via API
@@ -468,6 +497,15 @@ class TestEmbeddings(unittest.TestCase):
 
         response = self.client.post("batchrag", json={"queries": ["bear", "bear"]}).json()
         self.assertEqual(len(response), 2)
+
+        # pylint: disable=W0613
+        def execute(*args, **kwargs):
+            return ["<think>reasoning</think>answer"]
+
+        # Test stripthink parameter
+        with patch.object(application.get().pipelines["rag"].model.generator, "execute", execute):
+            self.assertEqual(self.client.get("rag?query=bear&stripthink=false").json(), "<think>reasoning</think>answer")
+            self.assertEqual(self.client.post("batchrag", json={"queries": ["bear"], "stripthink": False}).json(), ["<think>reasoning</think>answer"])
 
     def testXReindexDisabled(self):
         """
@@ -549,3 +587,11 @@ def length(text):
     """
 
     return len(text)
+
+
+def vectors(texts):
+    """
+    Custom vectors transform function.
+    """
+
+    return np.array([[1.0, len(text) / 10] for text in texts], dtype=np.float32)

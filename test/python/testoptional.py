@@ -2,12 +2,16 @@
 Optional module tests
 """
 
+import importlib
 import sys
 import unittest
+
+from unittest.mock import patch
 
 # pylint: disable=C0415,W0611,W0621
 import timm
 import txtai
+from txtai import api
 
 
 class TestOptional(unittest.TestCase):
@@ -22,6 +26,7 @@ class TestOptional(unittest.TestCase):
         """
 
         modules = [
+            "aiohttp",
             "ai_edge_litert.compiled_model",
             "annoy",
             "bitsandbytes",
@@ -32,6 +37,7 @@ class TestOptional(unittest.TestCase):
             "duckdb",
             "faiss",
             "fastapi",
+            "fastmcp",
             "ggml",
             "gliner",
             "grandcypher",
@@ -44,14 +50,18 @@ class TestOptional(unittest.TestCase):
             "liteparse",
             "litert_lm",
             "llama_cpp",
+            "mcp",
             "milvus_lite",
             "model2vec",
+            "model2vec.sparse",
             "msgpack",
             "networkx",
             "nltk",
             "onnxmltools",
             "onnxruntime",
             "onnxruntime.quantization",
+            "openai",
+            "opendockit",
             "pandas",
             "peft",
             "pgvector",
@@ -110,9 +120,16 @@ class TestOptional(unittest.TestCase):
         """
 
         from txtai.agent import Agent
+        from txtai.agent.tool import MCPTool, WebSearchTool
 
         with self.assertRaises(ImportError):
             Agent(llm="hf-internal-testing/tiny-random-LlamaForCausalLM", max_steps=1)
+
+        with self.assertRaises(ImportError):
+            MCPTool.load("http://localhost:8000/mcp")
+
+        with self.assertRaises(ImportError):
+            WebSearchTool()
 
     def testANN(self):
         """
@@ -173,18 +190,46 @@ class TestOptional(unittest.TestCase):
         Test missing api dependencies
         """
 
+        from txtai.api import API, Cluster
+
+        self.assertIsNone(API({}).cluster)
+        with self.assertRaisesRegex(ImportError, "api-cluster"):
+            Cluster({"shards": []})
+
+        with self.assertRaisesRegex(ImportError, "api-cluster"):
+            API({"cluster": {"shards": []}})
+
         with self.assertRaises(ImportError):
-            import txtai.api
+            from txtai.api import app
 
-    def testConsole(self):
+    def testApiCluster(self):
         """
-        Test missing console dependencies
+        Test clustering without server or MCP dependencies
         """
 
-        from txtai.console import Console
+        from txtai.api import cluster
 
-        with self.assertRaises(ImportError):
-            Console()
+        try:
+            with patch.dict(sys.modules, {"aiohttp": self.modules["aiohttp"]}):
+                importlib.reload(cluster)
+                self.assertEqual(cluster.Cluster({"shards": []}).count(), 0)
+        finally:
+            importlib.reload(cluster)
+
+    def testApiServer(self):
+        """
+        Test the server without clustering or MCP dependencies
+        """
+
+        with patch.dict(sys.modules, {name: self.modules[name] for name in ("fastapi", "httpx", "msgpack", "PIL")}):
+            from txtai.api import application
+
+            with patch.object(application.Application, "read", return_value={"mcp": False}):
+                self.assertIsNone(application.initialize(application.create()))
+                self.assertIsNone(application.get().cluster)
+
+            with self.assertRaisesRegex(ImportError, "api-mcp"):
+                application.mcpserver(application.create(), True)
 
     def testCloud(self):
         """
@@ -195,6 +240,16 @@ class TestOptional(unittest.TestCase):
 
         with self.assertRaises(ImportError):
             ObjectStorage(None)
+
+    def testConsole(self):
+        """
+        Test missing console dependencies
+        """
+
+        from txtai.console import Console
+
+        with self.assertRaises(ImportError):
+            Console()
 
     def testDatabase(self):
         """
@@ -264,6 +319,7 @@ class TestOptional(unittest.TestCase):
             Microphone,
             MLOnnx,
             Objects,
+            OpenAI,
             OpenCode,
             Segmentation,
             Tabular,
@@ -290,6 +346,9 @@ class TestOptional(unittest.TestCase):
 
         with self.assertRaises(ImportError):
             FileToHTML(backend="liteparse")
+
+        with self.assertRaises(ImportError):
+            FileToHTML(backend="opendockit")
 
         with self.assertRaises(ImportError):
             FileToHTML(backend="tika")
@@ -325,6 +384,9 @@ class TestOptional(unittest.TestCase):
             Objects()
 
         with self.assertRaises(ImportError):
+            OpenAI("openai/gpt-4o")
+
+        with self.assertRaises(ImportError):
             OpenCode("opencode")
 
         with self.assertRaises(ImportError):
@@ -348,16 +410,6 @@ class TestOptional(unittest.TestCase):
         with self.assertRaises(ImportError):
             Translation().detect(["test"])
 
-    def testSerialize(self):
-        """
-        Test missing msgpack dependency
-        """
-
-        from txtai.serialize import MessagePack
-
-        with self.assertRaises(ImportError):
-            MessagePack()
-
     def testScoring(self):
         """
         Test missing scoring dependencies
@@ -367,6 +419,19 @@ class TestOptional(unittest.TestCase):
 
         with self.assertRaises(ImportError):
             ScoringFactory.create({"method": "pgtext"})
+
+    def testSerialize(self):
+        """
+        Test missing serialization dependencies
+        """
+
+        from txtai.serialize import Image, MessagePack
+
+        with self.assertRaises(ImportError):
+            Image()
+
+        with self.assertRaises(ImportError):
+            MessagePack()
 
     def testVectors(self):
         """
@@ -393,6 +458,9 @@ class TestOptional(unittest.TestCase):
             VectorsFactory.create({"method": "onnx", "path": "sentence-transformers/all-MiniLM-L6-v2/onnx/model.onnx"}, None)
 
         with self.assertRaises(ImportError):
+            VectorsFactory.create({"method": "openai", "path": "openai/text-embedding-3-small"}, None)
+
+        with self.assertRaises(ImportError):
             VectorsFactory.create({"method": "sentence-transformers", "path": "sentence-transformers/nli-mpnet-base-v2"}, None)
 
         with self.assertRaises(ImportError):
@@ -405,6 +473,9 @@ class TestOptional(unittest.TestCase):
         # Test sparse vectors
         with self.assertRaises(ImportError):
             SparseVectors(None, None, None)
+
+        with self.assertRaises(ImportError):
+            SparseVectorsFactory.create({"method": "model2vec", "path": "minishlab/shimmer"}, None)
 
         with self.assertRaises(ImportError):
             SparseVectorsFactory.create({"method": "sentence-transformers", "path": "sparse-encoder-testing/splade-bert-tiny-nq"}, None)

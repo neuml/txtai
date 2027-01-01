@@ -55,6 +55,7 @@ summary:
 
 # Tabular
 tabular:
+    safeopen: /tmp/txtai
 
 # Text extraction
 textractor:
@@ -149,6 +150,16 @@ class TestPipeline(unittest.TestCase):
         captions = self.client.post("batchcaption", json=[path, path]).json()
         self.assertEqual(captions, ["a book shelf filled with books and a stack of books"] * 2)
 
+    def testEmpty(self):
+        """
+        Test empty API configuration
+        """
+
+        api = API({})
+
+        self.assertIsNone(api.label("test", ["test"]))
+        self.assertIsNone(api.pipeline("junk", "test"))
+
     def testEntity(self):
         """
         Test entity extraction via API
@@ -164,16 +175,6 @@ class TestPipeline(unittest.TestCase):
 
         entities = self.client.post("batchentity", json=[self.data[1]]).json()
         self.assertEqual([e[0] for e in entities[0]], ["Canada", "Manhattan"])
-
-    def testEmpty(self):
-        """
-        Test empty API configuration
-        """
-
-        api = API({})
-
-        self.assertIsNone(api.label("test", ["test"]))
-        self.assertIsNone(api.pipeline("junk", "test"))
 
     def testLabel(self):
         """
@@ -211,6 +212,20 @@ class TestPipeline(unittest.TestCase):
 
         response = self.client.post("batchllm", json={"texts": ["test", "test"]}).json()
         self.assertEqual(len(response), 2)
+
+    def testLLMStripThink(self):
+        """
+        Test LLM stripthink parameter via API
+        """
+
+        # pylint: disable=W0613
+        def execute(*args, **kwargs):
+            return ["<think>reasoning</think>answer"]
+
+        with patch.object(application.get().pipelines["llm"].generator, "execute", execute):
+            self.assertEqual(self.client.get("llm?text=test&stripthink=true").json(), "answer")
+            self.assertEqual(self.client.get("llm?text=test&stripthink=false").json(), "<think>reasoning</think>answer")
+            self.assertEqual(self.client.post("batchllm", json={"texts": ["test"], "stripthink": False}).json(), ["<think>reasoning</think>answer"])
 
     def testObjects(self):
         """
@@ -316,7 +331,7 @@ class TestPipeline(unittest.TestCase):
         text = self.client.get(f"textract?file={Utils.PATH}/article.pdf").json()
 
         # Check length of text is as expected
-        self.assertEqual(len(text), 2472)
+        self.assertEqual(len(text), 2468)
 
         # Check invalid URLs
         for url in ["http://192.168.1.1/path", "http://127.0.0.1/path", "http://invalid", "/etc/config", "/tmp/txtai-1/test"]:
@@ -331,7 +346,7 @@ class TestPipeline(unittest.TestCase):
         path = Utils.PATH + "/article.pdf"
 
         texts = self.client.post("batchtextract", json=[path, path]).json()
-        self.assertEqual((len(texts[0]), len(texts[1])), (2472, 2472))
+        self.assertEqual((len(texts[0]), len(texts[1])), (2468, 2468))
 
     def testTextToSpeech(self):
         """

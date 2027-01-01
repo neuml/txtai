@@ -125,18 +125,22 @@ class NetworkX(Graph):
 
         # Transform into filtered graph
         if graph:
-            nodes = set()
+            nodes, ids = set(), set()
             for column in results.values():
                 for value in column:
                     if isinstance(value, list):
                         # Path group
                         nodes.update([node for node in value if node is not None and not isinstance(node, dict)])
                     elif isinstance(value, dict):
-                        # Nodes by id attribute
-                        nodes.update(uid for uid, attr in self.scan(data=True) if attr["id"] == value["id"])
+                        # Nodes by id attribute, relationships have no id
+                        ids.add(value.get("id"))
                     elif value is not None:
                         # Single node id
                         nodes.add(value)
+
+            # Resolve ids with a single scan of the graph
+            if ids:
+                nodes.update(uid for uid, attr in self.scan(data=True) if attr["id"] in ids)
 
             return self.filter(list(nodes))
 
@@ -239,8 +243,9 @@ class NetworkX(Graph):
             distance between source and target
         """
 
-        # Distance is 1 - score. Skip minimal distances as they are near duplicates.
-        distance = max(1.0 - attrs["weight"], 0.0)
+        # Distance is 1 - score. Edges without a weight use the default weight of 1.0.
+        # Skip minimal distances as they are near duplicates.
+        distance = max(1.0 - attrs.get("weight", 1.0), 0.0)
         return distance if distance >= 0.15 else 1.00
 
     def loadtar(self, path):

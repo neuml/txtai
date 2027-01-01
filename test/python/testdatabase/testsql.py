@@ -25,21 +25,36 @@ class TestSQL(unittest.TestCase):
 
         cls.sql = SQL(cls.db)
 
-    def testAggregateEmptyResults(self):
+    def testAggregateAlias(self):
         """
-        Test Aggregate returns empty results for a SQL query with no results
+        Test Aggregate merges, groups and orders aliased columns
         """
 
         aggregate = Aggregate()
 
-        # SQL query, no results across shards - must not raise IndexError
-        self.assertEqual(aggregate("select id, text, score from txtai where similar('x')", []), [])
+        # Aliased aggregate columns are merged
+        self.assertEqual(aggregate("select count(*) as n from txtai", [{"n": 3}, {"n": 2}]), [{"n": 5}])
+        self.assertEqual(aggregate("select max(price) 'Max Price' from txtai", [{"Max Price": 3}, {"Max Price": 9}]), [{"Max Price": 9}])
 
-        # Non-SQL query with no results stays consistent
-        self.assertEqual(aggregate("plain text query", []), [])
+        # Aliased avg() is weighted by an aliased count() of the same column
+        query = "select count(price) as n, avg(price) as a from txtai"
+        self.assertEqual(aggregate(query, [{"n": 2, "a": 100.0}, {"n": 8, "a": 10.0}]), [{"n": 10, "a": 28.0}])
 
-        # SQL query with results still aggregates as before
-        self.assertEqual(aggregate("select count(*) from txtai", [{"count(*)": 1}, {"count(*)": 2}]), [{"count(*)": 3}])
+        # Aliased aggregate columns are merged per group and ordered by alias
+        query = "select color, count(*) as total from txtai group by color order by total desc"
+        results = [{"color": "red", "total": 2}, {"color": "green", "total": 1}, {"color": "red", "total": 2}]
+        self.assertEqual(aggregate(query, results), [{"color": "red", "total": 4}, {"color": "green", "total": 1}])
+
+        # Group by the expression of an aliased column
+        query = "select text t, count(*) from txtai group by text"
+        results = [{"t": "x", "count(*)": 1}, {"t": "y", "count(*)": 2}, {"t": "x", "count(*)": 3}]
+        self.assertEqual(aggregate(query, results), [{"t": "x", "count(*)": 4}, {"t": "y", "count(*)": 2}])
+
+        # Order by an alias or by the expression of an aliased column
+        results = [{"id": 1, "s": 0.2}, {"id": 2, "s": 0.9}, {"id": 3, "s": 0.5}]
+        expected = [{"id": 2, "s": 0.9}, {"id": 3, "s": 0.5}, {"id": 1, "s": 0.2}]
+        self.assertEqual(aggregate("select id, score as s from txtai order by s desc", results), expected)
+        self.assertEqual(aggregate("select id, score as s from txtai order by score desc", results), expected)
 
     def testAggregateAvg(self):
         """
@@ -97,6 +112,80 @@ class TestSQL(unittest.TestCase):
         results = [{"COUNT(*)": 1, "Sum(price)": 1.0, "MAX(price)": 1.0}, {"COUNT(*)": 2, "Sum(price)": 5.0, "MAX(price)": 4.0}]
         self.assertEqual(aggregate(query, results), [{"COUNT(*)": 3, "Sum(price)": 6.0, "MAX(price)": 4.0}])
 
+        # The count() column weighting an avg() is matched without regard to the
+        # case of the column name inside the parentheses, in either direction
+        query = "select count(Price), avg(price) from txtai"
+        results = [{"count(Price)": 2, "avg(price)": 100.0}, {"count(Price)": 8, "avg(price)": 10.0}]
+        self.assertEqual(aggregate(query, results), [{"count(Price)": 10, "avg(price)": 28.0}])
+
+        query = "select COUNT(price) as n, AVG(Price) as a from txtai"
+        results = [{"n": 2, "a": 100.0}, {"n": 8, "a": 10.0}]
+        self.assertEqual(aggregate(query, results), [{"n": 10, "a": 28.0}])
+
+    def testAggregateDefaultSortNull(self):
+        """
+        Test default score ordering keeps NULLs last and preserves equal-score order
+        """
+
+        aggregate = Aggregate()
+        query = "select id, score from txtai"
+
+        with self.subTest(scores="all NULL"):
+            results = [{"id": "a", "score": None}, {"id": "b", "score": None}]
+            self.assertEqual(aggregate(query, results), results)
+
+        with self.subTest(scores="mixed"):
+            results = [
+                {"id": "a", "score": None},
+                {"id": "b", "score": 0.0},
+                {"id": "c", "score": -0.25},
+                {"id": "d", "score": 0.5},
+                {"id": "e", "score": None},
+                {"id": "f", "score": 0.5},
+            ]
+            self.assertEqual([row["id"] for row in aggregate(query, results)], ["d", "f", "b", "c", "a", "e"])
+
+        with self.subTest(scores="mixed SQL types"):
+            results = [{"id": "number", "score": 1}, {"id": "text", "score": "2"}, {"id": "null", "score": None}]
+            self.assertEqual([row["id"] for row in aggregate("select id, price as score from txtai", results)], ["text", "number", "null"])
+
+    def testAggregateDistinct(self):
+        """
+        Test Aggregate merges group by and distinct rows returned by multiple shards
+        """
+
+        aggregate = Aggregate()
+
+        # Each shard returns the same groups
+        results = [{"tag": "a"}, {"tag": "b"}, {"tag": "a"}, {"tag": "b"}]
+        self.assertEqual(aggregate("select tag from txtai group by tag", results), [{"tag": "a"}, {"tag": "b"}])
+        self.assertEqual(aggregate("select tag from txtai group by 1 order by tag desc", results), [{"tag": "b"}, {"tag": "a"}])
+
+        # Each shard returns the same distinct rows
+        self.assertEqual(aggregate("select distinct tag from txtai", results), [{"tag": "a"}, {"tag": "b"}])
+        self.assertEqual(aggregate("SELECT DISTINCT tag FROM txtai ORDER BY tag DESC", results), [{"tag": "b"}, {"tag": "a"}])
+
+        # Rows aren't merged when the group by column isn't selected
+        results = [{"text": "x"}, {"text": "x"}]
+        self.assertEqual(aggregate("select text from txtai group by tag", results), results)
+        self.assertEqual(aggregate("select text from txtai group by text, tag", results), results)
+
+    def testAggregateEmptyResults(self):
+        """
+        Test Aggregate returns empty results for a SQL query with no results
+        """
+
+        aggregate = Aggregate()
+
+        # SQL query, no results across shards - must not raise IndexError
+        self.assertEqual(aggregate("select id, text, score from txtai where similar('x')", []), [])
+
+        # Non-SQL query with no results stays consistent
+        self.assertEqual(aggregate("plain text query", []), [])
+
+        # SQL query with results still aggregates as before
+        self.assertEqual(aggregate("select count(*) from txtai", [{"count(*)": 1}, {"count(*)": 2}]), [{"count(*)": 3}])
+
     def testAggregateGroupby(self):
         """
         Test Aggregate groups results using mixed case and NULL group by columns
@@ -125,6 +214,31 @@ class TestSQL(unittest.TestCase):
         query = "select a, B, count(*) from txtai group by A, b"
         results = [{"a": 1, "B": None, "count(*)": 1}, {"a": 1, "B": "x", "count(*)": 2}, {"a": 1, "B": None, "count(*)": 3}]
         self.assertEqual(aggregate(query, results), [{"a": 1, "B": None, "count(*)": 4}, {"a": 1, "B": "x", "count(*)": 2}])
+
+    def testAggregateGroupbyTypes(self):
+        """
+        Test mixed SQL types group separately while integer and real values can share a group
+        """
+
+        results = [
+            {"price": "2", "count(*)": 1},
+            {"price": 2, "count(*)": 2},
+            {"price": None, "count(*)": 1},
+            {"price": 2.0, "count(*)": 3},
+            {"price": "10", "count(*)": 1},
+        ]
+        self.assertEqual(
+            Aggregate()("select price, count(*) from txtai group by price", results),
+            [{"price": None, "count(*)": 1}, {"price": 2, "count(*)": 5}, {"price": "10", "count(*)": 1}, {"price": "2", "count(*)": 1}],
+        )
+
+    def testAggregateMinMaxTypes(self):
+        """
+        Test mixed SQL types in partial MIN and MAX results with an empty shard
+        """
+
+        results = [{"min(price)": 1, "max(price)": 1}, {"min(price)": "2", "max(price)": "2"}, {"min(price)": None, "max(price)": None}]
+        self.assertEqual(Aggregate()("select min(price), max(price) from txtai", results), [{"min(price)": 1, "max(price)": "2"}])
 
     def testAggregateNull(self):
         """
@@ -157,6 +271,17 @@ class TestSQL(unittest.TestCase):
         self.assertEqual(aggregate("select id, score from txtai order by SCORE desc", results), expected)
         self.assertEqual(aggregate("select id, score from txtai order by Score asc", results), list(reversed(expected)))
 
+    def testAggregateOrderByExpression(self):
+        """
+        Test Aggregate orders by a select expression that contains spaces
+        """
+
+        aggregate = Aggregate()
+
+        results = [{"id": "a", "score * 2": 2}, {"id": "b", "score * 2": 6}, {"id": "c", "score * 2": 4}]
+        self.assertEqual([x["id"] for x in aggregate("select id, score * 2 from txtai order by score * 2 desc", results)], ["b", "c", "a"])
+        self.assertEqual([x["id"] for x in aggregate("select id, score * 2 from txtai order by score * 2 asc", results)], ["a", "c", "b"])
+
     def testAggregateOrderByNull(self):
         """
         Test Aggregate orders NULL values the same way as SQLite
@@ -167,6 +292,73 @@ class TestSQL(unittest.TestCase):
         results = [{"id": "a", "price": 3.0}, {"id": "b", "price": None}, {"id": "c", "price": 1.0}]
         self.assertEqual([x["id"] for x in aggregate("select id, price from txtai order by price", results)], ["b", "c", "a"])
         self.assertEqual([x["id"] for x in aggregate("select id, price from txtai order by price desc", results)], ["a", "c", "b"])
+
+    def testAggregateOrderByNulls(self):
+        """
+        Test Aggregate orders with nulls first/last modifiers
+        """
+
+        results = [{"id": "a", "price": 3.0}, {"id": "b", "price": None}, {"id": "c", "price": 1.0}, {"id": "d", "price": 3.0}]
+        for clause, expected in [
+            ("price nulls first", ["b", "c", "a", "d"]),
+            ("price nulls last", ["c", "a", "d", "b"]),
+            ("price asc nulls last", ["c", "a", "d", "b"]),
+            ("price desc nulls first", ["b", "a", "d", "c"]),
+            ("price DESC NULLS LAST", ["a", "d", "c", "b"]),
+            ("price nulls last, id desc", ["c", "d", "a", "b"]),
+        ]:
+            with self.subTest(clause=clause):
+                self.assertEqual([row["id"] for row in Aggregate()(f"select id, price from txtai order by {clause}", results)], expected)
+
+    def testAggregateOrderByTypes(self):
+        """
+        Test mixed SQL types order by storage class while numeric ties stay stable
+        """
+
+        results = [
+            {"id": "blob-two", "price": b"2"},
+            {"id": "text-two", "price": "2"},
+            {"id": "real", "price": 2.0},
+            {"id": "null", "price": None},
+            {"id": "one", "price": 1},
+            {"id": "text-ten", "price": "10"},
+            {"id": "blob-ten", "price": b"10"},
+            {"id": "integer", "price": 2},
+        ]
+        for direction, expected in [
+            ("asc", ["null", "one", "real", "integer", "text-ten", "text-two", "blob-ten", "blob-two"]),
+            ("desc", ["blob-two", "blob-ten", "text-two", "text-ten", "real", "integer", "one", "null"]),
+        ]:
+            with self.subTest(direction=direction):
+                self.assertEqual([row["id"] for row in Aggregate()(f"select id, price from txtai order by price {direction}", results)], expected)
+
+    def testAggregatePosition(self):
+        """
+        Test Aggregate groups and orders by column position
+        """
+
+        aggregate = Aggregate()
+
+        # Group by and order by column position
+        query = "select text, count(*) from txtai group by 1 order by 2 desc"
+        results = [
+            {"text": "a", "count(*)": 2},
+            {"text": "b", "count(*)": 1},
+            {"text": "c", "count(*)": 1},
+            {"text": "a", "count(*)": 1},
+            {"text": "b", "count(*)": 3},
+        ]
+        self.assertEqual(aggregate(query, results), [{"text": "b", "count(*)": 4}, {"text": "a", "count(*)": 3}, {"text": "c", "count(*)": 1}])
+
+        # Positions refer to the select clause, including aliased columns
+        query = "select text t, count(*) n from txtai group by 1 order by 2 asc, 1 desc"
+        results = [{"t": "x", "n": 2}, {"t": "y", "n": 1}, {"t": "z", "n": 3}, {"t": "y", "n": 1}]
+        self.assertEqual(aggregate(query, results), [{"t": "y", "n": 2}, {"t": "x", "n": 2}, {"t": "z", "n": 3}])
+
+        # Order by column position without aggregates
+        results = [{"id": "a", "price": 3.0}, {"id": "b", "price": 1.0}, {"id": "c", "price": 2.0}]
+        self.assertEqual([x["id"] for x in aggregate("select id, price from txtai order by 2", results)], ["b", "c", "a"])
+        self.assertEqual([x["id"] for x in aggregate("select id, price from txtai order by 1 desc", results)], ["c", "b", "a"])
 
     def testAlias(self):
         """
@@ -191,6 +383,19 @@ class TestSQL(unittest.TestCase):
         self.assertSql("select", "select iif(a is null, 1, 0) x from txtai", "iif(json_extract(data, '$.a') is null, 1, 0) x")
         self.assertSql("select", "select a + null x from txtai", "json_extract(data, '$.a') + null x")
         self.assertSql("select", "select null x from txtai", "null x")
+
+        # Double quotes in generated aliases are escaped
+        self.assertSql("select", 'select coalesce(a, "none") from txtai', 'coalesce(json_extract(data, \'$.a\'), "none") as "coalesce(a, ""none"")"')
+        self.assertSql("select", 'select [say "hi"] from txtai', 'json_extract(data, \'$.say "hi"\') as "say ""hi"""')
+
+        # A quoted literal after an operator is part of the expression, not an alias
+        self.assertSql(
+            "select",
+            "select lower(a) || ' ' || lower(b) as c from txtai",
+            "lower(json_extract(data, '$.a')) || ' ' || lower(json_extract(data, '$.b')) as c",
+        )
+        self.assertSql("select", "select upper(a) || '-' || b c from txtai", "upper(json_extract(data, '$.a')) || '-' || json_extract(data, '$.b') c")
+        self.assertSql("select", "select upper(a) || '!' from txtai", "upper(json_extract(data, '$.a')) || '!' as \"upper(a) || '!'\"")
 
         self.assertSql("where", "select id as myid from txtai where myid != 3 and a != 1", "myid != 3 and json_extract(data, '$.a') != 1")
         self.assertSql("where", "select txt T from txtai where t LIKE '%abc%'", "t LIKE '%abc%'")
@@ -219,27 +424,6 @@ class TestSQL(unittest.TestCase):
 
         with self.assertRaises(SQLError):
             self.db.search("select a b c from txtai where id match id")
-
-    def testMultipleStatements(self):
-        """
-        Test only the first statement is run
-        """
-
-        with self.assertRaises(SQLError):
-            self.db.search("select * from txtai ; delete from sections")
-
-        self.assertSql("select", ";select id from txtai", "s.id")
-        self.assertSql("select", "select id from txtai;", "s.id")
-
-    def testStatementWhitespace(self):
-        """
-        Test insignificant whitespace around SQL tokens and a trailing semicolon is accepted.
-        """
-
-        self.assertSql("select", "select id from  txtai", "s.id")
-        self.assertSql("select", "select id from txtai; ", "s.id")
-        self.assertSql("select", "select id from txtai;\n", "s.id")
-        self.assertSql("select", " ; select id from txtai", "s.id")
 
     def testBracket(self):
         """
@@ -369,6 +553,38 @@ class TestSQL(unittest.TestCase):
         self.assertSql("select", "select distinct a/1 from txtai", "distinct json_extract(data, '$.a') / 1 as \"a / 1\"")
         self.assertSql("select", "select distinct(a/1) from txtai", "distinct(json_extract(data, '$.a') / 1) as \"distinct(a / 1)\"")
 
+    def testEscapedQuote(self):
+        """
+        Test escaped quotes in string literals
+        """
+
+        prefix = "select * from txtai "
+
+        # An escaped quote is part of a single string literal, not two adjacent literals
+        self.assertSql("where", prefix + "where a = 'it''s'", "json_extract(data, '$.a') = 'it''s'")
+        self.assertSql("where", prefix + "where a LIKE '%it''s%'", "json_extract(data, '$.a') LIKE '%it''s%'")
+        self.assertSql("where", prefix + "where a = 'a''''b' and b = 1", "json_extract(data, '$.a') = 'a''''b' and json_extract(data, '$.b') = 1")
+        self.assertSql("select", "select 'it''s' as a from txtai", "'it''s' as a")
+
+    def testEscapedQuotePlaceholder(self):
+        """
+        Test a placeholder written into a query is read as an escaped quote
+        """
+
+        prefix = "select * from txtai "
+
+        # The placeholder is unique per call, so a copy written into the query is left alone
+        self.assertSql("where", prefix + "where a = 'x__ESCAPEDQUOTE__y'", "json_extract(data, '$.a') = 'x__ESCAPEDQUOTE__y'")
+
+    def testExpressions(self):
+        """
+        Test custom expressions and uppercase columns are only resolved once
+        """
+
+        db = DatabaseFactory.create({"content": True, "expressions": [{"name": "textlength", "expression": "length(text)"}]})
+        query = db.sql("select id from txtai where not textlength > 5 and not ID = 1")
+        self.assertEqual(query["where"], "not length(text) > 5 and not s.ID = 1")
+
     def testGroupby(self):
         """
         Test group by clauses
@@ -392,7 +608,7 @@ class TestSQL(unittest.TestCase):
 
     def testIsSQL(self):
         """
-        Test SQL detection method.
+        Test SQL detection method
         """
 
         self.assertTrue(self.sql.issql("select text from txtai where id = 1"))
@@ -406,6 +622,17 @@ class TestSQL(unittest.TestCase):
         prefix = "select count(*) from txtai "
 
         self.assertSql("limit", prefix + "limit 100", "100")
+
+    def testMultipleStatements(self):
+        """
+        Test only the first statement is run
+        """
+
+        with self.assertRaises(SQLError):
+            self.db.search("select * from txtai ; delete from sections")
+
+        self.assertSql("select", ";select id from txtai", "s.id")
+        self.assertSql("select", "select id from txtai;", "s.id")
 
     def testOffset(self):
         """
@@ -429,6 +656,23 @@ class TestSQL(unittest.TestCase):
         self.assertSql("orderby", prefix + "order by id asc", "s.id asc")
         self.assertSql("orderby", prefix + "order by id desc", "s.id desc")
         self.assertSql("orderby", prefix + "order by id asc, text desc", "s.id asc, text desc")
+
+    def testOrderbyNulls(self):
+        """
+        Test order by nulls first/last modifiers
+        """
+
+        self.assertSql("orderby", "select text from txtai order by text nulls last", "text nulls last")
+        self.assertSql("orderby", "select text from txtai order by text nulls first", "text nulls first")
+        self.assertSql("orderby", "select text from txtai order by text desc nulls last", "text desc nulls last")
+        self.assertSql("orderby", "select text from txtai order by text asc nulls first", "text asc nulls first")
+        self.assertSql("orderby", "select text from txtai order by lower(text) nulls last", "lower(text) nulls last")
+
+        # Nulls modifiers are not column references, the query runs as typed
+        self.db.search("select text from txtai order by text nulls last")
+
+        # Select clauses don't have nulls modifiers, this is a column named nulls with an alias
+        self.assertSql("select", "select nulls first from txtai", "json_extract(data, '$.nulls') first")
 
     def testSelectBasic(self):
         """
@@ -473,6 +717,9 @@ class TestSQL(unittest.TestCase):
         self.assertSql("select", "select 'prefix' || id id from txtai", "'prefix' || s.id id")
         self.assertSql("select", "select 'prefix' || a a from txtai", "'prefix' || json_extract(data, '$.a') a")
         self.assertSql("select", "select a = 1 and b = 2 x from txtai", "json_extract(data, '$.a') = 1 and json_extract(data, '$.b') = 2 x")
+        self.assertSql("select", "select -a as neg_a from txtai", "- json_extract(data, '$.a') as neg_a")
+        self.assertSql("select", "select -a from txtai", "- json_extract(data, '$.a') as \"- a\"")
+        self.assertSql("select", "select -a, b as my_b from txtai", "- json_extract(data, '$.a') as \"- a\", json_extract(data, '$.b') as my_b")
 
     def testSimilar(self):
         """
@@ -499,8 +746,54 @@ class TestSQL(unittest.TestCase):
         self.assertSql("similar", prefix + 'where similar("don\'t stop")', [["don't stop"]])
         self.assertSql("similar", prefix + "where similar('say \"hi\"')", [['say "hi"']])
 
+        # Escaped quotes in single-quoted literals are unescaped
+        self.assertSql("similar", prefix + "where similar('don''t stop')", [["don't stop"]])
+        self.assertSql("similar", prefix + "where similar('don''t', 100, 'users'' index')", [["don't", "100", "users' index"]])
+        self.assertSql("similar", prefix + "where similar('a''''b') and similar(\"a''b\")", [["a''b"], ["a''b"]])
+
         self.assertSql("where", prefix + "where coalesce(similar('abc'), similar('abc'))", "coalesce(__SIMILAR__0, __SIMILAR__1)")
         self.assertSql("similar", prefix + "where coalesce(similar('abc'), similar('abc'))", [["abc"], ["abc"]])
+
+        self.assertSql("where", prefix + "where similar('')", "__SIMILAR__0")
+        self.assertSql("similar", prefix + "where similar('')", [[""]])
+
+    def testStatementWhitespace(self):
+        """
+        Test insignificant whitespace around SQL tokens and a trailing semicolon is accepted
+        """
+
+        self.assertSql("select", "select id from  txtai", "s.id")
+        self.assertSql("select", "select id from txtai; ", "s.id")
+        self.assertSql("select", "select id from txtai;\n", "s.id")
+        self.assertSql("select", " ; select id from txtai", "s.id")
+
+    def testUnicode(self):
+        """
+        Test names with non-ASCII characters
+        """
+
+        prefix = "select * from txtai "
+
+        # Columns
+        self.assertSql("select", "select größe from txtai", "json_extract(data, '$.größe') as \"größe\"")
+        self.assertSql("select", "select id, 标题 from txtai", "s.id, json_extract(data, '$.标题') as \"标题\"")
+        self.assertSql("select", "select max(größe) from txtai", "max(json_extract(data, '$.größe')) as \"max(größe)\"")
+        self.assertSql(
+            "where", prefix + "where größe >= 5 and 标题 = 'é'", "json_extract(data, '$.größe') >= 5 and json_extract(data, '$.标题') = 'é'"
+        )
+        self.assertSql("orderby", prefix + "order by größe desc", "json_extract(data, '$.größe') desc")
+
+        # Combining marks are part of the name
+        self.assertSql("where", prefix + "where हिन्दी = 1", "json_extract(data, '$.हिन्दी') = 1")
+
+        # Brackets, aliases and bind parameters
+        self.assertSql("select", "select [größe cm] from txtai", "json_extract(data, '$.größe cm') as \"größe cm\"")
+        self.assertSql("select", "select text as título from txtai", "text as título")
+        self.assertSql("orderby", "select text as título from txtai order by título", "título")
+        self.assertSql("where", prefix + "where a = :größe", "json_extract(data, '$.a') = :größe")
+
+        # Unquoted similar parameters
+        self.assertSql("similar", prefix + "where similar(größe, 5)", [["größe", "5"]])
 
     def testUnterminated(self):
         """
@@ -547,7 +840,7 @@ class TestSQL(unittest.TestCase):
 
     def testUpper(self):
         """
-        Test SQL statements are case insensitive.
+        Test SQL statements are case insensitive
         """
 
         self.assertSql("groupby", "SELECT * FROM TXTAI WHERE a = 1 GROUP BY id", "s.id")
@@ -585,6 +878,17 @@ class TestSQL(unittest.TestCase):
         self.assertSql("where", prefix + "where a=--1", "json_extract(data, '$.a') = - - 1")
         self.assertSql("select", "select a*-1 as x from txtai", "json_extract(data, '$.a') * - 1 as x")
 
+        # SQLite operators and keywords
+        self.assertSql("where", prefix + "where a == 1", "json_extract(data, '$.a') == 1")
+        self.assertSql("where", prefix + "where a==b and id == 1", "json_extract(data, '$.a') == json_extract(data, '$.b') and s.id == 1")
+        self.assertSql("where", prefix + "where a glob 'a*'", "json_extract(data, '$.a') glob 'a*'")
+        self.assertSql("where", prefix + "where a NOT GLOB 'a*'", "json_extract(data, '$.a') NOT GLOB 'a*'")
+        self.assertSql("where", prefix + "where a regexp 'a'", "json_extract(data, '$.a') regexp 'a'")
+        self.assertSql("where", prefix + "where a like 'a!%' escape '!'", "json_extract(data, '$.a') like 'a!%' escape '!'")
+        self.assertSql("where", prefix + "where a = 'A' collate nocase", "json_extract(data, '$.a') = 'A' collate nocase")
+        self.assertSql("where", prefix + "where a collate nocase = b", "json_extract(data, '$.a') collate nocase = json_extract(data, '$.b')")
+        self.assertSql("orderby", prefix + "order by a collate nocase desc", "json_extract(data, '$.a') collate nocase desc")
+
     def testWhereCompound(self):
         """
         Test compound where clauses
@@ -605,6 +909,11 @@ class TestSQL(unittest.TestCase):
         self.assertSql("where", prefix + "where (id = 1 AND id = 2) OR indexid = 3", "(s.id = 1 AND s.id = 2) OR s.indexid = 3")
         self.assertSql("where", prefix + "where f(id) = b(id)", "f(s.id) = b(s.id)")
         self.assertSql("where", prefix + "WHERE f(id)", "f(s.id)")
+        self.assertSql(
+            "where",
+            prefix + "where not active and text collate nocase",
+            "not json_extract(data, '$.active') and text collate nocase",
+        )
 
     def assertSql(self, clause, query, expected):
         """

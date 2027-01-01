@@ -38,6 +38,7 @@ class Terms:
 
     INSERT_TERM = "INSERT OR REPLACE INTO terms VALUES (?, ?, ?)"
     SELECT_TERMS = "SELECT ids, freqs FROM terms WHERE term = ?"
+    SELECT_ALL_TERMS = "SELECT term, ids, freqs FROM terms"
     WILDCARD_TERMS = "SELECT term FROM terms WHERE term LIKE ? ESCAPE '\\'"
 
     # Documents table
@@ -141,6 +142,52 @@ class Terms:
                 self.deletes.append(indexid)
                 deletes.add(indexid)
 
+    def tokens(self, ids):
+        """
+        Retrieves the tokens for each document id from the term index. Term frequencies are stored by term,
+        so this scans the index once to build the reverse lookup.
+
+        Args:
+            ids: document ids to retrieve tokens for
+
+        Returns:
+            list of token lists, one per matching index id
+        """
+
+        # Resolve document ids to the index ids that aren't already deleted
+        requested, deletes = set(ids), set(self.deletes)
+        indexids = {x for x, uid in enumerate(self.ids) if uid in requested and x not in deletes}
+        if not indexids:
+            return []
+
+        tokens = {}
+
+        # Read the terms from the database
+        if self.cursor:
+            # Flush cached terms so the scan below sees every term
+            self.index()
+
+            # Storage format is always little endian
+            dtype = ">i8" if sys.byteorder == "big" else "<i8"
+
+            # Mark the index ids to collect so each term's postings are checked with one lookup
+            lookup = np.zeros(len(self.ids), dtype=bool)
+            lookup[sorted(indexids)] = True
+
+            for term, uids, freqs in self.cursor.execute(Terms.SELECT_ALL_TERMS):
+                matches = lookup[np.frombuffer(uids, dtype=dtype)]
+                if matches.any():
+                    ids = np.frombuffer(uids, dtype=dtype)[matches]
+                    counts = np.frombuffer(freqs, dtype=dtype)[matches]
+                    for uid, count in zip(ids.tolist(), counts.tolist()):
+                        tokens.setdefault(uid, []).extend([term] * count)
+
+        # Index ids with no terms are still counted as documents
+        for indexid in indexids:
+            tokens.setdefault(indexid, [])
+
+        return list(tokens.values())
+
     def index(self):
         """
         Saves any remaining cached terms to the database.
@@ -183,15 +230,15 @@ class Terms:
         This is similar to the common terms query in Apache Lucene.
 
         Args:
-            terms: query terms
+            terms: query terms, documents that match a term starting with "-" are excluded
             limit: maximum results
 
         Returns:
             list of (id, score)
         """
 
-        # Nothing indexed - term database was never initialized (self.cursor is None)
-        if not self.ids:
+        # Nothing indexed - the term database was never initialized or every document is deleted
+        if not self.count():
             return []
 
         # Initialize scores array
@@ -199,7 +246,8 @@ class Terms:
 
         # Apply term expansion
         with self.lock:
-            terms = self.expand(terms)
+            terms, excludes = self.split(terms)
+            terms, excludes = self.expand(terms), [[self.expand([term]) for term in word] for word in excludes]
 
         # Debug logging for terms
         logger.debug(" ".join(["%s"] * len(terms)), *terms)
@@ -219,6 +267,10 @@ class Terms:
                     hasscores = True
                 else:
                     skipped[term] = freq
+
+        # Remove documents with excluded words. Adding common term scores to -inf can't restore them.
+        for word in excludes:
+            scores[functools.reduce(np.intersect1d, [self.matches(terms) for terms in word])] = -np.inf
 
         # Merge in common term scores and return top n matches
         return self.topn(scores, limit, hasscores, skipped)
@@ -445,6 +497,26 @@ class Terms:
 
         return uids, freqs
 
+    def split(self, terms):
+        """
+        Splits terms into included and excluded terms. Excluded terms start with "-", a backslash escapes the "-".
+
+        Args:
+            terms: list of terms
+
+        Returns:
+            (included terms, list of terms per excluded word)
+        """
+
+        includes, excludes = [], []
+        for term in terms:
+            if len(term) > 1 and term[0] == "-":
+                excludes.append(term[1:].split())
+            else:
+                includes.append(term[1:] if term.startswith("\\-") else term)
+
+        return includes, excludes
+
     def expand(self, terms):
         """
         Expands a list of terms using the following term expansion rules.
@@ -473,6 +545,20 @@ class Terms:
 
         return results
 
+    def matches(self, terms):
+        """
+        Finds documents with at least one of the input terms.
+
+        Args:
+            terms: list of terms
+
+        Returns:
+            array of index ids
+        """
+
+        uids = [self.weights(term)[0] for term in terms]
+        return np.concatenate([np.empty(0, dtype=np.int64)] + [x for x in uids if x is not None])
+
     @functools.lru_cache(maxsize=500)
     def weights(self, term):
         """
@@ -493,8 +579,14 @@ class Terms:
             weights = None
 
         if uids:
-            uids = np.frombuffer(uids, dtype=np.int64)
-            weights = self.score(np.frombuffer(freqs, dtype=np.int64), self.idf[term], lengths[uids]).astype(np.float32)
+            uids, freqs = np.frombuffer(uids, dtype=np.int64), np.frombuffer(freqs, dtype=np.int64)
+
+            # Deleted documents stay in the term frequency arrays, skip them so they don't count towards term weights
+            if self.deletes:
+                keep = ~np.isin(uids, self.deletes)
+                uids, freqs = uids[keep], freqs[keep]
+
+            weights = self.score(freqs, self.idf[term], lengths[uids]).astype(np.float32)
 
         return uids, weights
 
@@ -512,12 +604,21 @@ class Terms:
             topn scores
         """
 
+        # A nonpositive limit has no candidates
+        if limit <= 0:
+            return []
+
         # Calculate topn candidates to consider
         # Require at least one positive score, set topn to smaller of limit * 5 or number of scores
         topn = min(len(scores), limit * 5)
 
         # Get topn candidates, allows for score shifting when adding in common term scores
         matches = self.candidates(scores, topn)
+        if hasscores and skipped and 0 < topn < len(scores):
+            # The first partitioned candidate holds the cutoff score.
+            cutoff = scores[matches[0]]
+            if cutoff > 0 and np.count_nonzero(scores >= cutoff) > topn:
+                matches = np.flatnonzero(scores >= cutoff)
 
         if hasscores:
             # Only keep candidates that match the less common terms. Other candidates have a zero score and are

@@ -26,6 +26,14 @@ Install all dependencies.
 pip install txtai[all]
 ```
 
+### Agent
+
+Agent support. Install this extra to enable the [agent](../agent) module.
+
+```
+pip install txtai[agent]
+```
+
 ### ANN
 
 Additional ANN backends.
@@ -41,6 +49,16 @@ Serve txtai via a web API.
 ```
 pip install txtai[api]
 ```
+
+More granular extras are available for API components:
+
+- `api-server`: FastAPI server and response handling.
+- `api-cluster`: client support for querying embeddings shards with aiohttp.
+- `api-mcp`: MCP service support with FastMCP.
+
+For example, install `txtai[api-server]` for a standalone web API, or
+`txtai[api-server,api-mcp]` to also expose it as an MCP service. Add `api-cluster`
+when configuring embeddings shards. The existing `api` extra includes all three.
 
 ### Cloud
 
@@ -191,7 +209,7 @@ pip install txtai_minimal
 pip install txtai_minimal[default]
 ```
 
-Note that in order to use the `Embeddings` or `LLM` interface without `torch` requires either `llama.cpp`, `litellm` or `litert`.
+Note that in order to use the `Embeddings` or `LLM` interface without `torch` requires either `llama.cpp`, `litellm`, `litert` or `openai`.
 
 ## Run with containers
 

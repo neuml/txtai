@@ -186,7 +186,7 @@ class Clause:
                 # Number of query candidates
                 self.candidates = int(param)
 
-            elif (isinstance(param, str) and param.replace(".", "").isdigit()) or isinstance(param, float):
+            elif (isinstance(param, str) and param.replace(".", "", 1).isdigit()) or isinstance(param, float):
                 # Hybrid score weights
                 self.weights = float(param)
 

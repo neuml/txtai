@@ -3,7 +3,6 @@ External module
 """
 
 import os
-import types
 
 from ...util import Library, Resolver
 
@@ -61,7 +60,7 @@ class External(Vectors):
             # Resolve transform instance, if necessary
             transform = Resolver()(transform) if isinstance(transform, str) else transform
 
-            # Get function or callable instance
-            transform = transform if isinstance(transform, types.FunctionType) else transform()
+            # Create an instance of class references. Functions, methods and other callables are used as is.
+            transform = transform() if isinstance(transform, type) else transform
 
         return transform
