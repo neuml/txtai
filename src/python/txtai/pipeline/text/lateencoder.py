@@ -58,7 +58,7 @@ class LateEncoder(Pipeline):
         queries = [query] if isinstance(query, str) else query
 
         # Nonpositive limits and empty text have no matches
-        if not texts or (limit is not None and limit <= 0):
+        if len(texts) == 0 or (limit is not None and limit <= 0):
             return [] if isinstance(query, str) else [[] for _ in queries]
 
         # Encode text to vectors
