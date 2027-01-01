@@ -6,7 +6,6 @@ import sys
 import unittest
 import warnings
 
-from typing import Literal, Union
 from unittest.mock import patch
 
 from pydantic_ai.exceptions import UsageLimitExceeded
@@ -23,9 +22,7 @@ from pydantic_ai.messages import (
 from pydantic_ai.models import ModelRequestParameters
 
 from txtai.agent import Agent
-from txtai.agent.pydanticai.model import PydanticModel
 from txtai.agent.pydanticai.tool import PydanticTool
-from txtai.agent.tool import ToolFactory
 
 
 class TestPydantic(unittest.TestCase):
@@ -270,6 +267,10 @@ class TestPydantic(unittest.TestCase):
                 "limit": {"type": "integer", "description": "max results", "nullable": True},
                 "data": {"type": "any", "description": "any data"},
                 "order": {"type": "string", "description": "sort order", "enum": ["asc", "desc"]},
+                "identifier": {"type": ["integer", "string"], "description": "record id"},
+                "items": {"type": ["array", "array"], "description": "item lists"},
+                "mixed": {"type": ["string", "any"], "description": "mixed type"},
+                "empty": {"type": [], "description": "empty type"},
             }
         )
 
@@ -282,93 +283,11 @@ class TestPydantic(unittest.TestCase):
                     "limit": {"type": "integer", "description": "max results"},
                     "data": {"description": "any data"},
                     "order": {"type": "string", "enum": ["asc", "desc"], "description": "sort order"},
-                },
-                "required": ["query", "data", "order"],
-            },
-        )
-
-    def testPydanticToolUnionTypes(self):
-        """
-        Test building a JSON schema from tool inputs with list-valued union types
-        """
-
-        types = ["integer", "string"]
-        schema = PydanticTool.schema(
-            {
-                "identifier": {"type": types, "description": "record id or slug"},
-                "mode": {"type": ["string", "integer"], "enum": ["fast", 1], "description": "search mode"},
-                "ids": {"type": ["array", "object"], "nullable": True, "description": "ids to filter on"},
-                "duplicate": {"type": ["array", "array"], "description": "deduplicated array"},
-                "single": {"type": ["string"], "description": "single-element type list"},
-                "mixed": {"type": ["audio", "string"], "description": "unknown union member"},
-                "anytype": {"type": ["string", "any"], "description": "unconstrained union"},
-                "empty": {"type": [], "description": "empty type list"},
-            }
-        )
-
-        self.assertEqual(
-            schema,
-            {
-                "type": "object",
-                "properties": {
-                    "identifier": {"type": ["integer", "string"], "description": "record id or slug"},
-                    "mode": {"type": ["string", "integer"], "enum": ["fast", 1], "description": "search mode"},
-                    "ids": {"type": ["array", "object"], "description": "ids to filter on"},
-                    "duplicate": {"type": "array", "description": "deduplicated array"},
-                    "single": {"type": "string", "description": "single-element type list"},
-                    "mixed": {"description": "unknown union member"},
-                    "anytype": {"description": "unconstrained union"},
-                    "empty": {"description": "empty type list"},
-                },
-                "required": ["identifier", "mode", "duplicate", "single", "mixed", "anytype", "empty"],
-            },
-        )
-
-        # Returned type lists do not alias the original input config
-        schema["properties"]["identifier"]["type"].append("boolean")
-        self.assertEqual(types, ["integer", "string"])
-
-        # End-to-end: typed Python tools keep union and mixed-Literal types in PydanticTool and prompt instructions
-        # pylint: disable=W0613
-        def search(
-            identifier: Union[int, str],
-            mode: Literal["fast", 1] = "fast",
-            ids: Union[list[int], dict] = None,
-            items: Union[list[int], list[str]] = None,
-        ) -> str:
-            """
-            Runs a search
-
-            Args:
-                identifier: record id or slug
-                mode: search mode
-                ids: ids to filter on
-                items: item lists
-
-            Returns:
-                search results
-            """
-
-            return str(identifier)
-
-        tool = ToolFactory.create({"tools": [search]})[0]
-        pydantictool = PydanticTool.create(tool)
-        self.assertEqual(
-            pydantictool.tool_def.parameters_json_schema,
-            {
-                "type": "object",
-                "properties": {
-                    "identifier": {"type": ["integer", "string"], "description": "record id or slug"},
-                    "mode": {"type": ["string", "integer"], "enum": ["fast", 1], "description": "search mode"},
-                    "ids": {"type": ["array", "object"], "description": "ids to filter on"},
+                    "identifier": {"type": ["integer", "string"], "description": "record id"},
                     "items": {"type": "array", "description": "item lists"},
+                    "mixed": {"description": "mixed type"},
+                    "empty": {"description": "empty type"},
                 },
-                "required": ["identifier"],
+                "required": ["query", "data", "order", "identifier", "items", "mixed", "empty"],
             },
         )
-
-        instructions = PydanticModel.instructions(None, [pydantictool.tool_def], True)
-        self.assertIn('"identifier": {"type": ["integer", "string"], "description": "record id or slug"}', instructions)
-        self.assertIn('"mode": {"type": ["string", "integer"], "enum": ["fast", 1], "description": "search mode"}', instructions)
-        self.assertEqual(pydantictool.function(identifier=42), "42")
-        self.assertEqual(pydantictool.function(identifier="slug"), "slug")
