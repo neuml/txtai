@@ -181,6 +181,16 @@ class TestSimilarity(unittest.TestCase):
             self.assertEqual(similarity(queries[0], self.data, limit=limit), [])
             self.assertEqual(similarity(queries, self.data, limit=limit), [[], []])
 
+    def testLateEncoderNoTexts(self):
+        """
+        Test late-encoder similarity model returns empty results when there is no text to compare
+        """
+
+        similarity = Similarity("neuml/colbert-bert-tiny", lateencode=True)
+
+        self.assertEqual(similarity("Who won the lottery?", []), [])
+        self.assertEqual(similarity(["Who won the lottery?", "Where did an iceberg collapse?"], []), [[], []])
+
     def testLateEncoderPadding(self):
         """
         Test late-encoder scores don't change with data batch padding
