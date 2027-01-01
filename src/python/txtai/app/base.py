@@ -204,8 +204,9 @@ class Application:
                 # Create copy of config
                 config = config.copy()
 
-                # Resolve LLM
-                config["llm"] = self.function("llm")
+                # Resolve the default LLM when no model is configured
+                if "model" not in config and "llm" not in config:
+                    config["llm"] = self.function("llm")
 
                 # Resolve tools
                 for tool in config.get("tools", []):

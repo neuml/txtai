@@ -44,6 +44,37 @@ class TestApp(unittest.TestCase):
         app.index()
         self.assertEqual(app.search("hello")[0]["text"], "hello world")
 
+    def testAgentModels(self):
+        """
+        Test explicit agent models and shared application LLM selection offline
+        """
+
+        backend = "testapp.TestAgentBackend"
+        explicit = {"backend": backend, "model": {"path": "explicit"}}
+        legacy = {"backend": backend, "llm": "legacy"}
+        both = {"backend": backend, "model": "preferred", "llm": "ignored"}
+        default = {"backend": backend}
+
+        with patch("txtai.app.base.PipelineFactory.create") as create:
+            app = Application({"agent": {"explicit": explicit, "legacy": legacy, "both": both}})
+            create.assert_not_called()
+            self.assertEqual(app.agents["explicit"].process.model, {"path": "explicit"})
+            self.assertEqual(app.agents["legacy"].process.model, "legacy")
+            self.assertEqual(app.agents["both"].process.model, "preferred")
+
+            app = Application({"agent": {"default": default}})
+            create.assert_called_once_with({}, "llm")
+            self.assertIs(app.agents["default"].process.model, create.return_value)
+
+            create.reset_mock()
+            app = Application({"llm": {}, "agent": {"explicit": explicit, "first": default, "second": default}})
+            create.assert_called_once_with({}, "llm")
+            self.assertEqual(app.agents["explicit"].process.model, {"path": "explicit"})
+            self.assertIs(app.agents["first"].process.model, app.pipelines["llm"])
+            self.assertIs(app.agents["second"].process.model, app.pipelines["llm"])
+            self.assertEqual(legacy["llm"], "legacy")
+            self.assertEqual(explicit["model"], {"path": "explicit"})
+
     def testBuiltinFunction(self):
         """
         Test zero-argument builtin SQL functions with direct and application configuration
@@ -279,6 +310,14 @@ class TestApp(unittest.TestCase):
 
         # Test batch stream
         self.assertEqual(list(app.workflow("batchstream", generator())), list(range(10)))
+
+
+class TestAgentBackend:
+    """Custom backend for agent configuration tests."""
+
+    def __init__(self, model, tools):
+        self.model = model
+        self.tools = tools
 
 
 class TestPipeline(Pipeline):
