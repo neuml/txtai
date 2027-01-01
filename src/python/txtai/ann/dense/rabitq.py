@@ -166,23 +166,21 @@ class RabitQ(ANN):
 
     def efsearch(self, limit):
         """
-        Returns the hnsw search breadth. Deleted rows take slots in the native candidate list, so the breadth
-        is scaled by the ratio of stored rows to live rows and clamped to the stored row count. The configured value
-        is returned as is when no rows are deleted, when no live rows are left or when it isn't positive.
+        Returns the hnsw search breadth, scaled for deleted rows.
 
         Args:
             limit: maximum results
 
         Returns:
-            search breadth, None selects the native default
+            search breadth, or None for the native default
         """
 
         efsearch = self.setting("efsearch", None)
         live, stored = self.backend.num_points, self.backend.num_stored_points
 
-        # Nothing to scale without deleted rows or without live rows. Nonpositive values are passed to the native index unchanged.
+        # Return configured value if there are no deletions, no live rows or nonpositive input
         if live == stored or not live or (efsearch is not None and efsearch <= 0):
             return efsearch
 
-        # The native default is max(limit, 64). Integer arithmetic rounds up without converting large values to float.
+        # Scale max(efsearch or 64, limit) by stored / live, rounding up in integer math
         return min(stored, -(-max(efsearch or 64, limit) * stored // live))
