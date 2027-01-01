@@ -334,6 +334,20 @@ class TestTextractor(unittest.TestCase):
         html = "<html><body><article><p><span>Test1</span></p><p><span>Test2</span></p></article></body></html>"
         self.assertEqual(textractor(html), ["Test1", "Test2"])
 
+    def testHTMLBlockquoteFormatting(self):
+        """
+        Test links, code and emphasis in blockquotes are formatted
+        """
+
+        for html, expected in [
+            ("<p>See the <a href='link'>guide</a>, <b>then</b> run <code>make</code>.</p>", "> See the [guide](link), **then** run `make`."),
+            ("See the<a href='link'> guide</a> or <i>ask</i>.", "> See the [guide](link) or *ask*."),
+            ("<p>Test1</p><pre>Test2\nTest3</pre>", "> Test1\n> Test2\n> Test3"),
+        ]:
+            with self.subTest(html=html):
+                self.assertMarkdown(f"<blockquote>{html}</blockquote>", expected)
+                self.assertMarkdown(f"<article><p>Text</p><blockquote>{html}</blockquote></article>", f"Text\n\n{expected}")
+
     def testHTMLInlineSpacing(self):
         """
         Test whitespace between inline elements separates words
