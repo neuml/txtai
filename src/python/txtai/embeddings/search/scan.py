@@ -55,10 +55,11 @@ class Scan:
         # Group by index and run
         for index, iqueries in self.parse(queries, parameters).items():
             # Number of candidates per query. Queries without a candidates argument use the default.
-            if not default and any(not query.candidates for query in iqueries):
+            # An explicit nonpositive count is kept as 0 candidates rather than falling back to the default.
+            if not default and any(query.candidates is None for query in iqueries):
                 default = self.default(queries)
 
-            candidates = [query.candidates if query.candidates else default for query in iqueries]
+            candidates = [max(query.candidates, 0) if query.candidates is not None else default for query in iqueries]
 
             # Query weights to pass to batch search. Each query keeps its own weights, queries without weights use the default.
             weights = [query.weights if query.weights is not None else self.weights for query in iqueries]
@@ -67,10 +68,15 @@ class Scan:
             # Index to run query against
             index = index if index else self.index
 
-            # Run index searches with the largest number of candidates
-            for x, result in enumerate(self.search([query.text for query in iqueries], max(candidates), weights, index)):
-                # Save query id and results to later join to original query. Each query keeps its own number of candidates.
-                results[iqueries[x].uid] = (iqueries[x].qid, result[: candidates[x]])
+            # Run index searches with the largest number of candidates. A nonpositive count for every
+            # query in the group has no candidates to search for.
+            if max(candidates) > 0:
+                for x, result in enumerate(self.search([query.text for query in iqueries], max(candidates), weights, index)):
+                    # Save query id and results to later join to original query. Each query keeps its own number of candidates.
+                    results[iqueries[x].uid] = (iqueries[x].qid, result[: candidates[x]])
+            else:
+                for query in iqueries:
+                    results[query.uid] = (query.qid, [])
 
         # Sort by query uid and return results
         return [result for _, result in sorted(results.items())]
@@ -181,9 +187,18 @@ class Clause:
             params: query clause parameters
         """
 
+        # SQL tokenization splits a negative literal into a separate "-" token. Rejoin it with the
+        # number that follows so it parses as a signed value instead of an index named "-".
+        merged = []
         for param in params:
-            if (isinstance(param, str) and param.isdigit()) or isinstance(param, int):
-                # Number of query candidates
+            if merged and merged[-1] == "-" and isinstance(param, str) and param.replace(".", "", 1).isdigit():
+                merged[-1] += param
+            else:
+                merged.append(param)
+
+        for param in merged:
+            if (isinstance(param, str) and param.removeprefix("-").isdigit()) or isinstance(param, int):
+                # Number of query candidates. A negative count is a candidate count, not an index name.
                 self.candidates = int(param)
 
             elif (isinstance(param, str) and param.replace(".", "", 1).isdigit()) or isinstance(param, float):

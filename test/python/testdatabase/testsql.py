@@ -6,6 +6,7 @@ import unittest
 
 from txtai.database import DatabaseFactory, SQL, SQLError
 from txtai.database.sql import Aggregate
+from txtai.embeddings.search.scan import Scan
 
 
 class TestSQL(unittest.TestCase):
@@ -756,6 +757,26 @@ class TestSQL(unittest.TestCase):
 
         self.assertSql("where", prefix + "where similar('')", "__SIMILAR__0")
         self.assertSql("similar", prefix + "where similar('')", [[""]])
+
+    def testSimilarZeroCandidates(self):
+        """
+        Test similar functions with a nonpositive candidate count
+        """
+
+        def search(texts, limit, *_):
+            return [[(x, 1.0 - x / 10) for x in range(limit)] for _ in texts]
+
+        scan = Scan(search, limit=3, weights=None, index=None)
+
+        # An explicit candidate count of 0 returns no candidates, not the default limit
+        self.assertEqual(scan([{"similar": [["abc", "0"]]}], None), [(0, [])])
+
+        # A negative bound candidate count returns no candidates, even alongside a positive count
+        results = scan([{"similar": [["abc", ":candidates"], ["def", "2"]]}], [{"candidates": -1}])
+        self.assertEqual(results, [(0, []), (0, [(0, 1.0), (1, 0.9)])])
+
+        # A negative literal candidate count tokenizes as "-" and "1" and also returns no candidates
+        self.assertEqual(scan([{"similar": [["abc", "-", "1"]]}], None), [(0, [])])
 
     def testStatementWhitespace(self):
         """
