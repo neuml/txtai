@@ -69,11 +69,7 @@ class Data:
                 for column in data.columns:
                     columns[column] = list(data[column])
             else:
-                # Iterable dicts, consumed once so generators are not held as
-                # rows. A column first seen in a later row is backfilled with
-                # None for the rows before it, and a row missing a key gets
-                # None in that column, so later rows never shift into the
-                # wrong position.
+                # Iterable dicts
                 count = 0
                 for row in data:
                     for column in row.keys():
