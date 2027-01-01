@@ -141,6 +141,25 @@ class TestExternal(unittest.TestCase):
             embeddings = model.batchtransform([(None, x, None) for x in data])
             self.assertTrue(np.array_equal(embeddings, model.vectorize(data, "data")), config)
 
+    def testPrecomputedZeroVector(self):
+        """
+        Test zero precomputed vectors stay zero instead of normalizing to NaN
+        """
+
+        data = [np.zeros(2, dtype=np.float32), np.array([3.0, 4.0], dtype=np.float32)]
+
+        # Zero row must not become NaN, non-zero rows normalize as before
+        embeddings = self.model.batchtransform([(None, x, None) for x in data])
+        self.assertTrue(np.all(np.isfinite(embeddings)))
+        self.assertTrue(np.allclose(embeddings, [[0.0, 0.0], [0.6, 0.8]]))
+
+        # Single zero vector through the indexing path
+        self.assertTrue(np.allclose(self.model.vectorize([data[0]], "data"), [[0.0, 0.0]]))
+
+        # Direct 1D normalize: zero vector stays zero, non-zero is unit length
+        self.assertTrue(np.allclose(self.model.normalize(np.zeros(2, dtype=np.float32)), [0.0, 0.0]))
+        self.assertTrue(np.allclose(self.model.normalize(np.array([3.0, 4.0], dtype=np.float32)), [0.6, 0.8]))
+
     def testQuantizeSimilarity(self):
         """
         Test similarity with quantized vectors scores the same as search

@@ -551,10 +551,15 @@ class Vectors:
         """
 
         # Calculation is different for matrices vs vectors
+        # Guard against zero vectors, which would otherwise become NaNs
         if len(embeddings.shape) > 1:
-            embeddings /= np.linalg.norm(embeddings, axis=1)[:, np.newaxis]
+            norms = np.linalg.norm(embeddings, axis=1)[:, np.newaxis]
+            norms[norms == 0] = 1
+            embeddings /= norms
         else:
-            embeddings /= np.linalg.norm(embeddings)
+            norm = np.linalg.norm(embeddings)
+            if norm:
+                embeddings /= norm
 
         return embeddings
 
