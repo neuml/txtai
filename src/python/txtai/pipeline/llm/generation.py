@@ -182,10 +182,12 @@ class Generation:
             buffer += chunk
             text = self.cleanthink(buffer)
             if text != buffer:
-                break
-            prefix = buffer.lstrip()
-            if not any(marker.startswith(prefix) or prefix.startswith(marker) for marker in ("<think>", "<|")):
-                break
+                if text.strip():
+                    break
+            else:
+                prefix = buffer.lstrip()
+                if not any(marker.startswith(prefix) or prefix.startswith(marker) for marker in ("<think>", "<|")):
+                    break
 
         # Yield remaining tokens
         yield from text.lstrip()

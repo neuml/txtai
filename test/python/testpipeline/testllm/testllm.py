@@ -349,9 +349,12 @@ class TestLLM(unittest.TestCase):
         def execute2(*args, **kwargs):
             yield from "<|channel|>final<|message|>you"
 
+        def execute3(*args, **kwargs):
+            yield from ["<think>test</think>", "\n\n", "you"]
+
         model = LLM("hf-internal-testing/tiny-random-LlamaForCausalLM")
 
-        for method in [execute1, execute2]:
+        for method in [execute1, execute2, execute3]:
             # Override execute method
             model.generator.execute = method
             self.assertEqual("".join(model("Hello, how are", stripthink=True, stream=True)), "you")
