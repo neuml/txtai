@@ -112,6 +112,14 @@ class TestSummary(unittest.TestCase):
             + "with limited compute and people.",
         )
 
+    def testSummaryPunctuation(self):
+        """
+        Test that punctuation stays next to periods in summary output
+        """
+
+        for text in ("A U.S.-based firm", "At 9 a.m., we left.", "He said “stop.”", "At 9 a.m.?"):
+            self.assertEqual(self.summary.clean(text), text)
+
     def testSummaryShort(self):
         """
         Test that summarization is skipped
