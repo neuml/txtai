@@ -136,14 +136,8 @@ class ToolFactory:
         try:
             # Try to create using type hints - this fails when no annotations are available
             return ToolFactory.fromhints(target, config)
-        except TypeError:
+        except (TypeError, DocstringError):
             return ToolFactory.fromdocs(target, config)
-        except DocstringError:
-            # A configured description replaces a missing docstring. Arguments still need a description for the model to use them.
-            if config.get("description") and (config.get("inputs") or not inspect.signature(target).parameters):
-                return ToolFactory.fromdocs(target, config)
-
-            raise
 
     @staticmethod
     def istool(tool):
