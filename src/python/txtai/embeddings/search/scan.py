@@ -187,18 +187,9 @@ class Clause:
             params: query clause parameters
         """
 
-        # SQL tokenization splits a negative literal into a separate "-" token. Rejoin it with the
-        # number that follows so it parses as a signed value instead of an index named "-".
-        merged = []
         for param in params:
-            if merged and merged[-1] == "-" and isinstance(param, str) and param.replace(".", "", 1).isdigit():
-                merged[-1] += param
-            else:
-                merged.append(param)
-
-        for param in merged:
-            if (isinstance(param, str) and param.removeprefix("-").isdigit()) or isinstance(param, int):
-                # Number of query candidates. A negative count is a candidate count, not an index name.
+            if (isinstance(param, str) and param.isdigit()) or isinstance(param, int):
+                # Number of query candidates
                 self.candidates = int(param)
 
             elif (isinstance(param, str) and param.replace(".", "", 1).isdigit()) or isinstance(param, float):
