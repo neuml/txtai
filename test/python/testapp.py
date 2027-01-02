@@ -8,7 +8,7 @@ import types
 
 from concurrent.futures import ThreadPoolExecutor
 from threading import Event
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock, call, patch
 
 from txtai.app import Application
 from txtai.embeddings import Documents, Embeddings
@@ -43,6 +43,16 @@ class TestApp(unittest.TestCase):
 
         app.index()
         self.assertEqual(app.search("hello")[0]["text"], "hello world")
+
+    def testAgentModels(self):
+        """Test agent model configuration."""
+
+        app = Application.__new__(Application)
+        app.config = {"agent": {"model": {"model": "explicit"}, "legacy": {"llm": "legacy"}, "default": {}}}
+        with patch.object(app, "function") as function, patch("txtai.app.base.Agent") as agent:
+            app.createagents()
+            function.assert_called_once_with("llm")
+            self.assertEqual(agent.call_args_list, [call(model="explicit"), call(llm="legacy"), call(llm=function.return_value)])
 
     def testBuiltinFunction(self):
         """
