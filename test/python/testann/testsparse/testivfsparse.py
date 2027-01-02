@@ -174,6 +174,29 @@ class TestIVFSparse(SparseTest):
 
         ann.close()
 
+    def testIVFSparseExactBatches(self):
+        """
+        Test bounded exact scoring across uneven batches with deleted rows
+        """
+
+        data = csr_matrix([[1, 0], [0, 1], [-1, 0], [0, -1]], dtype=np.float32)
+        ann = SparseANNFactory.create({"backend": "ivfsparse"})
+        ann.index(data[:2])
+        ann.append(data[2:])
+        ann.delete([0])
+        queries = data[[0, 3, 2, 1, 0]]
+
+        # Fit two queries at a time and compare with independent scans
+        ann.maxscores = 8
+        expected = [ann.search(query, 4)[0] for query in queries]
+        with patch.object(ann, "topn", wraps=ann.topn) as topn:
+            self.assertEqual(ann.search(queries, 4), expected)
+            self.assertEqual([call.args[0].shape[0] for call in topn.call_args_list], [2, 2, 1])
+
+        ann.delete([1, 2, 3])
+        self.assertEqual(ann.search(queries, 4), [[]] * 5)
+        ann.close()
+
     def testIVFSparseMixedDtypes(self):
         """
         Test float32 and float64 queries after appending float64 rows
@@ -198,6 +221,8 @@ class TestIVFSparse(SparseTest):
 
         ann = SparseANNFactory.create({"backend": "ivfsparse"})
         ann.index(csr_matrix([[1, 0], [0, 1]], dtype=np.float32))
+        # Keep the per-query path when two score rows exceed the batch budget
+        ann.maxscores = 2
         queries = csr_matrix([[1, 0], [0, 1]] * 32, dtype=np.float32)
 
         with patch("os.cpu_count", return_value=1), patch("txtai.ann.sparse.ivfsparse.ThreadPool", side_effect=AssertionError("unexpected pool")):
