@@ -212,6 +212,18 @@ class TestApp(unittest.TestCase):
 
         self.assertEqual(calls, [("search", True), ("llm", False)] * 2 + [("search", True)])
 
+    def testRagDefaultSimilarity(self):
+        """
+        Test default RAG similarity with a shared configuration
+        """
+
+        config = {"embeddings": {"keyword": True, "content": True}, "rag": {"path": lambda prompts: prompts}}
+        apps = [Application(config), Application(config)]
+        self.assertNotIn("similarity", config["rag"])
+        for app in apps:
+            self.assertIs(app.pipelines["rag"].similarity.embeddings, app.embeddings)
+            app.embeddings.close()
+
     def testRagReranker(self):
         """
         Test a rag pipeline that uses the reranker pipeline as its similarity instance
@@ -236,6 +248,25 @@ class TestApp(unittest.TestCase):
         )
 
         self.assertIs(app.pipelines["rag"].similarity, app.pipelines["reranker"])
+
+    def testRagReusableConfig(self):
+        """
+        Test RAG pipeline references with a shared configuration
+        """
+
+        config = {
+            "testapp.TestPipeline": {"application": None},
+            "testapp.TestStream": None,
+            "rag": {"path": "testapp.TestPipeline", "similarity": "testapp.TestStream"},
+        }
+        first, second = Application(config), Application(config)
+
+        self.assertEqual(config["rag"], {"path": "testapp.TestPipeline", "similarity": "testapp.TestStream"})
+        for app in (first, second):
+            self.assertIs(app.pipelines["rag"].model, app.pipelines["testapp.TestPipeline"])
+            self.assertIs(app.pipelines["rag"].similarity, app.pipelines["testapp.TestStream"])
+        self.assertIsNot(first.pipelines["rag"].model, second.pipelines["rag"].model)
+        self.assertIsNot(first.pipelines["rag"].similarity, second.pipelines["rag"].similarity)
 
     def testReindexAutoId(self):
         """

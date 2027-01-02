@@ -119,7 +119,8 @@ class Application:
         # Create pipelines
         for pipeline in pipelines:
             if pipeline in self.config:
-                config = self.config[pipeline] if self.config[pipeline] else {}
+                # Resolve pipeline options without changing the input configuration
+                config = self.config[pipeline].copy() if self.config[pipeline] else {}
 
                 # Add application reference, if requested
                 if "application" in config:
@@ -251,7 +252,7 @@ class Application:
             pipeline = self.pipelines.get(key)
             config = self.config.get(key)
 
-            if pipeline and config is not None and config["similarity"] is None:
+            if pipeline and config is not None and config.get("similarity") is None:
                 pipeline.similarity = LockedEmbeddings(self.embeddings, self.lock)
 
         # Attach embeddings to reranker
