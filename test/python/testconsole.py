@@ -183,6 +183,24 @@ class TestConsole(unittest.TestCase):
         self.command(f".load {self.apppath}")
         self.assertIn("echo", self.command(".workflow test echo"))
 
+    def testWorkflowPaths(self):
+        """
+        Test .workflow command with Windows paths and escapes
+        """
+
+        self.command(f".load {self.apppath}")
+
+        # Unquoted Windows paths use forward slashes
+        self.assertIn("'C:/docs/#1/report.txt'", self.command(r".workflow test C:\docs\#1\report.txt"))
+
+        # Quoted text is unchanged
+        self.assertIn(r"'C:\\my docs\\a.txt'", self.command(r'.workflow test "C:\my docs\a.txt"'))
+        self.assertIn(r"'see C:\\docs\\a.txt'", self.command(r".workflow test 'see C:\docs\a.txt'"))
+
+        # Escapes still work
+        self.assertIn("'/my docs/a.txt'", self.command(r".workflow test /my\ docs/a.txt"))
+        self.assertIn("""'say "hi"'""", self.command(r'.workflow test "say \"hi\""'))
+
     def command(self, command, console=None):
         """
         Runs a console command.

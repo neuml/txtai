@@ -3,6 +3,7 @@ Console module
 """
 
 import os
+import re
 import shlex
 
 from cmd import Cmd
@@ -204,6 +205,10 @@ class Console(Cmd):
         Args:
             command: command line
         """
+
+        # Use forward slashes in unquoted Windows paths (C:\dir\file). Quoted text and other escapes are matched first and kept.
+        pattern = r"""("(?:\\.|[^"\\])*"|'[^']*'|\\.)|(?<!\S)[A-Za-z]:\\\S*"""
+        command = re.sub(pattern, lambda x: x[1] or x[0].replace("\\", "/"), command)
 
         command = shlex.split(command)
         if isinstance(self.app, Application):
