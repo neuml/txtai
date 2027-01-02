@@ -347,9 +347,8 @@ class Embeddings:
         # Get vector model
         model = self.findmodel(index)
 
-        # Keyword indexes have no vector model to transform documents with
         if not model:
-            raise ValueError("Transform requires a vector model, keyword indexes do not support transform, similarity or explain")
+            raise ValueError("No vector model is available for embeddings vector transform")
 
         # Convert documents into embeddings
         embeddings = model.batchtransform(Stream(self)(documents), category)

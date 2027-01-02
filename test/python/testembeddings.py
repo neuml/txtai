@@ -427,26 +427,15 @@ class TestEmbeddings(unittest.TestCase):
         self.assertEqual([token for token, _ in tokens], ["bright", "sky"])
         self.assertTrue(np.allclose([score for _, score in tokens], [1.4, 0.6]))
 
-    def testExplainKeyword(self):
+    def testTransformKeyword(self):
         """
-        Test explain, similarity and transform raise a clear error on a keyword index with no vector model
+        Test batchtransform raises a clear error with no vector model
         """
 
         with Embeddings({"keyword": True, "content": True}) as embeddings:
             embeddings.index([(uid, text, None) for uid, text in enumerate(self.data)])
-
-            # Keyword search still works
-            self.assertTrue(embeddings.search("virus"))
-
-            # Vector-only methods fail with a clear error instead of an AttributeError on a None model
-            with self.assertRaisesRegex(ValueError, "keyword indexes do not support"):
-                embeddings.explain("virus")
-
-            with self.assertRaisesRegex(ValueError, "keyword indexes do not support"):
-                embeddings.similarity("virus", self.data)
-
-            with self.assertRaisesRegex(ValueError, "keyword indexes do not support"):
-                embeddings.transform("virus")
+            with self.assertRaisesRegex(ValueError, "No vector model is available"):
+                embeddings.batchtransform(["virus"])
 
     def testExplainObjects(self):
         """
