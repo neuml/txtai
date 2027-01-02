@@ -122,6 +122,16 @@ class TestSQL(unittest.TestCase):
         results = [{"n": 2, "a": 100.0}, {"n": 8, "a": 10.0}]
         self.assertEqual(aggregate(query, results), [{"n": 10, "a": 28.0}])
 
+    def testAggregateGroupConcat(self):
+        """
+        Test Aggregate combines partial GROUP_CONCAT results with the default separator
+        """
+
+        aggregate = Aggregate()
+        query = "select group_concat(text) as all_text from txtai"
+        results = [{"all_text": "virus one"}, {"all_text": "virus two"}]
+        self.assertEqual(aggregate(query, results), [{"all_text": "virus one,virus two"}])
+
     def testAggregateDefaultSortNull(self):
         """
         Test default score ordering keeps NULLs last and preserves equal-score order

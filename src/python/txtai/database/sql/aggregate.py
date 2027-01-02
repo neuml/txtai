@@ -114,6 +114,8 @@ class Aggregate(SQL):
                 aggregates[column] = partial(min, key=self.sortkey)
             elif name.startswith("avg("):
                 aggregates[column] = self.avg
+            elif name.startswith("group_concat("):
+                aggregates[column] = ",".join
 
         return aggregates
 
