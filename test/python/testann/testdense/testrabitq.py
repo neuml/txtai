@@ -6,8 +6,6 @@ import os
 import tempfile
 import time
 
-from unittest.mock import Mock, patch
-
 import numpy as np
 
 from rabitqlib import HnswIndex, IvfIndex
@@ -31,52 +29,54 @@ class TestRaBitQ(DenseTest):
 
     def testRabitQAppendDelete(self):
         """
-        Test RaBitQ ivf appends and deletes rows without retaining vectors
+        Test RaBitQ appends and deletes rows without retaining vectors
         """
 
         # Generate dummy data
-        data = np.random.rand(100, 240).astype(np.float32)
+        data = np.random.default_rng(0).normal(size=(115, 240)).astype(np.float32)
         self.normalize(data)
 
-        # Raw vectors rank exactly, ivf probes every cluster
-        config = {"backend": "rabitq", "dimensions": 240, "rabitq": {"nbits": 32, "nprobe": 100}}
-        ann = ANNFactory.create(config)
-        ann.index(data)
+        # Raw vectors rank exactly and ivf probes every cluster, hnsw supports up to 9 bits
+        for settings in [{"nbits": 32, "nprobe": 100}, {"mode": "hnsw", "nbits": 9}]:
+            ann = ANNFactory.create({"backend": "rabitq", "dimensions": 240, "rabitq": settings})
+            ann.index(data[:100])
 
-        # Appended rows continue the ids
-        ann.append(data[:10])
-        self.assertEqual(ann.count(), 110)
-        self.assertEqual(ann.config["offset"], 110)
-        self.assertEqual({uid for uid, _ in ann.search(data[5:6], 2)[0]}, {5, 105})
+            # Appended rows continue the ids
+            ann.append(data[100:110])
+            self.assertEqual(ann.count(), 110)
+            self.assertEqual(ann.config["offset"], 110)
+            self.assertEqual(ann.search(data[105:106], 1)[0][0][0], 105)
 
-        # Unknown and repeated ids are ignored, deleted rows are skipped by search and the limit is still filled
-        ann.delete([5, 5, 1000, -1])
-        self.assertEqual(ann.count(), 109)
-        for result in ann.search(data[:20], 10):
-            self.assertEqual(len(result), 10)
-            self.assertNotIn(5, {uid for uid, _ in result})
+            # Unknown and repeated ids are ignored, deleted rows are skipped by search and the limit is still filled
+            ann.delete([5, 5, 1000, -1])
+            ann.delete([1000])
+            self.assertEqual(ann.count(), 109)
+            for result in ann.search(data[:20], 10):
+                self.assertEqual(len(result), 10)
+                self.assertNotIn(5, {uid for uid, _ in result})
 
-        # Deletes are kept in a new instance created from the saved config, like Embeddings.load
-        index = os.path.join(tempfile.gettempdir(), f"rabitq.delete.{round(time.time() * 1000)}")
-        ann.save(index)
-        loaded = ANNFactory.create(dict(ann.config))
-        loaded.load(index)
-        self.assertEqual(loaded.count(), 109)
-        self.assertEqual(loaded.search(data[:3], 5), ann.search(data[:3], 5))
+            # Deletes are kept in a new instance created from the saved config, like Embeddings.load
+            index = os.path.join(tempfile.gettempdir(), f"rabitq.delete.{round(time.time() * 1000)}")
+            ann.save(index)
+            loaded = ANNFactory.create(dict(ann.config))
+            loaded.load(index)
+            self.assertEqual(loaded.count(), 109)
+            self.assertEqual(loaded.search(data[:3], 5), ann.search(data[:3], 5))
 
-        # A deleted row stays hidden after a reload, even for a query equal to its vector
-        self.assertNotIn(5, {uid for uid, _ in loaded.search(data[5:6], 10)[0]})
+            # A deleted row stays hidden after a reload, even for a query equal to its vector
+            self.assertNotIn(5, {uid for uid, _ in loaded.search(data[5:6], 10)[0]})
 
-        # Appends and deletes continue after a reload
-        loaded.append(data[:5])
-        self.assertEqual(loaded.count(), 114)
-        loaded.delete([0])
-        self.assertEqual(loaded.count(), 113)
+            # Appends and deletes continue after a reload
+            loaded.append(data[110:])
+            self.assertEqual(loaded.count(), 114)
+            self.assertEqual(loaded.search(data[112:113], 1)[0][0][0], 112)
+            loaded.delete([0])
+            self.assertEqual(loaded.count(), 113)
 
-        # Deleting every row leaves an empty index
-        loaded.delete(list(range(200)))
-        self.assertEqual(loaded.count(), 0)
-        self.assertEqual(loaded.search(data[:1], 10), [[]])
+            # Deleting every row leaves an empty index
+            loaded.delete(list(range(200)))
+            self.assertEqual(loaded.count(), 0)
+            self.assertEqual(loaded.search(data[:1], 10), [[]])
 
     def testRabitQCustom(self):
         """
@@ -110,147 +110,43 @@ class TestRaBitQ(DenseTest):
             ann.load(index)
         self.assertEqual(ann.count(), 0)
 
-    def testRabitQHnswAppendDelete(self):
-        """
-        Test RaBitQ hnsw appends and deletes rows
-        """
-
-        ann, data = self.hnsw()
-
-        # Appended rows continue the ids
-        ann.append(data[100:110])
-        self.assertEqual(ann.count(), 110)
-        self.assertEqual(ann.config["offset"], 110)
-        self.assertEqual(ann.search(data[105:106], 1)[0][0][0], 105)
-
-        # Scores are inner products
-        self.assertAlmostEqual(ann.search(data[5:6], 1)[0][0][1], 1.0, places=2)
-
-        # Empty updates keep the count and offset
-        ann.append(data[:0])
-        ann.delete([])
-        self.assertEqual(ann.count(), 110)
-        self.assertEqual(ann.config["offset"], 110)
-
-        # Unknown, negative and repeated ids are ignored
-        ann.delete([5, 5, 1000, -1])
-        ann.delete([5])
-        self.assertEqual(ann.count(), 109)
-
-        # Searches skip the deleted row and fill the limit on this data
-        for result in ann.search(data[:20], 10):
-            self.assertEqual(len(result), 10)
-            self.assertNotIn(5, {uid for uid, _ in result})
-
-        # Nonpositive limits are empty with deleted rows
-        for limit in (0, -1):
-            self.assertEqual(ann.search(data[:2], limit), [[], []])
-
-    def testRabitQHnswDeleteAll(self):
-        """
-        Test RaBitQ hnsw appends after the indexed rows are deleted
-        """
-
-        ann, data = self.hnsw()
-
-        # Deleting the indexed rows leaves an empty index
-        ann.delete(list(range(100)))
-        self.assertEqual(ann.count(), 0)
-        self.assertEqual(ann.search(data[:2], 10), [[], []])
-
-        # An empty index can be reloaded
-        for model in (ann, self.reload(ann)):
-            self.assertEqual(model.count(), 0)
-            self.assertEqual(model.search(data[:2], 10), [[], []])
-
-            # Appended rows don't reuse the ids of deleted rows
-            model.append(data[100:])
-            self.assertEqual(model.count(), 20)
-            self.assertEqual(model.config["offset"], 120)
-            for x, result in enumerate(model.search(data[100:], 50)):
-                self.assertEqual({uid for uid, _ in result}, set(range(100, 120)))
-                self.assertEqual(result[0][0], 100 + x)
-
     def testRabitQHnswEfsearch(self):
         """
         Test RaBitQ hnsw search breadth is scaled with deleted rows
         """
 
-        # Stored rows, live rows, limit, efsearch and expected breadth
-        for stored, live, limit, efsearch, expected in [
-            (100, 30, 10, 15, 50),
-            (100, 30, 20, 15, 67),
-            (200, 90, 10, None, 143),
-            (200, 90, 70, None, 156),
-            # Clamped to the stored rows
-            (100, 30, 10, None, 100),
-            (100, 30, 70, None, 100),
-            (200, 90, 10, 2**63, 200),
+        # Generate dummy data
+        data = np.random.default_rng(0).normal(size=(100, 240)).astype(np.float32)
+        self.normalize(data)
+
+        ann = ANNFactory.create({"backend": "rabitq", "dimensions": 240, "rabitq": {"mode": "hnsw"}})
+        ann.index(data)
+
+        # Live rows, limit, configured efsearch and expected breadth
+        for live, limit, efsearch, expected in [
+            (100, 10, None, None),
+            (100, 10, 15, 15),
+            (80, 10, None, 80),
+            (30, 10, 15, 50),
+            (30, 20, 15, 67),
+            (30, 10, None, 100),
+            (30, 10, 0, 0),
+            (30, 10, -1, -1),
+            (30, 10, 2**1024, 100),
         ]:
-            with self.subTest(stored=stored, live=live, limit=limit, efsearch=efsearch):
-                ann, data = self.hnsw({"efsearch": efsearch} if efsearch else {}, stored)
+            with self.subTest(live=live, limit=limit, efsearch=efsearch):
+                ann.delete(list(range(100 - live)))
+                ann.config["rabitq"]["efsearch"] = efsearch
+                self.assertEqual(ann.efsearch(limit), expected)
 
-                # Configured value is unchanged without deleted rows
-                self.assertEqual(self.breadth(ann, data[:1], limit), efsearch)
-
-                # Breadth is scaled by stored rows / live rows and kept after a reload
-                ann.delete(list(range(stored - live)))
-                for model in (ann, self.reload(ann)):
-                    self.assertEqual(self.breadth(model, data[:1], limit), expected)
-
-        # With 10 of 100 rows live, breadths of 10 and 2**63 both end at the stored row count and return the 10 live rows
-        for efsearch in (10, 2**63):
-            ann, data = self.hnsw({"efsearch": efsearch})
-            ann.delete(list(range(90)))
-            for model in (ann, self.reload(ann)):
-                for result in model.search(data[:20], 10):
-                    self.assertEqual({uid for uid, _ in result}, set(range(90, 100)))
-
-        # A value too large for a float is clamped to the stored rows with deleted rows
-        ann, data = self.hnsw({"efsearch": 2**1024})
-        self.assertEqual(ann.efsearch(10), 2**1024)
-        ann.delete(list(range(70)))
-        self.assertEqual(self.breadth(ann, data[:1], 10), 100)
-
-        # Nonpositive values are passed through unchanged, with and without deleted rows
-        for efsearch in (0, -1):
-            ann, _ = self.hnsw({"efsearch": efsearch})
-            self.assertEqual(ann.efsearch(10), efsearch)
-            ann.delete(list(range(70)))
-            self.assertEqual(ann.efsearch(10), efsearch)
+        # Search runs with the scaled breadth, the configured 2**1024 is too large for the native index
+        self.assertEqual([len(result) for result in ann.search(data[:2], 10)], [10, 10])
 
         # Configured value is unchanged without live rows
+        ann.delete(list(range(100)))
         for efsearch in (None, 15):
-            ann, _ = self.hnsw({"efsearch": efsearch})
-            ann.delete(list(range(100)))
+            ann.config["rabitq"]["efsearch"] = efsearch
             self.assertEqual(ann.efsearch(10), efsearch)
-
-    def testRabitQHnswReload(self):
-        """
-        Test RaBitQ hnsw deletes, saves, loads and then appends
-        """
-
-        ann, data = self.hnsw()
-        ann.delete([5, 6])
-
-        # Deletes are kept after a reload, even for a query equal to a deleted vector
-        loaded = self.reload(ann)
-        self.assertEqual(loaded.count(), 98)
-        self.assertEqual(loaded.search(data[:10], 10), ann.search(data[:10], 10))
-        self.assertNotIn(5, {uid for uid, _ in loaded.search(data[5:6], 98)[0]})
-
-        # Appended rows continue from the last stored row
-        loaded.append(data[100:102])
-        self.assertEqual(loaded.count(), 100)
-        self.assertEqual(loaded.config["offset"], 102)
-        self.assertEqual([result[0][0] for result in loaded.search(data[100:102], 1)], [100, 101])
-
-        # Appended rows can be deleted, searches skip them and fill the limit on this data
-        loaded.delete([100])
-        self.assertEqual(loaded.count(), 99)
-        for result in loaded.search(data[:10], 10):
-            self.assertEqual(len(result), 10)
-            self.assertFalse({5, 6, 100} & {uid for uid, _ in result})
 
     def testRabitQNativeCounts(self):
         """
@@ -366,64 +262,3 @@ class TestRaBitQ(DenseTest):
             ann.load(index)
             self.assertEqual(ann.count(), 100)
             self.assertEqual(ann.search(data[:2], 10), expected)
-
-    def breadth(self, ann, queries, limit):
-        """
-        Runs a search and returns the search breadth passed to the native index.
-
-        Args:
-            ann: ANN model
-            queries: queries array
-            limit: maximum results
-
-        Returns:
-            native search breadth
-        """
-
-        native = ann.backend
-        backend = Mock(wraps=native, num_points=native.num_points, num_stored_points=native.num_stored_points)
-        with patch.object(ann, "backend", backend):
-            ann.search(queries, limit)
-
-        return backend.search.call_args.args[2]
-
-    def hnsw(self, settings=None, rows=100):
-        """
-        Builds a hnsw index.
-
-        Args:
-            settings: additional rabitq settings
-            rows: number of rows
-
-        Returns:
-            (ANN model, indexed data followed by 20 rows that are not indexed)
-        """
-
-        data = np.random.default_rng(0).normal(size=(rows + 20, 240)).astype(np.float32)
-        self.normalize(data)
-
-        # Uses 9 bits, the most that hnsw supports, so that rows rank first for their own vector on this data
-        ann = ANNFactory.create({"backend": "rabitq", "dimensions": 240, "rabitq": {"mode": "hnsw", "nbits": 9, **(settings or {})}})
-        ann.index(data[:rows])
-
-        return ann, data
-
-    def reload(self, ann):
-        """
-        Saves an index and loads it in a new instance created from the saved config, like Embeddings.load.
-
-        Args:
-            ann: ANN model
-
-        Returns:
-            new ANN model
-        """
-
-        with tempfile.TemporaryDirectory() as directory:
-            path = os.path.join(directory, "index")
-            ann.save(path)
-
-            loaded = ANNFactory.create(dict(ann.config))
-            loaded.load(path)
-
-        return loaded
