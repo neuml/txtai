@@ -6,8 +6,10 @@ import sys
 import unittest
 import warnings
 
+from enum import Enum
 from unittest.mock import patch
 
+from pydantic import BaseModel
 from pydantic_ai.exceptions import UsageLimitExceeded
 from pydantic_ai.messages import (
     ModelRequest,
@@ -179,6 +181,34 @@ class TestPydantic(unittest.TestCase):
         # Plain text answers are sent back to the LLM with validation feedback
         self.assertEqual(messages[1][2], {"role": "assistant", "content": "Five"})
         self.assertEqual(messages[1][3]["role"], "user")
+
+    def testPydanticOutputNested(self):
+        """
+        Test nested output types are described in the system prompt
+        """
+
+        class Status(Enum):
+            """
+            Ticket status
+            """
+
+            OPEN = "open"
+
+        class Ticket(BaseModel):
+            """
+            Support ticket
+            """
+
+            status: Status
+
+        agent = Agent(backend="pydantic", llm="hf-internal-testing/tiny-random-LlamaForCausalLM", max_steps=1, output_type=Ticket)
+
+        messages = []
+        response = 'Action:\n{"name": "final_result", "arguments": {"status": "open"}}'
+        agent.process.model.llm = lambda inputs, **kwargs: messages.append(inputs) or response
+
+        self.assertEqual(agent("Read the ticket"), Ticket(status=Status.OPEN))
+        self.assertIn('$defs: {"Status": {', messages[0][0]["content"])
 
     def testPydanticSteps(self):
         """

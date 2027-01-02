@@ -4,6 +4,8 @@ Tool module
 
 from pydantic_ai import Tool
 
+from ..tool import MCPTool
+
 
 class PydanticTool:
     """
@@ -25,12 +27,15 @@ class PydanticTool:
             Pydantic AI tool
         """
 
+        # Keep the complete MCP schema so local references can resolve against its root $defs.
+        schema = tool.inputschema if isinstance(tool, MCPTool) else PydanticTool.schema(tool.inputs)
+
         # pylint: disable=W0108
         return Tool.from_schema(
             lambda **kwargs: tool(**kwargs),
             name=tool.name,
             description=tool.description,
-            json_schema=PydanticTool.schema(tool.inputs),
+            json_schema=schema,
         )
 
     @staticmethod
