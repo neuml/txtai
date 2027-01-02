@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 import numpy as np
 
-from scipy.sparse import csr_matrix
+from scipy.sparse import csr_array, csr_matrix
 from sklearn.cluster import MiniBatchKMeans
 
 from txtai.ann import SparseANNFactory
@@ -108,6 +108,25 @@ class TestIVFSparse(SparseTest):
         self.assertEqual(ann.centroids.format, "csr")
         self.assertEqual(ann.centroids.shape, (2, 3))
         ann.close()
+
+    def testIVFSparseCSRQueries(self):
+        """
+        Test sparse array queries stay two-dimensional during exact and approximate search
+        """
+
+        data = csr_matrix([[2, 0], [0, 4], [1, 2]], dtype=np.float32)
+        queries = csr_array([[2, 0], [0, 1]], dtype=np.float64)
+
+        for clusters in (1, 2):
+            with self.subTest(clusters=clusters):
+                ann = SparseANNFactory.create({"backend": "ivfsparse", "ivfsparse": {"nlist": clusters, "nprobe": clusters}})
+                ann.index(data)
+                ann.delete([2])
+                self.assertEqual(ann.search(queries, 2), [[(0, 4.0), (1, 0.0)], [(1, 4.0), (0, 0.0)]])
+                if clusters == 1:
+                    self.assertEqual(ann.search(queries[0], 1), [[(0, 4.0)]])
+                    self.assertEqual(ann.search(queries[0], 0), [[]])
+                ann.close()
 
     def testIVFSparseDeleteArray(self):
         """
