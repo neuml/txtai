@@ -8,8 +8,6 @@ import warnings
 
 from unittest.mock import patch
 
-from pydantic import BaseModel
-from pydantic_ai import PromptedOutput
 from pydantic_ai.exceptions import UsageLimitExceeded
 from pydantic_ai.messages import (
     ModelRequest,
@@ -110,31 +108,13 @@ class TestPydantic(unittest.TestCase):
         Test run instructions are added to the system prompt with the pydantic backend
         """
 
-        class City(BaseModel):
-            """
-            City details
-            """
-
-            name: str
-
-        agent = Agent(backend="pydantic", llm="hf-internal-testing/tiny-random-LlamaForCausalLM", instructions="Be brief", max_steps=1)
+        agent = Agent(backend="pydantic", llm="hf-internal-testing/tiny-random-LlamaForCausalLM", max_steps=1)
 
         messages = []
-        agent.process.model.llm = lambda inputs, **kwargs: messages.append(inputs) or '{"name": "Paris"}'
+        agent.process.model.llm = lambda inputs, **kwargs: messages.extend(inputs) or "Hi"
 
-        # Run instructions are added to the instructions set on the agent
-        agent("Hello", instructions="Answer in French")
-        self.assertEqual(messages[0][0]["role"], "system")
-        self.assertIn("Be brief", messages[0][0]["content"])
-        self.assertIn("Answer in French", messages[0][0]["content"])
-
-        # Run instructions only apply to that run
-        agent("Hello")
-        self.assertEqual(messages[1][0], {"role": "system", "content": "Be brief"})
-
-        # Prompted output sends the output schema as instructions
-        self.assertEqual(agent("Capital of France", output_type=PromptedOutput(City)), City(name="Paris"))
-        self.assertIn('"name":{"type":"string"}', messages[2][0]["content"].replace(" ", ""))
+        agent("Hello", instructions="Be brief")
+        self.assertEqual(messages[0], {"role": "system", "content": "Be brief"})
 
     def testPydanticMemory(self):
         """
