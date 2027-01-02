@@ -51,6 +51,35 @@ class TestTokenizer(unittest.TestCase):
         self.assertEqual(tokenizer("किताब"), ["कित", "िता", "ताब"])
         self.assertEqual(tokenizer("\u0301-cafe\u0301,tea"), ["caf", "afe", "fe\u0301", "tea"])
 
+    def testNgramFormatJoiners(self):
+        """
+        Test that ZWNJ and ZWJ stay within ngram words while stripping outer and isolated joiners
+        """
+
+        tokenizer = Tokenizer(ngrams=3)
+
+        # Persian ZWNJ words retain internal joiners and produce non-empty trigrams
+        words = ["می\u200cروم", "کتاب\u200cها", "برنامه\u200cنویسی", "آن\u200cها", "می\u200cشد", "می\u200cزد", "بی\u200cجا"]
+        self.assertEqual(list(tokenizer.ngramwords(" ".join(words))), words)
+        for word in words:
+            trigrams = tokenizer(word)
+            self.assertTrue(trigrams)
+            self.assertEqual(trigrams, [word[x : x + 3] for x in range(len(word) - 2)])
+
+        # Consecutive internal joiners stay joined; leading, trailing, isolated, and punctuation-adjacent joiners strip cleanly
+        self.assertEqual(list(tokenizer.ngramwords("می\u200c\u200cشود")), ["می\u200c\u200cشود"])
+        self.assertEqual(tokenizer("می\u200c\u200cشود"), ["می\u200c", "ی\u200c\u200c", "\u200c\u200cش", "\u200cشو", "شود"])
+        self.assertEqual(list(tokenizer.ngramwords("\u200cسلام\u200c")), ["سلام"])
+        self.assertEqual(list(tokenizer.ngramwords("سلام\u200c دنیا")), ["سلام", "دنیا"])
+        self.assertEqual(list(tokenizer.ngramwords("سلام\u200c-دنیا")), ["سلام", "دنیا"])
+        self.assertEqual(list(tokenizer.ngramwords("\u200c\u200d")), [])
+        self.assertEqual(tokenizer("\u200c\u200d"), [])
+
+        # Indic ZWJ and ZWNJ conjuncts stay intact
+        self.assertEqual(list(tokenizer.ngramwords("क्\u200dष क्\u200cष")), ["क्\u200dष", "क्\u200cष"])
+        self.assertEqual(tokenizer("क्\u200dष"), ["क्\u200d", "्\u200dष"])
+        self.assertEqual(tokenizer("क्\u200cष"), ["क्\u200c", "्\u200cष"])
+
     def testNgramStopwords(self):
         """
         Test stop words are removed before words are split into ngrams
@@ -63,6 +92,10 @@ class TestTokenizer(unittest.TestCase):
         # Custom stop words
         tokenizer = Tokenizer(ngrams=3, stopwords=["there"])
         self.assertEqual(tokenizer("There is the theme"), ["the", "the", "hem", "eme"])
+
+        # Custom ZWNJ stop words
+        tokenizer = Tokenizer(ngrams=3, stopwords=["می\u200cروم", "می\u200cشود"])
+        self.assertEqual(tokenizer("می\u200cروم کتاب\u200cها می\u200cشود"), ["کتا", "تاب", "اب\u200c", "ب\u200cه", "\u200cها"])
 
     def testNgramTokenize(self):
         """

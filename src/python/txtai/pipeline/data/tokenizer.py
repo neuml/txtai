@@ -186,21 +186,25 @@ class Tokenizer(Pipeline):
 
     def ngramwords(self, text):
         """
-        Yields words for ngram tokenization, retaining marks attached to a word.
+        Yields words for ngram tokenization, retaining marks and word-internal joiners attached to a word.
         """
 
         if text.isascii():
             yield from (word for word in re.split(r"\W+", text) if word)
             return
 
-        start = None
+        start, end = None, 0
         for index, char in enumerate(text):
             if char.isalnum() or char == "_":
                 if start is None:
                     start = index
-            elif start is not None and not unicodedata.category(char).startswith("M"):
-                yield text[start:index]
-                start = None
+                end = index + 1
+            elif start is not None:
+                if unicodedata.category(char).startswith("M"):
+                    end = index + 1
+                elif char not in ("\u200c", "\u200d"):
+                    yield text[start:end]
+                    start = None
 
         if start is not None:
-            yield text[start:]
+            yield text[start:end]
