@@ -232,6 +232,28 @@ class TestPooling(unittest.TestCase):
             self.assertEqual(pool.settings("neuml/colbert-bert-tiny", [{"path": "1_Dense"}]), [None] * 4)
             self.assertEqual(pool.settings("neuml/colbert-bert-tiny", None), [None] * 4)
 
+    def testLateZeroTokenVectors(self):
+        """
+        Test that zero token vectors are kept as zeros when normalizing late pooling output
+        """
+
+        pooling = LatePooling.__new__(LatePooling)
+        object.__setattr__(pooling, "center", None)
+        object.__setattr__(pooling, "encoder", None)
+        object.__setattr__(pooling, "lengths", [2, 3])
+
+        data = [
+            np.array([[1.0, 0.0], [0.0, 0.0]], dtype=np.float32),
+            np.array([[0.0, 0.0], [0.0, 0.0], [3.0, 4.0]], dtype=np.float32),
+        ]
+
+        result = pooling.postencode([value.copy() for value in data], "data")
+
+        # A zero token vector must stay zero instead of turning into NaN
+        self.assertFalse(np.isnan(result).any())
+        np.testing.assert_array_equal(result[0], [[1.0, 0.0], [0.0, 0.0], [0.0, 0.0]])
+        np.testing.assert_allclose(result[1], [[0.0, 0.0], [0.0, 0.0], [0.6, 0.8]], rtol=1e-6)
+
     def testLemur(self):
         """
         Test late pooling with LEMUR fixed dimensional encoding
