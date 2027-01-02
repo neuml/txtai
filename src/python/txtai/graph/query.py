@@ -12,7 +12,7 @@ try:
 except ImportError:
     GRANDCYPHER = False
 
-from ..database.sql import SQL
+from ..database.sql import SQL, Token
 
 # Logging configuration
 logger = logging.getLogger(__name__)
@@ -23,14 +23,8 @@ class Query:
     Runs openCypher graph queries using the GrandCypher library. This class also supports search functions.
     """
 
-    # Similar token
-    SIMILAR = "__SIMILAR__"
-
     # Query pattern
     QUERY = re.compile(r"\s*match\s+.+\breturn\s+", re.DOTALL | re.IGNORECASE)
-
-    # Similar clause pattern
-    CLAUSE = re.compile(r"""\bsimilar\s*\((?:"[^"]*"|'[^']*'|[^)'"])+\)""", re.DOTALL | re.IGNORECASE)
 
     def __init__(self):
         """
@@ -95,19 +89,22 @@ class Query:
         """
 
         # Parse query clauses with the SQL parser. Quoted text is a single token, so keywords within quotes are not read as clauses.
-        clauses = SQL()(f"SELECT id FROM txtai {query}")
-        similar = clauses.get("similar", [])
+        sql = SQL()
+        clauses = sql(f"SELECT id FROM txtai {query}")
 
-        # Replace similar clauses with placeholders
-        for x in range(len(similar)):
-            query = Query.CLAUSE.sub(f"{Query.SIMILAR}{x}", query, count=1)
+        # Replace similar clauses with placeholders using the SQL package. Keep whitespace so that the rest of the query is unchanged.
+        tokens, _ = sql.tokenize(query, whitespace=True)
+        iterator, similar = enumerate(tokens), []
+        for x, _ in iterator:
+            if Token.issimilar(tokens, x, similar):
+                sql.expression.similar(iterator, tokens, x, similar)
 
         # SKIP isn't a SQL clause, the SQL parser leaves it at the end of the ORDER BY clause
         orderby, _, skip = (clauses["orderby"] or "").lower().partition(" skip ")
 
         # Return parsed query
         return {
-            "query": query,
+            "query": "".join(token for token in tokens if token),
             "where": clauses["where"],
             "limit": clauses["limit"],
             "offset": skip,
@@ -142,7 +139,7 @@ class Query:
 
                 # Replace placeholder with search results, matching the whole placeholder so that
                 # __SIMILAR__1 doesn't match the start of __SIMILAR__10
-                query = re.sub(rf"{Query.SIMILAR}{x}(?!\d)", clause, query)
+                query = re.sub(rf"{Token.SIMILAR_TOKEN}{x}(?!\d)", clause, query)
 
                 # Add uids and scores
                 for uid, score in result:

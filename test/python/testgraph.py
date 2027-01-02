@@ -941,6 +941,11 @@ class TestGraph(unittest.TestCase):
         parse = query.parse('MATCH (A) WHERE SIMILAR(A, "limit 5") RETURN A')
         self.assertIsNone(parse["limit"])
 
+        # Only similar clauses are replaced, the rest of the query is unchanged
+        parse = query.parse("MATCH (A)-[R]->(B) WHERE A.id IN [1, 2]  AND SIMILAR(A, 'x', 5, 0.5) AND B.id > -1 RETURN A")
+        self.assertEqual(parse["query"], "MATCH (A)-[R]->(B) WHERE A.id IN [1, 2]  AND __SIMILAR__0 AND B.id > -1 RETURN A")
+        self.assertEqual(parse["similar"], [["x", "5", "0.5"]])
+
     def testSearchSkip(self):
         """
         Test a SKIP clause with a similar clause
