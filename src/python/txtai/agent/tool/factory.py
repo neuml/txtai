@@ -17,7 +17,7 @@ from .grep import GrepTool
 from .mcp import MCPTool
 from .question import QuestionTool
 from .read import ReadTool
-from .schema import ToolSchema, TypeHintError
+from .schema import DocstringError, ToolSchema, TypeHintError
 from .skill import SkillTool
 from .todo import TodoWriteTool
 from .websearch import WebSearchTool
@@ -136,7 +136,7 @@ class ToolFactory:
         try:
             # Try to create using type hints - this fails when no annotations are available
             return ToolFactory.fromhints(target, config)
-        except TypeError:
+        except (TypeError, DocstringError):
             return ToolFactory.fromdocs(target, config)
 
     @staticmethod

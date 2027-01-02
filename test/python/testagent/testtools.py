@@ -260,6 +260,17 @@ class TestTools(unittest.TestCase):
         self.assertEqual(tool.description, "Searches the web")
         self.assertEqual(tool("txtai"), "txtai")
 
+    def testToolsConfigDocstring(self):
+        """
+        Test a dictionary configuration describes a function without a docstring
+        """
+
+        config = {"name": "greet", "description": "Returns a greeting", "target": lambda: "hello"}
+
+        tool = ToolFactory.create({"tools": [config]})[0]
+        self.assertEqual(tool.description, "Returns a greeting")
+        self.assertEqual(tool(), "hello")
+
     def testToolsDefaults(self):
         """
         Test default toolkit tools
