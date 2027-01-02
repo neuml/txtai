@@ -127,9 +127,12 @@ class LatePooling(Pooling):
             # Calculate max length
             maxlength = max(length, maxlength)
 
-            # Normalize vector
+            # Normalize vector. Zero vectors are kept as zeros instead of being divided
+            # by a zero norm, which would produce NaNs for the whole document.
             vectors = vectors[:length]
-            vectors /= np.linalg.norm(vectors, axis=1)[:, np.newaxis]
+            norms = np.linalg.norm(vectors, axis=1)[:, np.newaxis]
+            norms[norms == 0] = 1
+            vectors /= norms
             data.append(vectors)
 
         # Apply vector centering
