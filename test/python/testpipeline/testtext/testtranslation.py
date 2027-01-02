@@ -135,6 +135,23 @@ class TestTranslation(unittest.TestCase):
         # Validate lines are separated
         self.assertEqual(translation, f'{self.translate(first, "es", source="en")} {self.translate(second, "es", source="en")}')
 
+    def testNLLBTranslation(self):
+        """
+        Test source and target languages are set for NLLB models
+        """
+
+        translate = Translation("hf-tiny-v2/tiny-random-NllbMoeForConditionalGeneration", gpu=False, findmodels=False)
+        _, model, tokenizer = translate.lookup("spa_Latn", "fra_Latn")
+
+        # Source languages without a NLLB code use the tokenizer default
+        for source, expected in [("spa_Latn", "spa_Latn"), ("en", "eng_Latn")]:
+            with patch.object(model, "generate", wraps=model.generate) as generate:
+                translate("This is a test", "fra_Latn", source=source)
+
+            params = generate.call_args.kwargs
+            codes = [params["input_ids"][0][0], params.get("forced_bos_token_id")]
+            self.assertEqual(codes, tokenizer.convert_tokens_to_ids([expected, "fra_Latn"]))
+
     def testNoLang(self):
         """
         Test no matching language id

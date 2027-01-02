@@ -196,8 +196,19 @@ class Translation(HFModel):
 
                 translated = model.generate(**tokens, forced_bos_token_id=tokenizer.lang_code_to_id[target], max_length=maxlength)
             else:
-                tokens, indices = self.tokenize(tokenizer, texts)
-                translated = model.generate(**tokens, max_length=maxlength)
+                # NLLB tokenizers only have language codes as special tokens
+                languages = tokenizer.extra_special_tokens if hasattr(tokenizer, "src_lang") else []
+                params = {"forced_bos_token_id": tokenizer.convert_tokens_to_ids(target)} if target in languages else {}
+
+                if source in languages:
+                    # Restore default source language after tokenizing, tokenizers are cached
+                    default, tokenizer.src_lang = tokenizer.src_lang, source
+                    tokens, indices = self.tokenize(tokenizer, texts)
+                    tokenizer.src_lang = default
+                else:
+                    tokens, indices = self.tokenize(tokenizer, texts)
+
+                translated = model.generate(**tokens, **params, max_length=maxlength)
 
         # Decode translations
         translated = tokenizer.batch_decode(translated, skip_special_tokens=True)
