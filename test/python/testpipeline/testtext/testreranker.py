@@ -332,6 +332,31 @@ class TestReranker(unittest.TestCase):
                 self.assertEqual(results[0], [])
                 self.assertEqual(len(results[1]), 1)
 
+    def testObjects(self):
+        """
+        Test reranking search hits that have no text
+        """
+
+        def transform(data):
+            vectors = {"query": [1.0, 0.0], "bright sky": [0.6, 0.8], b"object": [0.8, 0.6]}
+            return [np.array(vectors.get(item, [0.0, 1.0]), dtype=np.float32) for item in data]
+
+        embeddings = Embeddings({"method": "external", "transform": transform, "content": True, "objects": True})
+        embeddings.index([{"id": "text", "text": "bright sky"}, {"id": "object", "object": b"object"}])
+
+        try:
+            ranker = Reranker(embeddings, lambda query, texts: [(i, float(len(text))) for i, text in enumerate(texts)])
+            results = ranker("query", 2)
+            self.assertEqual([row["id"] for row in results], ["text", "object"])
+            self.assertAlmostEqual(results[1]["score"], 0.8, places=5)
+
+            # Cache path hashes document text and must also skip rows without text
+            ranker = Reranker(embeddings, self.similarity, cache=True)
+            results = ranker("query", 2)
+            self.assertEqual({row["id"] for row in results}, {"text", "object"})
+        finally:
+            embeddings.close()
+
     def testRanker(self):
         """
         Test re-ranking pipeline

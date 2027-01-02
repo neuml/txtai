@@ -5,6 +5,8 @@ RAG module tests
 import platform
 import unittest
 
+import numpy as np
+
 from txtai.embeddings import Embeddings
 from txtai.pipeline import Questions, RAG, Similarity
 
@@ -90,6 +92,24 @@ class TestRAG(unittest.TestCase):
         question = "abcdef"
         answers = self.rag([(question, question, question, False)], self.data)
         self.assertIsNone(answers[0][1])
+
+    def testObjects(self):
+        """
+        Test RAG skips search hits that have no text
+        """
+
+        def transform(data):
+            vectors = {"query": [1.0, 0.0], "bright sky": [0.6, 0.8], b"object": [0.8, 0.6]}
+            return [np.array(vectors.get(item, [0.0, 1.0]), dtype=np.float32) for item in data]
+
+        embeddings = Embeddings({"method": "external", "transform": transform, "content": True, "objects": True})
+        embeddings.index([{"id": "text", "text": "bright sky"}, {"id": "object", "object": b"object"}])
+
+        try:
+            rag = RAG(embeddings, lambda prompts: prompts, output="flatten", template="{context}")
+            self.assertEqual(rag("query"), "bright sky")
+        finally:
+            embeddings.close()
 
     def testOutputs(self):
         """

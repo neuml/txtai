@@ -65,17 +65,20 @@ class Reranker(Pipeline):
         for x, result in enumerate(results):
             # Only score when a search has results
             if result:
-                texts = [row["text"] for row in result]
+                # Object-only rows have no text to score and keep the search score
+                rows = [row for row in result if row["text"] is not None]
+                if rows:
+                    texts = [row["text"] for row in rows]
 
-                if self.cache is not None and (namespace := self.modelkey()) and all("id" in row for row in result):
-                    with self.lock:
-                        texts = self.vectors(result, namespace)
+                    if self.cache is not None and (namespace := self.modelkey()) and all("id" in row for row in rows):
+                        with self.lock:
+                            texts = self.vectors(rows, namespace)
+                            for uid, score in self.similarity(queries[x], texts):
+                                rows[uid]["score"] = score
+                    else:
+                        # Score results and merge
                         for uid, score in self.similarity(queries[x], texts):
-                            result[uid]["score"] = score
-                else:
-                    # Score results and merge
-                    for uid, score in self.similarity(queries[x], texts):
-                        result[uid]["score"] = score
+                            rows[uid]["score"] = score
 
             # Sort and take top n sorted results
             ranked.append(sorted(result, key=lambda row: row["score"], reverse=True)[:limit])

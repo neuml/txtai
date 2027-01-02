@@ -215,16 +215,18 @@ class RAG(Pipeline):
                 # Get segment text
                 text = segment[x][1]
 
-                # Add result if:
-                #   - all required tokens are present or there are not required tokens AND
-                #   - all prohibited tokens are not present or there are not prohibited tokens
-                #   - score is above minimum score required
-                #   - number of tokens is above minimum number of tokens required
-                if (not must or all(token.lower() in text.lower() for token in must)) and (
-                    not mnot or all(token.lower() not in text.lower() for token in mnot)
-                ):
-                    if score >= self.minscore and len(tokens[x]) >= self.mintokens:
-                        matches.append(segment[x] + (score,))
+                # Object-only rows have no text to use as context
+                if text is not None and tokens[x] is not None:
+                    # Add result if:
+                    #   - all required tokens are present or there are not required tokens AND
+                    #   - all prohibited tokens are not present or there are not prohibited tokens
+                    #   - score is above minimum score required
+                    #   - number of tokens is above minimum number of tokens required
+                    if (not must or all(token.lower() in text.lower() for token in must)) and (
+                        not mnot or all(token.lower() not in text.lower() for token in mnot)
+                    ):
+                        if score >= self.minscore and len(tokens[x]) >= self.mintokens:
+                            matches.append(segment[x] + (score,))
 
             # Add query matches sorted by highest score
             results.append(matches)
