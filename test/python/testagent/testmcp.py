@@ -22,7 +22,16 @@ try:
 except ImportError:
     from mcp.server.fastmcp import FastMCP as MCPServer
 
-from mcp.types import ListToolsResult, Tool as MCPToolSchema
+from mcp.types import (
+    CallToolResult,
+    EmbeddedResource,
+    ImageContent,
+    ListToolsResult,
+    ResourceLink,
+    TextContent,
+    TextResourceContents,
+    Tool as MCPToolSchema,
+)
 from txtai.agent.pydanticai.tool import PydanticTool
 from txtai.agent.smolagents import SmolagentsTool
 from txtai.agent.tool import MCPTool, ToolFactory
@@ -160,6 +169,29 @@ class TestMCP(unittest.TestCase):
 
         self.assertEqual([tool.name for tool in tools], ["first", "second", "third"])
         self.assertEqual(session.cursors, [None, "page2", "page3"])
+
+    def testToolsMCPResources(self):
+        """
+        Test MCP tools return resources, links and descriptions of binary data along with text
+        """
+
+        server = mcpserver()
+
+        # pylint: disable=W0612
+        @server.tool(description="Reads a file")
+        def read() -> CallToolResult:
+            return CallToolResult(
+                content=[
+                    TextContent(type="text", text="downloaded"),
+                    EmbeddedResource(type="resource", resource=TextResourceContents(uri="repo://txtai/README.md", text="# txtai")),
+                    ResourceLink(type="resource_link", name="README.md", uri="repo://txtai/README.md"),
+                    ImageContent(type="image", data="AAAA", mimeType="image/png"),
+                ]
+            )
+
+        with Server(server.streamable_http_app()) as port:
+            tool = ToolFactory.create({"tools": [f"http://127.0.0.1:{port}/mcp"]})[0]
+            self.assertEqual(tool(), "downloaded\n# txtai\n[README.md](repo://txtai/README.md)\n[image: image/png]")
 
     def testToolsMCPStructured(self):
         """

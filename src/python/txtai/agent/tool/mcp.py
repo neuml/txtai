@@ -68,11 +68,11 @@ class MCPTool(Tool):
             kwargs: tool arguments
 
         Returns:
-            structured content of the tool result when the server sends it, otherwise its text content
+            structured content of the tool result when the server sends it, otherwise its content as text
         """
 
         result = MCPTool.run(self.url, self.transport, lambda session: session.call_tool(self.name, kwargs), self.headers).model_dump(by_alias=True)
-        text = "\n".join(content["text"] for content in result["content"] if content["type"] == "text")
+        text = "\n".join(MCPTool.text(content) for content in result["content"])
 
         if result["isError"]:
             raise RuntimeError(text)
@@ -157,6 +157,34 @@ class MCPTool(Tool):
             headers["Authorization"] = f"Bearer {token}"
 
         return headers if headers else None
+
+    @staticmethod
+    def text(content):
+        """
+        Converts a content block of a MCP tool result to text. Servers can return files as embedded resources or as links
+        to resources. Binary data can't be returned as text, so it's replaced with a short description.
+
+        Args:
+            content: MCP content block
+
+        Returns:
+            text
+        """
+
+        if content["type"] == "text":
+            return content["text"]
+
+        if content["type"] == "resource_link":
+            return f"[{content['name']}]({content['uri']})"
+
+        # Embedded resources have either text or binary data
+        resource = content.get("resource", {})
+        if resource.get("text") is not None:
+            return resource["text"]
+
+        # Images, audio and binary resources
+        details = [resource.get("uri"), content.get("mimeType") or resource.get("mimeType")]
+        return f"[{content['type']}: {' '.join(str(detail) for detail in details if detail)}]"
 
     @staticmethod
     def parameters(schema):

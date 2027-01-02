@@ -148,7 +148,7 @@ agent = Agent(
 )
 ```
 
-MCP tools return the structured content of a result when the server sends it, so a tool that returns a list, such as a txtai `search`, gives the agent the list and not one text block per item. Servers built with FastMCP or the MCP Python SDK send it for tools with a return type. The tool's output type, such as `array` or `object`, comes from the tool's output schema. Tools without structured content return their text content.
+MCP tools return the structured content of a result when the server sends it, so a tool that returns a list, such as a txtai `search`, gives the agent the list and not one text block per item. Servers built with FastMCP or the MCP Python SDK send it for tools with a return type. The tool's output type, such as `array` or `object`, comes from the tool's output schema. Tools without structured content return their content as text. This includes the text of embedded resources, such as a file, and links to resources. Images, audio and other binary data are replaced with a short description.
 
 ## instructions
 
