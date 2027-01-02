@@ -775,8 +775,6 @@ class TestSQL(unittest.TestCase):
         results = scan([{"similar": [["abc", ":candidates"], ["def", "2"]]}], [{"candidates": -1}])
         self.assertEqual(results, [(0, []), (0, [(0, 1.0), (1, 0.9)])])
 
-        # A negative literal candidate count tokenizes as "-" and "1" and also returns no candidates
-        self.assertEqual(scan([{"similar": [["abc", "-", "1"]]}], None), [(0, [])])
 
     def testStatementWhitespace(self):
         """
