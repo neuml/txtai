@@ -2,6 +2,7 @@
 RDBMS module
 """
 
+import json
 import os
 
 # Conditional import
@@ -44,7 +45,7 @@ class RDBMS(NetworkX):
         self.graph, self.database = self.connect()
 
         # Clear previous graph, if available
-        for table in [self.config.get("nodes", "nodes"), self.config.get("edges", "edges")]:
+        for table in [self.config.get("nodes", "nodes"), self.config.get("edges", "edges"), self.createmetadata()]:
             self.database.execute(text(f"DELETE FROM {table}"))
 
         # Return NetworkX compatible backend
@@ -78,14 +79,46 @@ class RDBMS(NetworkX):
         return value
 
     def load(self, path):
+        # pylint: disable=W0613
         # Create graph instance
         self.graph, self.database = self.connect()
 
         # Store NetworkX compatible backend
         self.backend = self.graph.nx
 
+        # Load topics and categories from the database, if previously saved.
+        # The path argument is not used - graph data lives in the database.
+        rows = self.database.execute(text(f"SELECT name, value FROM {self.createmetadata()}")).fetchall()
+        data = {name: json.loads(value) if isinstance(value, str) else value for name, value in rows}
+        self.categories = data.get("categories")
+        self.topics = data.get("topics")
+
     def save(self, path):
+        # pylint: disable=W0613
+        # Persist topics and categories in the same database as the nodes and
+        # edges. The path argument is not used - graph data lives in the database.
+        table = self.createmetadata()
+        self.database.execute(text(f"DELETE FROM {table}"))
+        for name, value in [("categories", self.categories), ("topics", self.topics)]:
+            self.database.execute(text(f"INSERT INTO {table} (name, value) VALUES (:name, :value)"), {"name": name, "value": json.dumps(value)})
+
         self.database.commit()
+
+    def createmetadata(self):
+        """
+        Creates the table used to store graph metadata (topics and categories), if necessary.
+
+        Returns:
+            metadata table name
+        """
+
+        table = self.config.get("metadata", "metadata")
+
+        # Schema mirrors the grand node/edge tables: String(64) primary key
+        # and a JSON metadata column
+        self.database.execute(text(f"CREATE TABLE IF NOT EXISTS {table} (name VARCHAR(64) PRIMARY KEY, value JSON)"))
+
+        return table
 
     def close(self):
         # Parent logic
@@ -93,6 +126,45 @@ class RDBMS(NetworkX):
 
         # Close database connection
         self.database.close()
+
+    def addedge(self, source, target, **attrs):
+        # Store each undirected edge once in a canonical orientation so
+        # (source, target) and (target, source) share one database row.
+        source, target = self.canonical(source, target)
+        super().addedge(source, target, **attrs)
+
+    def addedges(self, edges):
+        # Canonicalize orientation, then drop in-batch duplicates (last write
+        # wins, like NetworkX) before the bulk insert.
+        canonical = {}
+        for edge in edges:
+            source, target = edge[0], edge[1]
+            attrs = edge[2] if len(edge) > 2 else {}
+            source, target = self.canonical(source, target)
+            canonical[(str(source), str(target))] = (source, target, attrs)
+
+        if canonical:
+            # Add edges in bulk (same as NetworkX.addedges)
+            self.backend.add_edges_from(list(canonical.values()))
+
+    def canonical(self, source, target):
+        """
+        Gets the canonical orientation for an edge.
+
+        Args:
+            source: source node id
+            target: target node id
+
+        Returns:
+            (source, target) in canonical orientation
+        """
+
+        # Undirected edges have no direction - store each pair once in a
+        # canonical orientation so (u, v) and (v, u) share one database row
+        # and edge counts match NetworkX.
+        if not self.backend.is_directed() and str(source) > str(target):
+            return target, source
+        return source, target
 
     def filter(self, nodes, graph=None):
         return super().filter(nodes, graph if graph else NetworkX(self.config))

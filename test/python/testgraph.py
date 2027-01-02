@@ -262,6 +262,49 @@ class TestGraph(unittest.TestCase):
         # Close graph
         graph.close()
 
+    def testDatabaseTopics(self):
+        """
+        Test topic modeling and save/load on a Graph backed by a relational database
+        """
+
+        # Generate graph database
+        path = os.path.join(tempfile.gettempdir(), "graph-topics.sqlite")
+        if os.path.exists(path):
+            os.remove(path)
+
+        graph = GraphFactory.create({"backend": "rdbms", "url": f"sqlite:///{path}", "topics": {"categories": ["News"]}})
+        graph.initialize()
+
+        for uid, text in enumerate(["apple fruit", "apple banana", "fruit juice", "car engine", "car truck", "vehicle bus"]):
+            graph.addnode(uid, text=text)
+
+        # Edges added in both directions are stored once
+        for source, target, weight in [(0, 1, 0.9), (0, 2, 0.8), (1, 2, 0.85), (3, 4, 0.9), (3, 5, 0.7), (4, 5, 0.8)]:
+            graph.addedge(source, target, weight=weight)
+            graph.addedge(target, source, weight=weight)
+
+        self.assertEqual(graph.edgecount(), 6)
+        self.assertTrue(graph.hasedge(0, 1))
+
+        # Topic modeling works on the RDBMS backend
+        graph.addtopics(lambda texts, _labels: [[(0, 0.9)] for _ in texts])
+        self.assertTrue(graph.topics)
+        self.assertEqual(graph.categories, ["News"] * len(graph.topics))
+
+        # Topics and categories survive a save/load round-trip
+        topics, categories = graph.topics, graph.categories
+        graph.save(None)
+        graph.close()
+
+        graph = GraphFactory.create({"backend": "rdbms", "url": f"sqlite:///{path}"})
+        graph.load(None)
+        self.assertEqual(graph.topics, topics)
+        self.assertEqual(graph.categories, categories)
+        self.assertEqual(graph.edgecount(), 6)
+
+        # Close graph
+        graph.close()
+
     def testDefault(self):
         """
         Test embeddings default graph setting
