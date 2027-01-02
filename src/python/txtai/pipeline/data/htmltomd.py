@@ -172,9 +172,6 @@ class HTMLToMarkdown(Pipeline):
             text
         """
 
-        # Keep superscript and subscript tags, text is read directly below
-        self.superscripts(soup)
-
         lines = []
         for line in soup.get_text().split("\n"):
             # Detect markdown headings and add page breaks
