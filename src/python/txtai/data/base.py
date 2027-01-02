@@ -70,16 +70,13 @@ class Data:
                     columns[column] = list(data[column])
             else:
                 # Iterable dicts
-                count = 0
-                for row in data:
-                    for column in row.keys():
+                for count, row in enumerate(data):
+                    for column in row:
                         if column not in columns:
                             columns[column] = [None] * count
 
                     for column in columns:
                         columns[column].append(row.get(column))
-
-                    count += 1
 
             # Process column-oriented data
             tokens = Tokens(fn(columns))
