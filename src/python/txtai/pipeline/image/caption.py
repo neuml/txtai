@@ -61,22 +61,32 @@ class Caption(HFModel):
         # Convert single element to list
         values = [images] if not isinstance(images, list) else images
 
-        # Open images if file strings
-        values = [Image.open(image) if isinstance(image, str) else image for image in values]
-
-        # Convert images to RGB, image processors expect 3 color channels
-        values = [image.convert("RGB") if isinstance(image, Image.Image) else image for image in values]
-
-        # Get and clean captions
+        # Get and clean captions, opening image paths one at a time so a large
+        # batch of paths never holds more than one file open at once
         captions = []
         for image in values:
-            # Extract pixels
-            pixels = self.processor(images=image, return_tensors="pt").to(self.device).pixel_values
+            opened = Image.open(image) if isinstance(image, str) else None
+            try:
+                image = opened if opened is not None else image
 
-            # Generate the caption
-            outputs = self.model.generate(pixel_values=pixels, max_new_tokens=256)
-            caption = self.tokenizer.batch_decode(outputs, skip_special_tokens=True)[0].strip()
-            captions.append(caption)
+                # Convert images to RGB, image processors expect 3 color channels
+                converted = image.convert("RGB") if isinstance(image, Image.Image) else image
+                try:
+                    # Extract pixels
+                    pixels = self.processor(images=converted, return_tensors="pt").to(self.device).pixel_values
+
+                    # Generate the caption
+                    outputs = self.model.generate(pixel_values=pixels, max_new_tokens=256)
+                    caption = self.tokenizer.batch_decode(outputs, skip_special_tokens=True)[0].strip()
+                    captions.append(caption)
+                finally:
+                    # Close the converted copy, caller supplied images are left open
+                    if converted is not image:
+                        converted.close()
+            finally:
+                # Close files opened here
+                if opened is not None:
+                    opened.close()
 
         # Return single element if single element passed in
         return captions[0] if not isinstance(images, list) else captions
