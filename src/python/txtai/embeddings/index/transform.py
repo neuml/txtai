@@ -58,7 +58,7 @@ class Transform:
         # List of deleted ids with this action
         self.deletes = set()
 
-    def __call__(self, documents, buffer):
+    def __call__(self, documents, buffer, vectors=None):
         """
         Processes an iterable collection of documents, handles any iterable including generators.
 
@@ -67,6 +67,7 @@ class Transform:
         Args:
             documents: iterable of (id, data, tags)
             buffer: file path used for memmap buffer
+            vectors: optional precomputed embeddings array
 
         Returns:
             (document ids, dimensions, embeddings)
@@ -76,29 +77,54 @@ class Transform:
         ids, dimensions, embeddings = None, None, None
 
         if self.model:
-            ids, dimensions, embeddings = self.vectors(documents, buffer)
+            ids, dimensions, embeddings = self.vectors(documents, buffer, vectors)
         else:
             ids = self.ids(documents)
 
         return (ids, dimensions, embeddings)
 
-    def vectors(self, documents, buffer):
+    def vectors(self, documents, buffer, vectors=None):
         """
         Runs a vectors transform operation when dense indexing is enabled.
 
         Args:
             documents: iterable of (id, data, tags)
             buffer: file path used for memmap buffer
+            vectors: optional precomputed embeddings array
 
         Returns:
             (document ids, dimensions, embeddings)
         """
+
+        # Use precomputed vectors if provided
+        if vectors is not None:
+            ids = [uid for uid, _, _ in self.stream(documents)]
+            return (ids, vectors.shape[1], vectors)
 
         # Determine dtype
         dtype = np.uint8 if self.qbits else np.float32
 
         # Transform documents into vectors
         return self.model.vectors(self.stream(documents), self.batch, self.checkpoint, buffer, dtype)
+
+    def encode(self, documents, buffer):
+        """
+        Encodes documents into vectors without mutating data stores.
+
+        Args:
+            documents: iterable of (id, data, tags)
+            buffer: file path used for memmap buffer
+
+        Returns:
+            embeddings array or None
+        """
+
+        # Determine dtype
+        dtype = np.uint8 if self.qbits else np.float32
+
+        # Transform documents into vectors without loading data stores
+        _, _, embeddings = self.model.vectors(self.stream(documents, False), self.batch, self.checkpoint, buffer, dtype)
+        return embeddings
 
     def ids(self, documents):
         """
@@ -121,7 +147,7 @@ class Transform:
 
         return ids
 
-    def stream(self, documents):
+    def stream(self, documents, load=True):
         """
         This method does two things:
 
@@ -136,6 +162,7 @@ class Transform:
 
         Args:
             documents: iterable collection (id, data, tags)
+            load: whether to load document batches into enabled data stores
         """
 
         # Batch and index offset. Index offset increments by count of documents streamed for vectorization
@@ -159,13 +186,14 @@ class Transform:
                 offset += 1
 
             # Batch document
-            batch.append(document)
-            if len(batch) == self.batch:
-                self.load(batch, offset)
-                batch, offset = [], 0
+            if load:
+                batch.append(document)
+                if len(batch) == self.batch:
+                    self.load(batch, offset)
+                    batch, offset = [], 0
 
         # Final batch
-        if batch:
+        if load and batch:
             self.load(batch, offset)
 
     def load(self, batch, offset):

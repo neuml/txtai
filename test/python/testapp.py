@@ -3,6 +3,7 @@ Application module tests
 """
 
 import os
+import tempfile
 import unittest
 import types
 
@@ -279,6 +280,67 @@ class TestApp(unittest.TestCase):
 
         # Test batch stream
         self.assertEqual(list(app.workflow("batchstream", generator())), list(range(10)))
+
+    def testUpsertSearchConcurrency(self):
+        """
+        Searches and LockedEmbeddings queries must not wait for upsert embedding
+        """
+
+        started, proceed = Event(), Event()
+
+        with tempfile.TemporaryDirectory() as directory:
+            app = Application(
+                {
+                    "path": directory,
+                    "writable": True,
+                    "embeddings": {"path": "neuml/colbert-bert-tiny", "content": True},
+                    "rag": {"path": lambda prompts: prompts},
+                }
+            )
+
+            with app.embeddings:
+                encode = app.embeddings.model.encode
+
+                def slowencode(data, category=None):
+                    if any("slow-doc" in item for item in data):
+                        started.set()
+                        self.assertTrue(proceed.wait(5))
+                    return encode(data, category)
+
+                # Initial upsert on an empty index
+                app.add([{"id": "init", "text": "alpha"}])
+                app.upsert()
+
+                with patch.object(app.embeddings.model, "encode", side_effect=slowencode), ThreadPoolExecutor(max_workers=2) as pool:
+                    # Start a slow upsert that blocks mid-embedding
+                    app.add([{"id": "slow", "text": "slow-doc"}, "gamma"])
+                    upsert = pool.submit(app.upsert)
+                    self.assertTrue(started.wait(5))
+
+                    # Queue another batch while the first upsert is embedding
+                    app.add([{"id": "queued", "text": "queued-doc"}])
+                    second = pool.submit(app.upsert)
+
+                    # Searches and RAG LockedEmbeddings searches complete immediately without waiting for embedding
+                    self.assertEqual(app.search("alpha")[0]["id"], "init")
+                    self.assertEqual(app.batchsearch(["alpha"])[0][0]["id"], "init")
+                    self.assertEqual(app.pipelines["rag"].similarity.batchsearch(["alpha"])[0][0]["id"], "init")
+
+                    # Unblock embedding and wait for both serialized upserts to finish
+                    proceed.set()
+                    upsert.result(timeout=5)
+                    second.result(timeout=5)
+
+                # Verify all documents (explicit, auto-id, and queued) are searchable
+                self.assertEqual(app.search("slow-doc")[0]["id"], "slow")
+                self.assertEqual(app.search("gamma")[0]["text"], "gamma")
+                self.assertEqual(app.search("queued-doc")[0]["id"], "queued")
+
+            # Verify persisted index reloads cleanly
+            reloaded = Application({"path": directory})
+            with reloaded.embeddings:
+                self.assertEqual(reloaded.count(), 4)
+                self.assertEqual(reloaded.search("slow-doc")[0]["id"], "slow")
 
 
 class TestPipeline(Pipeline):

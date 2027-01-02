@@ -103,7 +103,7 @@ class Embeddings:
         if self.isweighted():
             self.scoring.index(Stream(self)(documents))
 
-    def index(self, documents, reindex=False, checkpoint=None):
+    def index(self, documents, reindex=False, checkpoint=None, vectors=None):
         """
         Builds an embeddings index. This method overwrites an existing index.
 
@@ -111,6 +111,7 @@ class Embeddings:
             documents: iterable of (id, data, tags), (id, data) or data
             reindex: if this is a reindex operation in which case database creation is skipped, defaults to False
             checkpoint: optional checkpoint directory, enables indexing restart
+            vectors: optional precomputed embeddings array
         """
 
         # Initialize index
@@ -122,7 +123,7 @@ class Embeddings:
 
         with tempfile.NamedTemporaryFile(mode="wb", suffix=".npy") as buffer:
             # Load documents into database and transform to vectors
-            ids, dimensions, embeddings = transform(stream(documents), buffer)
+            ids, dimensions, embeddings = transform(stream(documents), buffer, vectors)
             if embeddings is not None:
                 # Build LSA model (if enabled). Remove principal components from embeddings.
                 if self.config.get("pca"):
@@ -155,7 +156,7 @@ class Embeddings:
         if self.graph:
             self.graph.index(Search(self, indexonly=True), Ids(self), self.batchsimilarity)
 
-    def upsert(self, documents, checkpoint=None):
+    def upsert(self, documents, checkpoint=None, vectors=None):
         """
         Runs an embeddings upsert operation. If the index exists, new data is
         appended to the index, existing data is updated. If the index doesn't exist,
@@ -164,11 +165,12 @@ class Embeddings:
         Args:
             documents: iterable of (id, data, tags), (id, data) or data
             checkpoint: optional checkpoint directory, enables indexing restart
+            vectors: optional precomputed embeddings array
         """
 
         # Run standard insert if index doesn't exist or it has no records
         if not self.count():
-            self.index(documents, checkpoint=checkpoint)
+            self.index(documents, checkpoint=checkpoint, vectors=vectors)
             return
 
         # Check that the ANN indexes can be appended to before any data is changed
@@ -184,7 +186,7 @@ class Embeddings:
 
         with tempfile.NamedTemporaryFile(mode="wb", suffix=".npy") as buffer:
             # Load documents into database and transform to vectors
-            ids, _, embeddings = transform(stream(documents), buffer)
+            ids, _, embeddings = transform(stream(documents), buffer, vectors)
             if embeddings is not None:
                 # Remove principal components from embeddings, if necessary
                 if self.reducer:

@@ -4,12 +4,13 @@ Application module
 
 import logging
 import os
+import tempfile
 
 from multiprocessing.pool import ThreadPool
 from threading import RLock
 
 from ..agent import Agent
-from ..embeddings import Documents, Embeddings
+from ..embeddings import Action, Documents, Embeddings, Stream, Transform
 from ..pipeline import PipelineFactory
 from ..workflow import WorkflowFactory
 
@@ -69,8 +70,9 @@ class Application:
         # Initialize member variables
         self.config, self.documents, self.embeddings = Application.read(config), None, None
 
-        # Write lock - allows only a single thread to update embeddings
+        # Application lock guards index/documents state; write lock serializes write operations
         self.lock = RLock()
+        self.wlock = RLock()
 
         # ThreadPool - runs scheduled workflows
         self.pool = None
@@ -501,24 +503,29 @@ class Application:
             raise ReadOnlyError("Attempting to index a read-only index (writable != True)")
 
         with self.lock:
-            if self.embeddings and self.documents:
-                # Reset index
-                self.indexes(False)
+            if not (self.embeddings and self.documents):
+                return
 
-                # Build scoring index if term weighting is enabled
-                if self.embeddings.isweighted():
-                    self.embeddings.score(self.documents)
+        with self.wlock:
+            with self.lock:
+                if self.embeddings and self.documents:
+                    # Reset index
+                    self.indexes(False)
 
-                # Build embeddings index
-                self.embeddings.index(self.documents)
+                    # Build scoring index if term weighting is enabled
+                    if self.embeddings.isweighted():
+                        self.embeddings.score(self.documents)
 
-                # Save index if path available, otherwise this is an memory-only index
-                if self.config.get("path"):
-                    self.embeddings.save(self.config["path"], self.config.get("cloud"))
+                    # Build embeddings index
+                    self.embeddings.index(self.documents)
 
-                # Reset document stream
-                self.documents.close()
-                self.documents = None
+                    # Save index if path available, otherwise this is an memory-only index
+                    if self.config.get("path"):
+                        self.embeddings.save(self.config["path"], self.config.get("cloud"))
+
+                    # Reset document stream
+                    self.documents.close()
+                    self.documents = None
 
     def upsert(self):
         """
@@ -530,17 +537,50 @@ class Application:
             raise ReadOnlyError("Attempting to upsert a read-only index (writable != True)")
 
         with self.lock:
-            if self.embeddings and self.documents:
-                # Run upsert
-                self.embeddings.upsert(self.documents)
+            if not (self.embeddings and self.documents):
+                return
 
-                # Save index if path available, otherwise this is an memory-only index
-                if self.config.get("path"):
-                    self.embeddings.save(self.config["path"], self.config.get("cloud"))
-
-                # Reset document stream
-                self.documents.close()
+        with self.wlock:
+            with self.lock:
+                documents = self.documents
                 self.documents = None
+
+                # Ensure default model is loaded before pre-encoding when index is empty
+                if documents and self.embeddings and not self.embeddings.count():
+                    self.embeddings.defaults()
+
+                model = self.embeddings.model if self.embeddings else None
+
+            if self.embeddings and documents:
+                try:
+                    if model:
+                        with tempfile.NamedTemporaryFile(mode="wb", suffix=".npy") as buffer:
+                            # Encode vectors outside self.lock so searches and RAG queries run concurrently
+                            vectors = Transform(self.embeddings, Action.UPSERT).encode(Stream(self.embeddings)(documents), buffer)
+                            self.commit(documents, vectors)
+                    else:
+                        self.commit(documents)
+                finally:
+                    documents.close()
+
+    def commit(self, documents, vectors=None):
+        """
+        Commits upserted documents to the embeddings index under the application lock.
+
+        Args:
+            documents: documents to upsert
+            vectors: optional precomputed embedding vectors
+        """
+
+        with self.lock:
+            if vectors is not None:
+                self.embeddings.upsert(documents, vectors=vectors)
+            else:
+                self.embeddings.upsert(documents)
+
+            # Save index if path available, otherwise this is an memory-only index
+            if self.config.get("path"):
+                self.embeddings.save(self.config["path"], self.config.get("cloud"))
 
     def delete(self, ids):
         """
@@ -558,7 +598,7 @@ class Application:
             raise ReadOnlyError("Attempting to delete from a read-only index (writable != True)")
 
         if self.embeddings:
-            with self.lock:
+            with self.wlock, self.lock:
                 # Run delete operation
                 deleted = self.embeddings.delete(ids)
 
@@ -589,7 +629,7 @@ class Application:
             raise ReindexDisabledError("Attempting to reindex with reindexing disabled (reindex != True)")
 
         if self.embeddings:
-            with self.lock:
+            with self.wlock, self.lock:
                 # Resolve function, if necessary
                 function = self.function(function) if function and isinstance(function, str) else function
 
