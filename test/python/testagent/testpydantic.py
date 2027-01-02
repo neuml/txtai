@@ -103,6 +103,19 @@ class TestPydantic(unittest.TestCase):
 
         self.assertIs(RestoredAgent, Agent)
 
+    def testPydanticInstructions(self):
+        """
+        Test run instructions are added to the system prompt with the pydantic backend
+        """
+
+        agent = Agent(backend="pydantic", llm="hf-internal-testing/tiny-random-LlamaForCausalLM", max_steps=1)
+
+        messages = []
+        agent.process.model.llm = lambda inputs, **kwargs: messages.extend(inputs) or "Hi"
+
+        agent("Hello", instructions="Be brief")
+        self.assertEqual(messages[0], {"role": "system", "content": "Be brief"})
+
     def testPydanticMemory(self):
         """
         Test agent memory with the pydantic backend

@@ -110,6 +110,9 @@ class PydanticModel(Model):
         if tools:
             chat.append({"role": "system", "content": self.instructions(tools, parameters.allow_text_output)})
 
+        # Add run instructions, Pydantic AI sends these as request parameters and not as message parts
+        chat.extend({"role": "system", "content": part.content} for part in parameters.instruction_parts or [])
+
         for message in messages:
             for part in message.parts:
                 if isinstance(part, SystemPromptPart):
