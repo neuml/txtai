@@ -46,6 +46,9 @@ class Compress:
 
         directory = os.path.abspath(directory)
         path = os.path.abspath(path)
-        prefix = os.path.commonpath([directory, path])
+        try:
+            prefix = os.path.commonpath([directory, path])
+        except ValueError:
+            return False
 
         return prefix == directory
