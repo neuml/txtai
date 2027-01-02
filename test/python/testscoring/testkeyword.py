@@ -10,6 +10,7 @@ import unittest
 from unittest.mock import patch
 
 from txtai.scoring import Normalize, ScoringFactory, Scoring
+from txtai.scoring.terms import Terms
 
 
 class TestKeyword(unittest.TestCase):
@@ -140,6 +141,19 @@ class TestKeyword(unittest.TestCase):
 
         scoring.delete([0, len(self.data) + 100])
         self.assertNotIn(0, scoring.documents)
+
+    def testDeleteBatch(self):
+        """
+        Test deleting more ids than Terms.POSTINGS_BATCH in a single call
+        """
+
+        scoring = ScoringFactory.create({"method": "bm25", "terms": {"cachelimit": 0}})
+        scoring.index([(uid, f"term{uid}", None) for uid in range(Terms.POSTINGS_BATCH + 2)])
+        scoring.delete(list(range(Terms.POSTINGS_BATCH + 1)))
+
+        self.assertEqual(scoring.total, 1)
+        self.assertEqual(list(scoring.docfreq), [f"term{Terms.POSTINGS_BATCH + 1}"])
+        scoring.close()
 
     def testDeleteEmptyDocument(self):
         """

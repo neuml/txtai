@@ -39,6 +39,7 @@ class Terms:
     INSERT_TERM = "INSERT OR REPLACE INTO terms VALUES (?, ?, ?)"
     SELECT_TERMS = "SELECT ids, freqs FROM terms WHERE term = ?"
     SELECT_ALL_TERMS = "SELECT term, ids, freqs FROM terms"
+    SELECT_TERMS_CONTAINING = "SELECT term, ids, freqs FROM terms WHERE {clauses}"
     WILDCARD_TERMS = "SELECT term FROM terms WHERE term LIKE ? ESCAPE '\\'"
 
     # Documents table
@@ -54,6 +55,9 @@ class Terms:
     DELETE_DOCUMENTS = "DELETE FROM documents"
     INSERT_DOCUMENT = "INSERT OR REPLACE INTO documents VALUES (?, ?, ?, ?)"
     SELECT_DOCUMENTS = "SELECT indexid, id, deleted, length FROM documents ORDER BY indexid"
+
+    # Maximum number of ids to match with instr in a single query
+    POSTINGS_BATCH = 64
 
     # Operators
     ASTERISK = "__asterisk__"
@@ -174,7 +178,7 @@ class Terms:
             lookup = np.zeros(len(self.ids), dtype=bool)
             lookup[sorted(indexids)] = True
 
-            for term, uids, freqs in self.cursor.execute(Terms.SELECT_ALL_TERMS):
+            for term, uids, freqs in self.postings(sorted(indexids), dtype):
                 matches = lookup[np.frombuffer(uids, dtype=dtype)]
                 if matches.any():
                     ids = np.frombuffer(uids, dtype=dtype)[matches]
@@ -187,6 +191,29 @@ class Terms:
             tokens.setdefault(indexid, [])
 
         return list(tokens.values())
+
+    def postings(self, indexids, dtype):
+        """
+        Selects the terms rows whose postings may contain any of indexids. For small batches, the ids are
+        matched as byte strings against the stored ids blobs with SQLite instr, so only rows that can match
+        are returned to Python. This can return rows where the bytes match across an id boundary. Callers must
+        check matches against the decoded ids.
+
+        Args:
+            indexids: sorted list of index ids
+            dtype: storage dtype
+
+        Returns:
+            cursor over (term, ids, freqs) rows
+        """
+
+        # Larger batches touch most of the terms table, read all rows
+        if len(indexids) > Terms.POSTINGS_BATCH:
+            return self.cursor.execute(Terms.SELECT_ALL_TERMS)
+
+        patterns = [np.array([x], dtype=dtype).tobytes() for x in indexids]
+        clauses = " OR ".join(["instr(ids, ?) > 0"] * len(patterns))
+        return self.cursor.execute(Terms.SELECT_TERMS_CONTAINING.format(clauses=clauses), patterns)
 
     def index(self):
         """
