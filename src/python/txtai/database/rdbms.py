@@ -7,7 +7,6 @@ import json
 
 from .base import Database
 from .schema import Statement
-from .sql.token import Token
 
 
 class RDBMS(Database):
@@ -226,34 +225,9 @@ class RDBMS(Database):
         if orderby is not None:
             query += f" ORDER BY {orderby}"
 
-        # Default ORDER BY if not provided and similarity scores are available. Grouped and aggregate
-        # rows don't have a single score. Window functions still return one row per input row.
-        defaultorder = similarity and orderby is None and groupby is None
-
-        # The parser flags plain aggregates. If its query-wide OVER check leaves that flag unset,
-        # check each call separately so mixed queries don't regain the default ordering.
-        if defaultorder and not aggregate:
-            tokens, _ = self.sql.tokenize(select)
-            for x in range(len(tokens)):
-                if not Token.isaggregate(tokens, x):
-                    continue
-
-                # Find this call's closing paren so OVER only applies to its own call.
-                parens = 1
-                for y in range(x + 2, len(tokens)):
-                    if tokens[y] == "(":
-                        parens += 1
-                    elif tokens[y] == ")":
-                        parens -= 1
-                        if parens == 0:
-                            nexttoken = Token.get(tokens, y + 1)
-                            aggregate = nexttoken is None or nexttoken.lower() != "over"
-                            break
-
-                if aggregate:
-                    break
-
-        if defaultorder and not aggregate:
+        # Default ORDER BY if not provided and similarity scores are available. Grouped and aggregated
+        # rows don't have a single score, so skip it when the query has a GROUP BY clause or aggregates.
+        if similarity and orderby is None and groupby is None and not aggregate:
             query += " ORDER BY score DESC"
 
         # Apply query limit

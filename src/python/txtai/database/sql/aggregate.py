@@ -106,7 +106,6 @@ class Aggregate(SQL):
         for column in columns:
             # Match function names case-insensitively but keep the column name as returned
             name = expressions[column].lower()
-
             if name.startswith(("count(", "sum(", "total(")):
                 aggregates[column] = sum
             elif name.startswith("max("):
@@ -117,13 +116,11 @@ class Aggregate(SQL):
                 aggregates[column] = self.avg
             elif name.startswith("group_concat("):
                 tokens, _ = self.tokenize(expressions[column])
-                if any(token.lower() == "over" for token in tokens):
-                    continue
-
-                separator = ","
-                if len(tokens) == 6 and tokens[3] == "," and Token.isquoted(tokens[4]):
-                    separator = tokens[4][1:-1].replace(tokens[4][0] * 2, tokens[4][0])
-                aggregates[column] = separator.join
+                if not any(token.lower() == "over" for token in tokens):
+                    separator = ","
+                    if len(tokens) == 6 and tokens[3] == "," and Token.isquoted(tokens[4]):
+                        separator = tokens[4][1:-1].replace(tokens[4][0] * 2, tokens[4][0])
+                    aggregates[column] = separator.join
 
         return aggregates
 
