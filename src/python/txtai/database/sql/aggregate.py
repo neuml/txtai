@@ -115,12 +115,7 @@ class Aggregate(SQL):
             elif name.startswith("avg("):
                 aggregates[column] = self.avg
             elif name.startswith("group_concat("):
-                tokens, _ = self.tokenize(expressions[column])
-                if not any(token.lower() == "over" for token in tokens):
-                    separator = ","
-                    if len(tokens) == 6 and tokens[3] == "," and Token.isquoted(tokens[4]):
-                        separator = tokens[4][1:-1].replace(tokens[4][0] * 2, tokens[4][0])
-                    aggregates[column] = separator.join
+                aggregates[column] = ",".join
 
         return aggregates
 

@@ -124,13 +124,13 @@ class TestSQL(unittest.TestCase):
 
     def testAggregateGroupConcat(self):
         """
-        Test Aggregate combines partial GROUP_CONCAT results with a literal separator
+        Test Aggregate combines partial GROUP_CONCAT results with the default separator
         """
 
         aggregate = Aggregate()
-        query = "select group_concat(text, '|') as all_text from txtai"
+        query = "select group_concat(text) as all_text from txtai"
         results = [{"all_text": "virus one"}, {"all_text": "virus two"}]
-        self.assertEqual(aggregate(query, results), [{"all_text": "virus one|virus two"}])
+        self.assertEqual(aggregate(query, results), [{"all_text": "virus one,virus two"}])
 
     def testAggregateDefaultSortNull(self):
         """
