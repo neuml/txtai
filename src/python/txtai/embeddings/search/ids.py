@@ -57,8 +57,7 @@ class Ids:
             internal ids
         """
 
-        # Find existing ids, comparing string values since relationship ids and stored
-        # ids can have different types (e.g. str vs int), like the database id column
+        # Find existing ids, matching as strings for mixed int/str types
         indices = []
         for uid in ids:
             if uid is not None:
