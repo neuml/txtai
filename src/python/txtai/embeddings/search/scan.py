@@ -52,6 +52,11 @@ class Scan:
         # Default number of candidates
         default = None
 
+        # Resolve defaults by original query id, since a query can have zero or more clauses.
+        defaults = self.weights
+        if not (isinstance(defaults, (list, tuple)) and defaults and isinstance(defaults[0], (list, tuple))):
+            defaults = [defaults] * len(queries)
+
         # Group by index and run
         for index, iqueries in self.parse(queries, parameters).items():
             # Number of candidates per query. Queries without a candidates argument use the default.
@@ -61,7 +66,7 @@ class Scan:
             candidates = [query.candidates if query.candidates else default for query in iqueries]
 
             # Query weights to pass to batch search. Each query keeps its own weights, queries without weights use the default.
-            weights = [query.weights if query.weights is not None else self.weights for query in iqueries]
+            weights = [query.weights if query.weights is not None else defaults[query.qid] for query in iqueries]
             weights = [[weight, 1 - weight] if isinstance(weight, (int, float)) else weight for weight in weights]
 
             # Index to run query against

@@ -105,6 +105,24 @@ class TestEmbeddings(unittest.TestCase):
         uid = embeddings.search(self.data[4], 1)[0][0]
         self.assertEqual(len(uid), 36)
 
+    def testBatchHybridWeights(self):
+        """
+        Test per-query hybrid weights with a SQL-only query and a clause override
+        """
+
+        with Embeddings(path="sentence-transformers/nli-mpnet-base-v2", hybrid=True, content=True) as embeddings:
+            embeddings.index(self.data)
+            queries = ["select id from txtai order by id", "lottery", "ice", "select id, score from txtai where similar('ice', 0.0)"]
+            weights = [[0.5, 0.5], [0.0, 1.0], [1.0, 0.0], [1.0, 0.0]]
+
+            batch = embeddings.batchsearch(queries, 6, weights=weights)
+            self.assertEqual(len(batch), len(queries))
+            for query, weight, rows in zip(queries, weights, batch):
+                expected = embeddings.search(query, 6, weights=weight)
+                self.assertEqual([row["id"] for row in rows], [row["id"] for row in expected])
+                for row, ref in zip(rows, expected):
+                    self.assertAlmostEqual(row.get("score", 0), ref.get("score", 0), places=5)
+
     def testColumns(self):
         """
         Test custom text/object columns
