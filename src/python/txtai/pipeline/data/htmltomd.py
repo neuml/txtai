@@ -111,6 +111,9 @@ class HTMLToMarkdown(Pipeline):
             # Code inside a paragraph, list item, definition term or description, table cell or heading is inline code, not a code block
             return f"`{node.text.strip()}`" if self.isinline(node) else self.code(node)
 
+        if node.name in ("sup", "sub"):
+            return self.superscript(node)
+
         if node.name == "table":
             return self.table(node, article)
 
@@ -192,6 +195,10 @@ class HTMLToMarkdown(Pipeline):
             node text
         """
 
+        # Keep superscript and subscript tags, the element text below drops them
+        if node.name:
+            self.superscripts(node)
+
         # Get node children if available, otherwise use node as item
         items = node.contents if self.children(node) else [node]
 
@@ -257,6 +264,37 @@ class HTMLToMarkdown(Pipeline):
                 # Keep whitespace around the link text outside of the link
                 link.replace_with(text.replace(text.strip(), f"[{text.strip()}]({href})", 1))
 
+    def superscript(self, node):
+        """
+        Superscript and subscript handler. This method wraps a superscript or subscript element's text in its HTML
+        tag, otherwise 10<sup>5</sup> is read as 105.
+
+        Args:
+            node: input node
+
+        Returns:
+            node text wrapped in its tag
+        """
+
+        return f"<{node.name}>{node.text.strip()}</{node.name}>" if node.text.strip() else ""
+
+    def superscripts(self, node):
+        """
+        Replaces superscript and subscript elements nested in a node with their HTML tags. Elements without text
+        and elements in code are left as is.
+
+        Args:
+            node: input node
+        """
+
+        for element in node.find_all(["sup", "sub"]):
+            if element.text.strip() and not element.find_parent(("code", "pre")):
+                parent = element.parent
+                element.replace_with(self.superscript(element))
+
+                # Merge with the text around it
+                parent.smooth()
+
     def header(self, node, article):
         """
         Header handler. This method transforms a HTML heading into a Markdown formatted heading.
@@ -291,6 +329,9 @@ class HTMLToMarkdown(Pipeline):
         Returns:
             block as markdown
         """
+
+        # Keep superscript and subscript tags, block text is read directly below
+        self.superscripts(node)
 
         # Start each paragraph and list on its own line, even when the HTML has no whitespace between them
         text, newline = "", False
