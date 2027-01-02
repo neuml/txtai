@@ -57,9 +57,11 @@ class Ids:
             internal ids
         """
 
-        # Find existing ids
+        # Find existing ids, matching as strings for mixed int/str types
         indices = []
         for uid in ids:
-            indices.extend([(index, value) for index, value in enumerate(self.ids) if uid == value])
+            if uid is not None:
+                uid = str(uid)
+                indices.extend([(index, value) for index, value in enumerate(self.ids) if value is not None and uid == str(value)])
 
         return indices

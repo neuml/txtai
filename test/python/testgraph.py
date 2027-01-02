@@ -586,20 +586,22 @@ class TestGraph(unittest.TestCase):
 
     def testRelationshipsIntIds(self):
         """
-        Test manually-provided relationships with integer ids and content disabled
+        Test manually-provided relationships with integer and mixed-type ids
         """
 
         cases = [
-            (True, (0, 1)),
-            (False, ("0", "1")),
-            (False, (0, 1)),
+            (True, (0, 1), 1),
+            (False, ("0", "1"), "1"),
+            (False, (0, 1), 1),
+            (False, (0, 1), "1"),
+            (False, ("0", "1"), 1),
         ]
 
-        for content, ids in cases:
+        for content, ids, relid in cases:
             embeddings = Embeddings(keyword=True, content=content, graph={"minscore": 1.0})
             embeddings.index(
                 [
-                    {"id": ids[0], "text": "apple", "relationships": [{"id": ids[1], "weight": 0.7}]},
+                    {"id": ids[0], "text": "apple", "relationships": [{"id": relid, "weight": 0.7}]},
                     {"id": ids[1], "text": "banana"},
                 ]
             )
