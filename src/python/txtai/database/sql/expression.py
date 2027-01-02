@@ -274,7 +274,7 @@ class Expression:
         # Read until token is a closing paren
         while token and token != ")":
             x, token = self.readtoken(iterator)
-            if token and token not in ["(", ",", ")"]:
+            if token and token not in ["(", ",", ")"] and not token.isspace():
                 # Strip enclosing quotes, unescape quotes in single-quoted literals and accumulate tokens
                 param = token[1:-1] if token.startswith(("'", '"')) and token.endswith(token[0]) else token
                 params.append(param.replace("''", "'") if token.startswith("'") else param)
