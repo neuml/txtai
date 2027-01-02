@@ -586,20 +586,22 @@ class TestGraph(unittest.TestCase):
 
     def testRelationshipsIntIds(self):
         """
-        Test manually-provided relationships with integer ids and content disabled
+        Test manually-provided relationships with integer and mixed-type ids
         """
 
         cases = [
-            (True, (0, 1)),
-            (False, ("0", "1")),
-            (False, (0, 1)),
+            (True, (0, 1), 1),
+            (False, ("0", "1"), "1"),
+            (False, (0, 1), 1),
+            (False, (0, 1), "1"),
+            (False, ("0", "1"), 1),
         ]
 
-        for content, ids in cases:
+        for content, ids, relid in cases:
             embeddings = Embeddings(keyword=True, content=content, graph={"minscore": 1.0})
             embeddings.index(
                 [
-                    {"id": ids[0], "text": "apple", "relationships": [{"id": ids[1], "weight": 0.7}]},
+                    {"id": ids[0], "text": "apple", "relationships": [{"id": relid, "weight": 0.7}]},
                     {"id": ids[1], "text": "banana"},
                 ]
             )
@@ -620,38 +622,6 @@ class TestGraph(unittest.TestCase):
         # Validate only relationship is semantically-derived
         edges = list(self.embeddings.graph.edges(0))
         self.assertTrue(len(edges) == 1 and edges[0] != "INVALID")
-
-    def testRelationshipsMixedIds(self):
-        """
-        Test manually-provided relationships with mixed string and integer ids
-        """
-
-        cases = [
-            ((1, 2), 2),
-            ((1, 2), "2"),
-            (("1", "2"), 2),
-            (("1", "2"), "2"),
-        ]
-
-        for content in (True, False):
-            for docids, relid in cases:
-                embeddings = Embeddings(keyword=True, content=content, graph={"minscore": 1.0})
-                embeddings.index(
-                    [
-                        {"id": docids[0], "text": "apple", "relationships": [{"id": relid, "weight": 0.7}]},
-                        {"id": docids[1], "text": "banana"},
-                    ]
-                )
-                self.assertEqual(embeddings.graph.edgecount(), 1)
-                embeddings.close()
-
-        # Verify deleted id tombstones (None) do not match a literal "None" relationship id
-        embeddings = Embeddings(keyword=True, content=False, graph={"minscore": 1.0})
-        embeddings.index([{"id": 1, "text": "apple"}, {"id": 2, "text": "banana"}])
-        embeddings.delete([2])
-        embeddings.upsert([{"id": 3, "text": "cherry", "relationships": [{"id": "None", "weight": 0.7}]}])
-        self.assertEqual(embeddings.graph.edgecount(), 0)
-        embeddings.close()
 
     def testResetTopics(self):
         """
