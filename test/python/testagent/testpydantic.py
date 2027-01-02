@@ -51,6 +51,42 @@ class TestPydantic(unittest.TestCase):
         # Test streaming
         self.assertEqual(list(agent("Hello", stream=True)), ["Hi"])
 
+    def testPydanticAction(self):
+        """
+        Test parsing answers and tool calls that contain "Action:"
+        """
+
+        def weather(city: str) -> str:
+            """
+            Gets the weather for a city
+
+            Args:
+                city: city name
+
+            Returns:
+                weather
+            """
+
+            return f"sunny in {city}"
+
+        agent = Agent(backend="pydantic", tools=[weather], llm="hf-internal-testing/tiny-random-LlamaForCausalLM", max_steps=5)
+
+        # Answer with "Action:" as text
+        answer = "The disk is full.\n\nRecommended Action: delete old logs"
+        agent.process.model.llm = lambda *args, **kwargs: answer
+        self.assertEqual(agent("What should I do?"), answer)
+
+        # Tool call in a code block, after text that also has "Action:"
+        messages = []
+        responses = iter(['Next Action: check the weather\n\nAction:\n```json\n{"name": "weather", "arguments": {"city": "Paris"}}\n```', "Done"])
+        agent.process.model.llm = lambda inputs, **kwargs: messages.append(inputs) or next(responses)
+        self.assertEqual(agent("What is the weather in Paris?"), "Done")
+        self.assertEqual(messages[1][-1], {"role": "user", "content": "Observation: sunny in Paris"})
+
+        # Response that starts with an invalid tool call is sent back to the model to retry
+        part = agent.process.model.parse("Action: weather(Paris)")
+        self.assertEqual((part.tool_name, part.args), ("", "weather(Paris)"))
+
     def testPydanticConfig(self):
         """
         Test pydantic backend configuration
