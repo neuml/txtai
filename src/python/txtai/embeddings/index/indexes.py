@@ -194,7 +194,9 @@ class Indexes:
             # Load subindex if it exists, subindexes aren't required to have data
             directory = os.path.join(path, name)
             if index.exists(directory):
-                index.load(directory)
+                # Functions are saved as strings, pass the configured transform as a config override
+                transform = (index.config or {}).get("transform")
+                index.load(directory, config={"transform": transform} if transform else None)
 
     def save(self, path):
         """

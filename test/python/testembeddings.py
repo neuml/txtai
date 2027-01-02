@@ -1242,6 +1242,33 @@ class TestEmbeddings(unittest.TestCase):
             self.assertEqual(embeddings.search("green", index="labels"), [])
             self.assertEqual([row["id"] for row in embeddings.search("blue", index="labels")], ["second"])
 
+    def testSubindexTransform(self):
+        """
+        Test loading subindexes that use external transform functions
+        """
+
+        def first(data):
+            return [np.array([1.0, 0.0] if text == "apple" else [0.0, 1.0], dtype=np.float32) for text in data]
+
+        def second(data):
+            return [np.array([0.0, 1.0] if text == "apple" else [1.0, 0.0], dtype=np.float32) for text in data]
+
+        config = {"defaults": False, "indexes": {"first": {"transform": first}, "second": {"transform": second}}}
+
+        with tempfile.TemporaryDirectory() as directory:
+            embeddings = Embeddings(config)
+            embeddings.index(["apple", "kiwi"])
+            embeddings.save(directory)
+
+            # Functions aren't saved with the index and have to be passed again
+            embeddings = Embeddings()
+            embeddings.load(directory, config={"indexes": config["indexes"]})
+
+            # Each subindex has its own function
+            for index, transform in config["indexes"].items():
+                self.assertTrue(np.array_equal(embeddings.transform("kiwi", index=index), transform["transform"](["kiwi"])[0]))
+                self.assertEqual(embeddings.search("kiwi", 1, index=index)[0][0], 1)
+
     def testSubindexUnsupported(self):
         """
         Test that upserts and deletes fail before changing any data when a subindex backend doesn't support them
