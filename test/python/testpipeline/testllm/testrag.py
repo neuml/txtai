@@ -8,7 +8,38 @@ import unittest
 import numpy as np
 
 from txtai.embeddings import Embeddings
-from txtai.pipeline import Questions, RAG, Similarity
+from txtai.pipeline import Questions, RAG, Similarity, Tokenizer
+
+
+class TestRAGReference(unittest.TestCase):
+    """
+    RAG reference tests with a local index
+    """
+
+    def setUp(self):
+        def transform(texts):
+            # The stop word is the first search hit but is skipped when rescoring.
+            return np.array([[0.8, 0.6] if "Paris" in text else [1.0, 0.0] for text in texts], dtype=np.float32)
+
+        self.embeddings = Embeddings(method="external", transform=transform, content=True, backend="numpy")
+        self.addCleanup(self.embeddings.close)
+        self.embeddings.index([("first", "the", None), ("second", "Paris is the capital of France", None)])
+
+    def testFilteredReference(self):
+        """
+        Map the best rescored segment back to the original search hit
+        """
+
+        rag = RAG(self.embeddings, lambda prompts: ["Paris"], tokenizer=Tokenizer(stopwords=True), output="reference")
+        self.assertEqual(rag("capital")["reference"], "second")
+
+    def testNoScorableReference(self):
+        """
+        Keep the best search match when no context can be rescored
+        """
+
+        rag = RAG(self.embeddings, lambda prompts: ["unknown"], tokenizer=Tokenizer(stopwords=True), output="reference", context=1)
+        self.assertEqual(rag("capital")["reference"], "first")
 
 
 class TestRAG(unittest.TestCase):
