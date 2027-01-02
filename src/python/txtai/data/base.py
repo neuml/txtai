@@ -75,8 +75,8 @@ class Data:
                         if column not in columns:
                             columns[column] = [None] * count
 
-                    for column in columns:
-                        columns[column].append(row.get(column))
+                    for column, values in columns.items():
+                        values.append(row.get(column))
 
             # Process column-oriented data
             tokens = Tokens(fn(columns))
