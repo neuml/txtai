@@ -272,6 +272,8 @@ This requires setting a [query translation model](../configuration/database#quer
 
 When an embeddings database has both a sparse and dense index, both indexes will be queried and the results will be equally weighted unless otherwise specified.
 
+The `weights` parameter controls the balance between the two indexes. A value of `1` only uses the dense index, `0` only uses the sparse index and `0.5` weights both equally.
+
 ```python
 embeddings.search("query", weights=0.5)
 embeddings.search(
